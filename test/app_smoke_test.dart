@@ -111,4 +111,23 @@ void main() {
     expect(find.text('Admin info'), findsOneWidget);
     expect(find.text('@amkyaw.dev.1'), findsOneWidget);
   });
+
+  test('SRT parser keeps cue timing and dialogue', () {
+    final StudioController controller = StudioController();
+    controller.setText(
+      '1\n'
+      '00:00:01,000 --> 00:00:03,000\n'
+      'မင်္ဂလာပါ\n\n'
+      '2\n'
+      '00:00:04,500 --> 00:00:06,000\n'
+      'ကျေးဇူးတင်ပါတယ်\n',
+    );
+    expect(controller.srtCues.length, 2);
+    expect(controller.srtCues.first.startMs, 1000);
+    expect(controller.srtCues.first.endMs, 3000);
+    expect(controller.srtCues.first.text, 'မင်္ဂလာပါ');
+    expect(controller.srtCues.last.startMs, 4500);
+    expect(controller.srtCues.last.text, 'ကျေးဇူးတင်ပါတယ်');
+    controller.dispose();
+  });
 }
