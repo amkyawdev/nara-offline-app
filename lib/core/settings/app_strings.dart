@@ -227,6 +227,8 @@ class L10n {
   String get speed => t('အမြန်နှုန်း', 'Speed');
   String get exportWav => t('WAV ဖိုင် သိမ်းမည်', 'Save WAV');
   String get exportMp3 => t('MP3 (128 kbps) ဖိုင် သိမ်းမည်', 'Save MP3 (128 kbps)');
+  String get exportBoth =>
+      t('WAV + MP3 (တူညီသော PCM)', 'WAV + MP3 (same PCM)');
   String get exportOriginalNote => t(
         'Export သည် 1.00× ဖြင့် မူရင်းအသံအတိုင်း ထွက်ပါသည်',
         'Exports always use 1.00× to preserve the original voice.',

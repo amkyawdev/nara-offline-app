@@ -410,6 +410,59 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  /// Render the original PCM once to a lossless WAV and an MP3 from the same
+  /// FloatArray, so the two files can be compared directly.
+  Future<void> exportBoth() async {
+    if (!hasVoice || text.trim().isEmpty || rendering) return;
+    rendering = true;
+    notifyListeners();
+    try {
+      final List<EncodedChunk> chunks = planned
+          .map((PlannedChunk chunk) => EncodedChunk(
+                tokens: chunk.tokens,
+                styleIndex: chunk.styleIndex,
+              ))
+          .toList();
+      final String dir = await engine.filesDir();
+      final DateTime now = DateTime.now();
+      final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
+          '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
+      final String voiceSlug = _slug(voice?.name ?? 'voice');
+      final String voiceLabel = voice?.name ?? '—';
+      final RenderBothResult result = await engine.renderBoth(
+        chunks: chunks,
+        wavPath: '$dir/exports/nara-$voiceSlug-$stamp.wav',
+        mp3Path: '$dir/exports/nara-$voiceSlug-$stamp.mp3',
+        speed: 1.0,
+      );
+      lastExportPath = result.wavPath;
+      String wavPublic = result.wavPath;
+      String mp3Public = result.mp3Path;
+      try {
+        wavPublic = await engine.saveToDownloads(
+          path: result.wavPath,
+          displayName: result.wavPath.split('/').last,
+          mimeType: 'audio/wav',
+        );
+        mp3Public = await engine.saveToDownloads(
+          path: result.mp3Path,
+          displayName: result.mp3Path.split('/').last,
+          mimeType: 'audio/mpeg',
+        );
+      } on Object catch (_) {
+        // Keep the app-private paths; the files still exist.
+      }
+      lastPublicPath = 'WAV: $wavPublic\nMP3: $mp3Public';
+      notice = 'WAV + MP3 သိမ်းပြီး ($voiceLabel) — '
+          '${result.seconds.toStringAsFixed(1)} စက္ကန့်';
+    } on Object catch (exception) {
+      notice = 'WAV + MP3 သိမ်း၍ မရပါ - $exception';
+    } finally {
+      rendering = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> downloadVoice(NaraVoice next) async {
     if (downloadingVoiceId != null) return;
     downloadingVoiceId = next.id;

@@ -143,6 +143,18 @@ class NaraEngine(private val context: Context) :
                 }
                 async(result) { renderMp3Impl(chunks, path, speed, bitrate) }
             }
+            "renderBoth" -> {
+                val chunks = readChunks(call)
+                val wavPath = call.argument<String>("wavPath")
+                val mp3Path = call.argument<String>("mp3Path")
+                val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                val bitrate = call.argument<Int>("bitrate") ?: 128
+                if (chunks.isEmpty() || wavPath == null || mp3Path == null) {
+                    result.error("nara_error", "Missing chunks or paths", null)
+                    return
+                }
+                async(result) { renderBothImpl(chunks, wavPath, mp3Path, speed, bitrate) }
+            }
             "playFile" -> {
                 val path = call.argument<String>("path")
                 if (path == null) {
@@ -512,6 +524,35 @@ class NaraEngine(private val context: Context) :
             "path" to file.absolutePath,
             "seconds" to output.size.toDouble() / sampleRate,
             "bytes" to file.length()
+        )
+    }
+
+    /**
+     * Renders the original PCM once, writes a lossless WAV and encodes the MP3
+     * from that exact same FloatArray. This is the diagnostic path for comparing
+     * the model output with the compressed export.
+     */
+    private fun renderBothImpl(
+        chunks: List<Pair<IntArray, Int>>,
+        wavPath: String,
+        mp3Path: String,
+        speed: Float,
+        bitrate: Int
+    ): Map<String, Any?> {
+        val output = renderSamples(chunks, speed)
+        val wav = File(wavPath)
+        wav.parentFile?.mkdirs()
+        writeWav(wav, output, sampleRate)
+        val mp3 = File(mp3Path)
+        mp3.parentFile?.mkdirs()
+        AudioConverter.encodeMp3(output, sampleRate, mp3, bitrate)
+        emitState("done")
+        return mapOf(
+            "wavPath" to wav.absolutePath,
+            "mp3Path" to mp3.absolutePath,
+            "seconds" to output.size.toDouble() / sampleRate,
+            "wavBytes" to wav.length(),
+            "mp3Bytes" to mp3.length()
         )
     }
 

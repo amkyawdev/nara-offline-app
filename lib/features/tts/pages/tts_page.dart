@@ -623,6 +623,24 @@ class _ControlsCard extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed:
+                  busy || controller.planned.isEmpty ? null : controller.exportBoth,
+              icon: const Icon(Icons.compare_arrows_rounded, size: 18),
+              label: Text(l.exportBoth),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: p.teal,
+                side: BorderSide(color: p.teal.withValues(alpha: 0.25)),
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: 4),
           Text(
             l.exportOriginalNote,

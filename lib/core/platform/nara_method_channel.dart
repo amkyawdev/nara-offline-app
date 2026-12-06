@@ -58,6 +58,23 @@ class EngineEvent {
   }
 }
 
+/// Result of rendering the same PCM to both WAV and MP3.
+class RenderBothResult {
+  const RenderBothResult({
+    required this.wavPath,
+    required this.mp3Path,
+    required this.seconds,
+    required this.wavBytes,
+    required this.mp3Bytes,
+  });
+
+  final String wavPath;
+  final String mp3Path;
+  final double seconds;
+  final int wavBytes;
+  final int mp3Bytes;
+}
+
 /// Result of rendering a passage to a WAV file.
 class RenderResult {
   const RenderResult({
@@ -182,6 +199,34 @@ class NaraEngine {
       path: '${raw?['path'] ?? path}',
       seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
       bytes: (raw?['bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Render the same original PCM to a lossless WAV and a 128 kbps MP3.
+  Future<RenderBothResult> renderBoth({
+    required List<EncodedChunk> chunks,
+    required String wavPath,
+    required String mp3Path,
+    required double speed,
+    int bitrate = 128,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderBoth',
+      <String, Object?>{
+        'chunks': chunks.map((EncodedChunk c) => c.toMap()).toList(),
+        'wavPath': wavPath,
+        'mp3Path': mp3Path,
+        'speed': speed,
+        'bitrate': bitrate,
+      },
+    );
+    return RenderBothResult(
+      wavPath: '${raw?['wavPath'] ?? wavPath}',
+      mp3Path: '${raw?['mp3Path'] ?? mp3Path}',
+      seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
+      wavBytes: (raw?['wavBytes'] as num?)?.toInt() ?? 0,
+      mp3Bytes: (raw?['mp3Bytes'] as num?)?.toInt() ?? 0,
     );
   }
 
