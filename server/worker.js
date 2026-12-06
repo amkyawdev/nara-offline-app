@@ -7,9 +7,13 @@
  *        - disposable / placeholder domains rejected
  *        - row stored as "pending", admin gets a Telegram message with
  *          Approve / Reject buttons.
- *   2. Admin taps Approve -> a 6 digit code is generated and shown in the
- *      admin's Telegram chat. The admin passes the code to the user.
+ *   2. Admin taps Approve or sends /approve USER_ID -> a 6 digit code is
+ *      generated and shown in the admin's Telegram chat. The admin passes the
+ *      code to the user.
  *   3. App POST /api/verify {email, code} -> license token, row marked used.
+ *
+ * Admin commands: /start /help /users /pending /approve /reject /code /block
+ *                 /unblock /reset /stats /logs
  *
  * Secrets: TELEGRAM_BOT_TOKEN, ADMIN_CHAT_ID, TG_WEBHOOK_SECRET
  * Bindings: NARA_DB (D1, falls back to DB) and optional NARA_KV (MX cache)
@@ -24,6 +28,32 @@ const MAX_ATTEMPTS = 5;
 const PENDING_REUSE_MS = 12 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT = 5;
+const DEFAULT_CODE_MINUTES = 30;
+const MAX_CODE_MINUTES = 24 * 60;
+
+const ADMIN_COMMANDS = [
+  ['start', 'Bot အကြောင်း'],
+  ['help', 'Command စာရင်း'],
+  ['users', 'Users စာရင်း (status filter ပါ)'],
+  ['pending', 'စောင့်ဆိုင်းနေသူများ'],
+  ['approve', 'Approve USER_ID'],
+  ['reject', 'Reject USER_ID'],
+  ['code', 'Code အသစ် — USER_ID [minutes]'],
+  ['block', 'Block USER_ID'],
+  ['unblock', 'Unblock USER_ID'],
+  ['reset', 'Reset USER_ID'],
+  ['stats', 'စာရင်း အနှစ်ချုပ်'],
+  ['logs', 'နောက်ဆုံး logs'],
+];
+
+const STATUS_LABELS = {
+  pending: '⏳ pending',
+  approved: '✅ approved',
+  used: '🟢 active',
+  rejected: '❌ rejected',
+  locked: '🔒 locked',
+  blocked: '🚫 blocked',
+};
 
 const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
@@ -49,6 +79,8 @@ const SCHEMA = [
      device_id TEXT,
      status TEXT NOT NULL DEFAULT 'pending',
      code TEXT,
+     code_expires_at INTEGER,
+     license_device_id TEXT,
      attempts INTEGER NOT NULL DEFAULT 0,
      ip_hash TEXT,
      created_at INTEGER NOT NULL,
@@ -59,6 +91,17 @@ const SCHEMA = [
    )`,
   `CREATE INDEX IF NOT EXISTS idx_reg_email ON registrations (email_norm, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_reg_ip ON registrations (ip_hash, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_reg_status ON registrations (status, created_at)`,
+  `CREATE TABLE IF NOT EXISTS admin_logs (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     action TEXT NOT NULL,
+     user_id INTEGER,
+     email TEXT,
+     actor TEXT,
+     detail TEXT,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_logs_created ON admin_logs (created_at)`,
 ];
 
 let schemaReady = false;
@@ -131,15 +174,55 @@ async function handleRegister(request, env) {
 
   const norm = normaliseEmail(email);
   const existing = await db.prepare(
-    'SELECT id, status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+    'SELECT rowid AS user_id, id, status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
   ).bind(norm).first();
 
   if (existing) {
+    if (existing.status === 'blocked') {
+      return json({
+        error: 'blocked',
+        status: 'blocked',
+        message: 'ဤအကောင့်ကို Admin က ပိတ်ထားပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+      }, 403);
+    }
+    if (existing.status === 'rejected') {
+      return json({
+        error: 'rejected',
+        status: 'rejected',
+        message: 'မှတ်ပုံတင်မှုကို Admin က ပယ်ချထားပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+      }, 403);
+    }
+    if (existing.status === 'locked') {
+      return json({
+        error: 'locked',
+        status: 'locked',
+        message: 'ကြိုးစားမှု များလွန်းပါသည်။ Admin ကို ပြန်ဆက်သွယ်ပါ။',
+      }, 429);
+    }
+    if (existing.status === 'used') {
+      return json({
+        error: 'already_active',
+        status: 'used',
+        message: 'ဤအီးမေးလ်ဖြင့် အသုံးပြုပြီး ဖြစ်ပါသည်။ Admin ကို /Reset ပြုလုပ်ရန် ပြောပါ။',
+      }, 409);
+    }
     if (existing.status === 'pending' && now - existing.created_at < PENDING_REUSE_MS) {
-      return json({ ok: true, status: 'pending', requestId: existing.id, reused: true });
+      return json({
+        ok: true,
+        status: 'pending',
+        requestId: existing.id,
+        userId: existing.user_id,
+        reused: true,
+      });
     }
     if (existing.status === 'approved' && now - existing.created_at < PENDING_REUSE_MS) {
-      return json({ ok: true, status: 'approved', requestId: existing.id, reused: true });
+      return json({
+        ok: true,
+        status: 'approved',
+        requestId: existing.id,
+        userId: existing.user_id,
+        reused: true,
+      });
     }
   }
 
@@ -149,11 +232,18 @@ async function handleRegister(request, env) {
      VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
   ).bind(id, email, norm, deviceId, ipHash, now, now).run();
 
-  const sent = await notifyAdmin(env, id, email, request);
+  const inserted = await db.prepare(
+    'SELECT rowid AS user_id FROM registrations WHERE id = ?',
+  ).bind(id).first();
+  const userId = inserted?.user_id ?? null;
+  await logEvent(env, 'register', { userId, email, actor: 'app', detail: id });
+
+  const sent = await notifyAdmin(env, id, email, request, userId);
   return json({
     ok: true,
     status: 'pending',
     requestId: id,
+    userId,
     notified: sent.ok,
     message: 'မှတ်ပုံတင်မှု ရောက်ပါပြီ။ Code 6 လုံးကို Admin ထံမှ ရယူပါ။',
   });
@@ -164,18 +254,40 @@ async function handleVerify(request, env) {
   const body = await readJson(request);
   const email = String(body.email || '').trim().toLowerCase();
   const code = String(body.code || '').trim();
+  const deviceId = String(body.deviceId || '').slice(0, 128);
   if (!EMAIL_RE.test(email)) return json({ error: 'invalid_email', message: 'အီးမေးလ် ပုံစံ မမှန်ပါ' }, 400);
   if (!/^\d{6}$/.test(code)) {
     return json({ error: 'invalid_code', message: 'Code သည် ဂဏန်း ၆ လုံး ဖြစ်ရမည်။' }, 400);
   }
 
   await ensureSchema(env);
-  const row = await dbOf(env).prepare(
-    'SELECT * FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
-  ).bind(normaliseEmail(email)).first();
+  const db = dbOf(env);
+  const userId = Number.parseInt(String(body.userId ?? ''), 10);
+  if (!Number.isFinite(userId) || userId <= 0) {
+    return json({
+      error: 'invalid_user',
+      message: 'User ID မမှန်ပါ။ မှတ်ပုံတင်မှုမှ ရရှိသော User ID ကို ပြန်စစ်ပါ။',
+    }, 400);
+  }
+  if (!deviceId) {
+    return json({
+      error: 'device_required',
+      message: 'ဤစက်၏ Device ID မတွေ့ပါ။ အက်ပ်ကို ပြန်ဖွင့်ပြီး ထပ်ကြိုးစားပါ။',
+    }, 400);
+  }
+
+  const row = await db.prepare(
+    'SELECT rowid AS user_id, * FROM registrations WHERE rowid = ? AND email_norm = ? ORDER BY created_at DESC LIMIT 1',
+  ).bind(userId, normaliseEmail(email)).first();
 
   if (!row) {
-    return json({ error: 'not_registered', message: 'ဤအီးမေးလ်ဖြင့် မှတ်ပုံတင်ထားခြင်း မရှိပါ။' }, 404);
+    return json({
+      error: 'user_mismatch',
+      message: 'Gmail နှင့် User ID မကိုက်ညီပါ။ Admin ထံမှ User ID ကို ပြန်စစ်ပါ။',
+    }, 404);
+  }
+  if (row.status === 'blocked') {
+    return json({ error: 'blocked', message: 'ဤအကောင့်ကို Admin က ပိတ်ထားပါသည်။ Admin ကို ဆက်သွယ်ပါ။' }, 403);
   }
   if (row.status === 'rejected') {
     return json({ error: 'rejected', message: 'မှတ်ပုံတင်မှုကို Admin က ပယ်ချထားပါသည်။' }, 403);
@@ -184,7 +296,21 @@ async function handleVerify(request, env) {
     return json({ error: 'locked', message: 'ကြိုးစားမှု များလွန်းပါသည်။ Admin ကို ပြန်ဆက်သွယ်ပါ။' }, 429);
   }
   if (row.status === 'used' && row.license) {
-    return json({ ok: true, status: 'active', email: row.email, license: row.license, message: 'ဤစက်တွင် အသုံးပြုနိုင်ပါပြီ။' });
+    // A code/license is bound to the first phone that activated it.
+    if (row.license_device_id && safeEqual(String(row.license_device_id), deviceId)) {
+      return json({
+        ok: true,
+        status: 'active',
+        email: row.email,
+        userId: row.user_id,
+        license: row.license,
+        message: 'ဤစက်တွင် အသုံးပြုနိုင်ပါပြီ။',
+      });
+    }
+    return json({
+      error: 'device_mismatch',
+      message: 'ဤ Gmail နှင့် Code ကို အခြားဖုန်းတွင် အသုံးပြုပြီး ဖြစ်ပါသည်။ ဖုန်းတစ်လုံးအတွက်သာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+    }, 409);
   }
   if (row.status !== 'approved' || !row.code) {
     return json({
@@ -194,11 +320,30 @@ async function handleVerify(request, env) {
     }, 409);
   }
 
+  if (row.code_expires_at && Date.now() > Number(row.code_expires_at)) {
+    await logEvent(env, 'code_expired', {
+      userId: row.user_id,
+      email: row.email,
+      actor: 'app',
+    });
+    return json({
+      error: 'code_expired',
+      status: 'approved',
+      message: 'Code သက်တမ်း ကုန်ဆုံးပါပြီ။ Admin ထံမှ Code အသစ် ရယူပါ။',
+    }, 410);
+  }
+
   if (!safeEqual(code, row.code)) {
     const attempts = Number(row.attempts || 0) + 1;
     const locked = attempts >= MAX_ATTEMPTS;
-    await dbOf(env).prepare('UPDATE registrations SET attempts = ?, status = ?, updated_at = ? WHERE id = ?')
+    await db.prepare('UPDATE registrations SET attempts = ?, status = ?, updated_at = ? WHERE id = ?')
       .bind(attempts, locked ? 'locked' : row.status, Date.now(), row.id).run();
+    await logEvent(env, 'wrong_code', {
+      userId: row.user_id,
+      email: row.email,
+      actor: 'app',
+      detail: `attempt ${attempts}${locked ? ' (locked)' : ''}`,
+    });
     return json({
       error: locked ? 'locked' : 'wrong_code',
       message: locked
@@ -209,23 +354,65 @@ async function handleVerify(request, env) {
 
   const license = randomHex(24);
   const now = Date.now();
-  await dbOf(env).prepare(
-    "UPDATE registrations SET status = 'used', used_at = ?, license = ?, updated_at = ? WHERE id = ?",
-  ).bind(now, license, now, row.id).run();
+  await db.prepare(
+    "UPDATE registrations SET status = 'used', used_at = ?, license = ?, license_device_id = ?, device_id = ?, updated_at = ? WHERE id = ?",
+  ).bind(now, license, deviceId, deviceId, now, row.id).run();
+  await logEvent(env, 'activate', {
+    userId: row.user_id,
+    email: row.email,
+    actor: 'app',
+    detail: `license ${license.slice(0, 8)}… device ${deviceId.slice(0, 8)}…`,
+  });
 
-  return json({ ok: true, status: 'active', email: row.email, license, message: 'အတည်ပြုပြီးပါပြီ။' });
+  return json({
+    ok: true,
+    status: 'active',
+    email: row.email,
+    userId: row.user_id,
+    license,
+    message: 'အတည်ပြုပြီးပါပြီ။ ဤဖုန်းတစ်လုံးအတွက်သာ အသုံးပြုနိုင်ပါသည်။',
+  });
 }
 
 async function handleStatus(request, env) {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   const body = await readJson(request);
   const email = String(body.email || '').trim().toLowerCase();
+  const license = String(body.license || '').trim();
   if (!EMAIL_RE.test(email)) return json({ error: 'invalid_email' }, 400);
   await ensureSchema(env);
-  const row = await dbOf(env).prepare(
-    'SELECT status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
-  ).bind(normaliseEmail(email)).first();
-  return json({ ok: true, status: row ? row.status : 'unknown' });
+  const db = dbOf(env);
+
+  let row = null;
+  if (license) {
+    row = await db.prepare(
+      'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE license = ? ORDER BY created_at DESC LIMIT 1',
+    ).bind(license).first();
+    if (!row) {
+      const byEmail = await db.prepare(
+        'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+      ).bind(normaliseEmail(email)).first();
+      if (!byEmail) return json({ ok: true, status: 'unknown' });
+      return json({
+        ok: true,
+        status: 'revoked',
+        email: byEmail.email,
+        userId: byEmail.user_id,
+      });
+    }
+  } else {
+    row = await db.prepare(
+      'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+    ).bind(normaliseEmail(email)).first();
+    if (!row) return json({ ok: true, status: 'unknown' });
+  }
+
+  return json({
+    ok: true,
+    status: row.status === 'used' ? 'active' : row.status,
+    email: row.email,
+    userId: row.user_id,
+  });
 }
 
 /* ---------------------------------------------------------------- telegram */
@@ -247,29 +434,39 @@ async function handleTelegram(request, env, url) {
 
   const query = update.callback_query;
   if (query && typeof query.data === 'string') {
-    const [action, id] = query.data.split(':');
-    const row = id
-      ? await dbOf(env).prepare('SELECT * FROM registrations WHERE id = ?').bind(id).first()
-      : null;
+    const actorId = query.from?.id ?? query.message?.chat?.id;
+    if (!isAdmin(env, actorId)) {
+      await answerCallback(env, query.id, 'Admin မဟုတ်ပါ');
+      return json({ ok: true });
+    }
+    const [action, ident] = query.data.split(':');
+    const row = ident ? await findRegistration(env, ident) : null;
     if (!row) {
       await answerCallback(env, query.id, 'တောင်းဆိုမှု မတွေ့ပါ');
       return json({ ok: true });
     }
     if (action === 'approve') {
-      const code = row.code || sixDigits();
-      const now = Date.now();
-      await dbOf(env).prepare(
-        "UPDATE registrations SET status = 'approved', code = ?, approved_at = ?, updated_at = ? WHERE id = ?",
-      ).bind(code, now, now, row.id).run();
+      const result = await approveRegistration(env, row, { actor: 'telegram' });
+      if (!result.ok) {
+        await answerCallback(env, query.id, result.message);
+        return json({ ok: true });
+      }
       await answerCallback(env, query.id, 'အတည်ပြုပြီး — Code ကို ပေးလိုက်ပါ');
-      await editMessage(env, query.message, approvedText(row.email, row.id, code, now));
+      await editMessage(
+        env,
+        query.message,
+        approvedText(row.email, row.user_id, result.code, result.expiresAt),
+      );
       return json({ ok: true });
     }
     if (action === 'reject') {
-      await dbOf(env).prepare("UPDATE registrations SET status = 'rejected', updated_at = ? WHERE id = ?")
-        .bind(Date.now(), row.id).run();
+      await rejectRegistration(env, row, { actor: 'telegram' });
       await answerCallback(env, query.id, 'ပယ်ချပြီး');
-      await editMessage(env, query.message, `❌ ပယ်ချထားသည်\n${row.email}\nID: <code>${row.id}</code>`);
+      await editMessage(
+        env,
+        query.message,
+        `❌ ပယ်ချထားသည်\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+      );
       return json({ ok: true });
     }
     await answerCallback(env, query.id, 'မသိသော လုပ်ဆောင်ချက်');
@@ -277,26 +474,375 @@ async function handleTelegram(request, env, url) {
   }
 
   const message = update.message;
-  if (message && typeof message.text === 'string') {
-    const text = message.text.trim();
-    if (text === '/start' || text === '/help') {
-      await sendMessage(env, String(message.chat.id),
-        'Nara TTS Admin Bot\n\nUser တစ်ဦး မှတ်ပုံတင်လာလျှင် ဤနေရာတွင် ✅ Approve / ❌ Reject ခလုတ်များ ရောက်လာမည်။\n\nApprove လုပ်လိုက်လျှင် Code 6 လုံး ပေါ်လာမည်။ ထို Code ကို user ကို ပေးလိုက်ပါ။');
-      return json({ ok: true });
-    }
-    if (text === '/pending') {
-      const rows = await dbOf(env).prepare(
-        "SELECT email, id, created_at FROM registrations WHERE status = 'pending' ORDER BY created_at DESC LIMIT 20",
-      ).all();
-      const list = (rows.results || []).map((r) => `• ${r.email} — <code>${r.id}</code>`).join('\n');
-      await sendMessage(env, String(message.chat.id), list ? `စောင့်ဆိုင်းနေသည် ${rows.results.length} ခု\n${list}` : 'စောင့်ဆိုင်းနေသည် မရှိပါ။');
-      return json({ ok: true });
-    }
+  if (!message || typeof message.text !== 'string') return json({ ok: true });
+  const chatId = String(message.chat.id);
+  if (!isAdmin(env, chatId)) {
+    await sendMessage(
+      env,
+      chatId,
+      'ဤ bot သည် Nara TTS Admin အတွက်သာ ဖြစ်ပါသည်။\nAdmin: @amkyaw.dev.1 (TikTok)',
+    );
+    return json({ ok: true });
   }
+
+  const { command, args } = parseCommand(message.text);
+  switch (command) {
+    case 'start':
+    case 'help':
+      await sendMessage(env, chatId, helpText());
+      return json({ ok: true });
+    case 'users':
+      await sendMessage(env, chatId, await usersText(env, args[0]));
+      return json({ ok: true });
+    case 'pending':
+      await sendMessage(env, chatId, await usersText(env, 'pending'));
+      return json({ ok: true });
+    case 'approve':
+      return adminApprove(env, chatId, args[0]);
+    case 'reject':
+      return adminReject(env, chatId, args[0]);
+    case 'code':
+      return adminCode(env, chatId, args[0], args[1]);
+    case 'block':
+      return adminBlock(env, chatId, args[0]);
+    case 'unblock':
+      return adminUnblock(env, chatId, args[0]);
+    case 'reset':
+      return adminReset(env, chatId, args[0]);
+    case 'stats':
+      await sendMessage(env, chatId, await statsText(env));
+      return json({ ok: true });
+    case 'logs':
+      await sendMessage(env, chatId, await logsText(env));
+      return json({ ok: true });
+    default:
+      await sendMessage(
+        env,
+        chatId,
+        `မသိသော command: <code>${escapeHtml(command)}</code>\n\n${helpText()}`,
+      );
+      return json({ ok: true });
+  }
+}
+
+function isAdmin(env, id) {
+  const admin = String(env.ADMIN_CHAT_ID || '');
+  return admin !== '' && String(id ?? '') === admin;
+}
+
+function parseCommand(text) {
+  const parts = String(text || '').trim().split(/\s+/);
+  const raw = parts[0] || '';
+  const command = raw.replace(/^\//, '').split('@')[0].toLowerCase();
+  return { command, args: parts.slice(1) };
+}
+
+async function findRegistration(env, ident) {
+  const value = String(ident || '').trim();
+  if (!value) return null;
+  const db = dbOf(env);
+  if (/^\d+$/.test(value)) {
+    return db.prepare('SELECT rowid AS user_id, * FROM registrations WHERE rowid = ?')
+      .bind(Number(value)).first();
+  }
+  return db.prepare('SELECT rowid AS user_id, * FROM registrations WHERE id = ?')
+    .bind(value).first();
+}
+
+function clampMinutes(value, fallback = DEFAULT_CODE_MINUTES) {
+  const parsed = Number.parseInt(String(value ?? ''), 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(MAX_CODE_MINUTES, Math.max(1, parsed));
+}
+
+async function approveRegistration(env, row, { actor = 'admin' } = {}) {
+  if (row.status === 'blocked') {
+    return { ok: false, message: 'User ကို block ထားပါသည်။ /Unblock လုပ်ပါ။' };
+  }
+  if (row.status === 'used') {
+    return { ok: false, message: 'User ကို အသုံးပြုပြီး ဖြစ်ပါသည်။ /Reset လုပ်ပါ။' };
+  }
+  const code = sixDigits();
+  const now = Date.now();
+  const expiresAt = now + DEFAULT_CODE_MINUTES * 60 * 1000;
+  await dbOf(env).prepare(
+    "UPDATE registrations SET status='approved', code=?, code_expires_at=?, approved_at=?, attempts=0, updated_at=? WHERE id=?",
+  ).bind(code, expiresAt, now, now, row.id).run();
+  await logEvent(env, 'approve', {
+    userId: row.user_id,
+    email: row.email,
+    actor,
+    detail: `code ${code}, ${DEFAULT_CODE_MINUTES}m`,
+  });
+  return { ok: true, code, expiresAt };
+}
+
+async function rejectRegistration(env, row, { actor = 'admin' } = {}) {
+  await dbOf(env).prepare(
+    "UPDATE registrations SET status='rejected', code=NULL, code_expires_at=NULL, license=NULL, license_device_id=NULL, updated_at=? WHERE id=?",
+  ).bind(Date.now(), row.id).run();
+  await logEvent(env, 'reject', { userId: row.user_id, email: row.email, actor });
+  return { ok: true };
+}
+
+async function issueCode(env, row, minutes, { actor = 'admin' } = {}) {
+  if (row.status === 'blocked') {
+    return { ok: false, message: 'User ကို block ထားပါသည်။ /Unblock လုပ်ပါ။' };
+  }
+  if (row.status === 'used') {
+    return { ok: false, message: 'User ကို အသုံးပြုပြီး ဖြစ်ပါသည်။ /Reset လုပ်ပါ။' };
+  }
+  const code = sixDigits();
+  const now = Date.now();
+  const expiresAt = now + minutes * 60 * 1000;
+  await dbOf(env).prepare(
+    "UPDATE registrations SET status='approved', code=?, code_expires_at=?, approved_at=?, attempts=0, updated_at=? WHERE id=?",
+  ).bind(code, expiresAt, now, now, row.id).run();
+  await logEvent(env, 'code', {
+    userId: row.user_id,
+    email: row.email,
+    actor,
+    detail: `code ${code}, ${minutes}m`,
+  });
+  return { ok: true, code, expiresAt, minutes };
+}
+
+async function blockRegistration(env, row, { actor = 'admin' } = {}) {
+  await dbOf(env).prepare(
+    "UPDATE registrations SET status='blocked', code=NULL, code_expires_at=NULL, license=NULL, license_device_id=NULL, updated_at=? WHERE id=?",
+  ).bind(Date.now(), row.id).run();
+  await logEvent(env, 'block', { userId: row.user_id, email: row.email, actor });
+  return { ok: true };
+}
+
+async function unblockRegistration(env, row, { actor = 'admin' } = {}) {
+  await dbOf(env).prepare(
+    "UPDATE registrations SET status='pending', code=NULL, code_expires_at=NULL, license=NULL, license_device_id=NULL, attempts=0, approved_at=NULL, used_at=NULL, updated_at=? WHERE id=?",
+  ).bind(Date.now(), row.id).run();
+  await logEvent(env, 'unblock', { userId: row.user_id, email: row.email, actor });
+  return { ok: true };
+}
+
+async function resetRegistration(env, row, { actor = 'admin' } = {}) {
+  await dbOf(env).prepare(
+    "UPDATE registrations SET status='pending', code=NULL, code_expires_at=NULL, license=NULL, license_device_id=NULL, attempts=0, approved_at=NULL, used_at=NULL, updated_at=? WHERE id=?",
+  ).bind(Date.now(), row.id).run();
+  await logEvent(env, 'reset', { userId: row.user_id, email: row.email, actor });
+  return { ok: true };
+}
+
+async function adminApprove(env, chatId, ident) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  const result = await approveRegistration(env, row, { actor: 'admin' });
+  if (!result.ok) {
+    await sendMessage(env, chatId, result.message);
+    return json({ ok: true });
+  }
+  await sendMessage(
+    env,
+    chatId,
+    approvedText(row.email, row.user_id, result.code, result.expiresAt),
+  );
   return json({ ok: true });
 }
 
-async function notifyAdmin(env, id, email, request) {
+async function adminReject(env, chatId, ident) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  await rejectRegistration(env, row, { actor: 'admin' });
+  await sendMessage(
+    env,
+    chatId,
+    `❌ ပယ်ချပြီး\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+  );
+  return json({ ok: true });
+}
+
+async function adminCode(env, chatId, ident, rawMinutes) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  const minutes = clampMinutes(rawMinutes);
+  const result = await issueCode(env, row, minutes, { actor: 'admin' });
+  if (!result.ok) {
+    await sendMessage(env, chatId, result.message);
+    return json({ ok: true });
+  }
+  await sendMessage(
+    env,
+    chatId,
+    approvedText(row.email, row.user_id, result.code, result.expiresAt, minutes),
+  );
+  return json({ ok: true });
+}
+
+async function adminBlock(env, chatId, ident) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  await blockRegistration(env, row, { actor: 'admin' });
+  await sendMessage(
+    env,
+    chatId,
+    `🚫 Block လုပ်ပြီး\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+  );
+  return json({ ok: true });
+}
+
+async function adminUnblock(env, chatId, ident) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  await unblockRegistration(env, row, { actor: 'admin' });
+  await sendMessage(
+    env,
+    chatId,
+    `♻️ Unblock လုပ်ပြီး — status: pending\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+  );
+  return json({ ok: true });
+}
+
+async function adminReset(env, chatId, ident) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  await resetRegistration(env, row, { actor: 'admin' });
+  await sendMessage(
+    env,
+    chatId,
+    `🔄 Reset လုပ်ပြီး — status: pending\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+  );
+  return json({ ok: true });
+}
+
+async function usersText(env, statusFilter) {
+  const db = dbOf(env);
+  const allowed = new Set(['pending', 'approved', 'used', 'rejected', 'locked', 'blocked']);
+  const filter = String(statusFilter || '').toLowerCase();
+  let sql =
+    'SELECT rowid AS user_id, email, status, code, code_expires_at, created_at FROM registrations';
+  const params = [];
+  if (allowed.has(filter)) {
+    sql += ' WHERE status = ?';
+    params.push(filter);
+  }
+  sql += ' ORDER BY created_at DESC LIMIT 25';
+  const rows = await db.prepare(sql).bind(...params).all();
+  const list = rows.results || [];
+  if (list.length === 0) return 'မတွေ့ပါ။';
+  const lines = list.map((row) => {
+    const when = new Date(row.created_at).toLocaleString('en-GB', {
+      timeZone: 'Asia/Yangon',
+    });
+    const code =
+      row.status === 'approved' && row.code
+        ? ` · 🔑 <code>${row.code}</code>` +
+          (row.code_expires_at
+            ? ` (${new Date(row.code_expires_at).toLocaleTimeString('en-GB', {
+                timeZone: 'Asia/Yangon',
+              })})`
+            : '')
+        : '';
+    return `👤 <code>${row.user_id}</code> · ${escapeHtml(row.email)}\n   ${
+      STATUS_LABELS[row.status] || row.status
+    }${code} · ${when}`;
+  });
+  return `<b>Users</b> (${list.length}${allowed.has(filter) ? ` · ${filter}` : ''})\n\n${lines.join('\n\n')}`;
+}
+
+async function statsText(env) {
+  const db = dbOf(env);
+  const rows = await db.prepare(
+    'SELECT status, COUNT(*) AS c FROM registrations GROUP BY status',
+  ).all();
+  const counts = {};
+  for (const row of rows.results || []) counts[row.status] = Number(row.c);
+  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+  const last24 = await db.prepare(
+    'SELECT COUNT(*) AS c FROM registrations WHERE created_at > ?',
+  ).bind(Date.now() - 24 * 60 * 60 * 1000).first();
+  return [
+    '📊 <b>Nara TTS Stats</b>',
+    `👥 Total: <b>${total}</b>`,
+    `⏳ Pending: ${counts.pending || 0}`,
+    `✅ Approved: ${counts.approved || 0}`,
+    `🟢 Active: ${counts.used || 0}`,
+    `❌ Rejected: ${counts.rejected || 0}`,
+    `🔒 Locked: ${counts.locked || 0}`,
+    `🚫 Blocked: ${counts.blocked || 0}`,
+    `🆕 Last 24h: ${last24?.c || 0}`,
+  ].join('\n');
+}
+
+async function logsText(env) {
+  const rows = await dbOf(env).prepare(
+    'SELECT action, user_id, email, actor, detail, created_at FROM admin_logs ORDER BY id DESC LIMIT 20',
+  ).all();
+  const list = rows.results || [];
+  if (list.length === 0) return 'Logs မရှိပါ။';
+  const lines = list.map((row) => {
+    const when = new Date(row.created_at).toLocaleString('en-GB', {
+      timeZone: 'Asia/Yangon',
+    });
+    const who = row.user_id ? `#${row.user_id}` : row.email || '—';
+    const detail = row.detail ? ` · ${escapeHtml(row.detail)}` : '';
+    return `• ${when} · <b>${escapeHtml(row.action)}</b> · ${escapeHtml(String(who))}${detail}`;
+  });
+  return `<b>Logs</b> (last ${list.length})\n\n${lines.join('\n')}`;
+}
+
+function helpText() {
+  return [
+    '🤖 <b>Nara TTS Admin Bot</b>',
+    '',
+    '<b>Commands</b>',
+    '/start — Bot အကြောင်း',
+    '/help — Command စာရင်း',
+    '/users [status] — Users စာရင်း',
+    '/pending — စောင့်ဆိုင်းနေသူများ',
+    '/approve USER_ID — Approve + Code (30m)',
+    '/reject USER_ID — Reject',
+    '/code USER_ID [minutes] — Code အသစ် (default 30)',
+    '/block USER_ID — Block',
+    '/unblock USER_ID — Unblock',
+    '/reset USER_ID — Reset (pending)',
+    '/stats — အနှစ်ချုပ်',
+    '/logs — နောက်ဆုံး logs',
+    '',
+    'USER_ID ကို /users သို့မဟုတ် /pending မှ ရယူပါ။',
+  ].join('\n');
+}
+
+async function logEvent(
+  env,
+  action,
+  { userId = null, email = null, actor = 'system', detail = null } = {},
+) {
+  try {
+    await dbOf(env).prepare(
+      'INSERT INTO admin_logs (action, user_id, email, actor, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ).bind(action, userId, email, actor, detail, Date.now()).run();
+  } catch (_) {
+    // Logging is best effort and must never break the main flow.
+  }
+}
+
+async function notifyAdmin(env, id, email, request, userId) {
   const chatId = String(env.ADMIN_CHAT_ID || '');
   if (!chatId || !env.TELEGRAM_BOT_TOKEN) return { ok: false };
   await ensureWebhook(env, request);
@@ -307,7 +853,8 @@ async function notifyAdmin(env, id, email, request) {
     `📧 <code>${escapeHtml(email)}</code>`,
     `🌐 ${escapeHtml(domain)} — MX ✔`,
     `🕒 ${when} (MMT)`,
-    `🆔 <code>${id}</code>`,
+    `👤 USER_ID: <code>${userId ?? '—'}</code>`,
+    `🆔 Request: <code>${id}</code>`,
     '',
     'Admin က အတည်ပြုမည်ဆိုလျှင် Code 6 လုံး ထုတ်ပေးပါမည်။',
     'ထို Code ကို user ထံ ပေးပို့ပါ။',
@@ -322,15 +869,18 @@ async function notifyAdmin(env, id, email, request) {
   });
 }
 
-function approvedText(email, id, code, when) {
+function approvedText(email, userId, code, expiresAt, minutes = DEFAULT_CODE_MINUTES) {
+  const expiry = new Date(expiresAt).toLocaleString('en-GB', {
+    timeZone: 'Asia/Yangon',
+  });
   return [
     '✅ <b>အတည်ပြုပြီး</b>',
     `📧 <code>${escapeHtml(email)}</code>`,
-    `🆔 <code>${id}</code>`,
+    `👤 USER_ID: <code>${userId}</code>`,
     '',
-    `🔑 ကုဒ်: <code>${code}</code>`,
-    'ဤ Code 6 လုံးကို user ထံ ပေးပို့ပါ။',
-    new Date(when).toLocaleString('en-GB', { timeZone: 'Asia/Yangon' }),
+    `🔑 Code: <code>${code}</code>`,
+    `⏳ သက်တမ်း: ${minutes} မိနစ် — ${expiry} (MMT)`,
+    'ဤ Code ကို user ထံ ပေးပို့ပါ။ Code တစ်ခုကို ဖုန်းတစ်လုံးအတွက်သာ သုံးနိုင်ပါသည်။',
   ].join('\n');
 }
 
@@ -350,6 +900,12 @@ async function ensureWebhook(env, request) {
         allowed_updates: ['message', 'callback_query'],
         drop_pending_updates: false,
       }),
+    });
+    await tg(env, 'setMyCommands', {
+      commands: ADMIN_COMMANDS.map(([command, description]) => ({
+        command,
+        description,
+      })),
     });
   } catch (_) {
     webhookReady = false;
@@ -410,7 +966,18 @@ async function ensureSchema(env) {
   for (const statement of SCHEMA) {
     await db.prepare(statement).run();
   }
+  await ensureColumn(db, 'registrations', 'code_expires_at', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'license_device_id', 'TEXT');
   schemaReady = true;
+}
+
+/** Add a column to an existing D1 table when the schema predates it. */
+async function ensureColumn(db, table, column, definition) {
+  const info = await db.prepare(`PRAGMA table_info(${table})`).all();
+  const exists = (info.results || []).some((row) => row.name === column);
+  if (!exists) {
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run();
+  }
 }
 
 /** True when the domain publishes an MX record (so it can really receive mail). */

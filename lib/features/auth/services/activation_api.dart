@@ -17,6 +17,8 @@ class ApiResult {
     this.message,
     this.email,
     this.license,
+    this.userId,
+    this.requestId,
   });
 
   final bool ok;
@@ -27,14 +29,19 @@ class ApiResult {
   final String? message;
   final String? email;
   final String? license;
+  final int? userId;
+  final String? requestId;
 
   factory ApiResult.fromMap(Map<String, Object?> map, {required bool ok}) {
+    final Object? rawUserId = map['userId'];
     return ApiResult(
       ok: ok,
       status: '${map['status'] ?? map['error'] ?? (ok ? 'ok' : 'error')}',
       message: map['message'] == null ? null : '${map['message']}',
       email: map['email'] == null ? null : '${map['email']}',
       license: map['license'] == null ? null : '${map['license']}',
+      userId: rawUserId is num ? rawUserId.toInt() : int.tryParse('$rawUserId'),
+      requestId: map['requestId'] == null ? null : '${map['requestId']}',
     );
   }
 
@@ -77,13 +84,24 @@ class ActivationApi {
 
   Future<ApiResult> verify({
     required String email,
+    required int userId,
     required String code,
     required String deviceId,
   }) =>
       _post('/api/verify', <String, Object?>{
         'email': email,
+        'userId': userId,
         'code': code,
         'deviceId': deviceId,
+      });
+
+  Future<ApiResult> status({
+    required String email,
+    String? license,
+  }) =>
+      _post('/api/status', <String, Object?>{
+        'email': email,
+        if (license != null && license.isNotEmpty) 'license': license,
       });
 
   Future<ApiResult> _post(String path, Map<String, Object?> body) async {

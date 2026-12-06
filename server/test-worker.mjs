@@ -112,6 +112,8 @@ try {
   json = await bodyOf(res);
   check('gmail register -> pending', res.status === 200 && json.status === 'pending', JSON.stringify(json));
   const requestId = json.requestId;
+  const userId = json.userId;
+  check('register returns a numeric USER_ID', Number.isInteger(userId), String(userId));
 
   const setWebhook = tgCalls.find((c) => c.method === 'setWebhook');
   check('webhook self-registered on first register',
@@ -134,7 +136,12 @@ try {
     json.status === 'pending' && json.reused === true && tgCalls.length === 0, JSON.stringify(json));
 
   // 8. verify before approval
-  res = await post('/api/verify', { email: 'miniflare.test.2026@gmail.com', code: '123456' });
+  res = await post('/api/verify', {
+    email: 'miniflare.test.2026@gmail.com',
+    userId,
+    code: '123456',
+    deviceId: 'dev-1',
+  });
   json = await bodyOf(res);
   check('verify before approval -> pending', res.status === 409 && json.status === 'pending', json.error);
 
@@ -163,28 +170,56 @@ try {
   check('status is approved after approve', json.status === 'approved', json.status);
 
   // 11. wrong code decrements the remaining attempts
-  res = await post('/api/verify', { email: 'miniflare.test.2026@gmail.com', code: '000000' });
+  res = await post('/api/verify', {
+    email: 'miniflare.test.2026@gmail.com',
+    userId,
+    code: '000000',
+    deviceId: 'dev-1',
+  });
   json = await bodyOf(res);
   check('wrong code -> 401 wrong_code with attempt count',
     res.status === 401 && json.error === 'wrong_code' && json.message.includes('4'), json.message);
 
   // 12. correct code returns a license
-  res = await post('/api/verify', { email: 'miniflare.test.2026@gmail.com', code });
+  res = await post('/api/verify', {
+    email: 'miniflare.test.2026@gmail.com',
+    userId,
+    code,
+    deviceId: 'dev-1',
+  });
   json = await bodyOf(res);
   const license = json.license;
   check('correct code -> active + license',
     res.status === 200 && json.ok === true && typeof license === 'string' && license.length === 48,
     `${json.status} license ${license ? license.slice(0, 8) + '…' : 'missing'}`);
 
-  // 13. re-verifying returns the same license
-  res = await post('/api/verify', { email: 'miniflare.test.2026@gmail.com', code });
+  // 13. re-verifying on the same phone returns the same license
+  res = await post('/api/verify', {
+    email: 'miniflare.test.2026@gmail.com',
+    userId,
+    code,
+    deviceId: 'dev-1',
+  });
   json = await bodyOf(res);
-  check('re-verify returns the stored license', json.status === 'active' && json.license === license, json.status);
+  check('re-verify on the same phone returns the stored license',
+    json.status === 'active' && json.license === license, json.status);
+
+  // 13b. the same Gmail + code cannot activate a second phone
+  res = await post('/api/verify', {
+    email: 'miniflare.test.2026@gmail.com',
+    userId,
+    code,
+    deviceId: 'dev-other',
+  });
+  json = await bodyOf(res);
+  check('same code rejected on a second phone',
+    res.status === 409 && json.error === 'device_mismatch', json.error);
 
   // 14. reject flow
   res = await post('/api/register', { email: 'second.person.2026@outlook.com', deviceId: 'dev-2' });
   json = await bodyOf(res);
   const secondId = json.requestId;
+  const secondUserId = json.userId;
   check('second registration -> pending', json.status === 'pending', JSON.stringify(json));
 
   res = await post(`/tg/${SECRET}`, {
@@ -195,14 +230,25 @@ try {
     },
   });
   await bodyOf(res);
-  res = await post('/api/verify', { email: 'second.person.2026@outlook.com', code: '123456' });
+  res = await post('/api/verify', {
+    email: 'second.person.2026@outlook.com',
+    userId: secondUserId,
+    code: '123456',
+    deviceId: 'dev-2',
+  });
   json = await bodyOf(res);
   check('rejected email cannot activate', res.status === 403 && json.error === 'rejected', json.error);
 
-  // 15. unknown e-mail
-  res = await post('/api/verify', { email: 'nobody.here.2026@gmail.com', code: '123456' });
+  // 15. unknown e-mail / user id
+  res = await post('/api/verify', {
+    email: 'nobody.here.2026@gmail.com',
+    userId: 999999,
+    code: '123456',
+    deviceId: 'dev-x',
+  });
   json = await bodyOf(res);
-  check('unknown e-mail -> not_registered', res.status === 404 && json.error === 'not_registered', json.error);
+  check('unknown e-mail/user -> user_mismatch',
+    res.status === 404 && json.error === 'user_mismatch', json.error);
 
   // 16. admin /pending command
   tgCalls.length = 0;
@@ -220,6 +266,7 @@ try {
   res = await post('/api/register', { email: 'third.person.2026@outlook.com', deviceId: 'dev-3' });
   json = await bodyOf(res);
   const thirdId = json.requestId;
+  const thirdUserId = json.userId;
   await post(`/tg/${SECRET}`, {
     callback_query: {
       id: 'cb-3',
@@ -229,13 +276,70 @@ try {
   });
   let lastStatus = 0;
   for (let i = 0; i < 5; i += 1) {
-    const attempt = await post('/api/verify', { email: 'third.person.2026@outlook.com', code: '999999' });
+    const attempt = await post('/api/verify', {
+      email: 'third.person.2026@outlook.com',
+      userId: thirdUserId,
+      code: '999999',
+      deviceId: 'dev-3',
+    });
     lastStatus = attempt.status;
     await bodyOf(attempt);
   }
   res = await post('/api/status', { email: 'third.person.2026@outlook.com' });
   json = await bodyOf(res);
   check('5 wrong codes lock the request', json.status === 'locked' && lastStatus === 429, `${json.status}, last HTTP ${lastStatus}`);
+
+  // 18b. admin command surface
+  const adminCommand = async (text) => {
+    tgCalls.length = 0;
+    const response = await post(`/tg/${SECRET}`, {
+      message: { chat: { id: Number(ADMIN) }, text },
+    });
+    await bodyOf(response);
+    return tgCalls.filter((c) => c.method === 'sendMessage').at(-1)?.body.text || '';
+  };
+
+  let reply = await adminCommand('/stats');
+  check('/stats replies with totals', reply.includes('Total'), reply.slice(0, 80));
+
+  reply = await adminCommand('/users');
+  check('/users lists the second user',
+    reply.includes('second.person.2026@outlook.com'), reply.slice(0, 120));
+
+  reply = await adminCommand('/logs');
+  check('/logs replies', reply.includes('Logs'), reply.slice(0, 80));
+
+  reply = await adminCommand(`/approve ${secondUserId}`);
+  check('/approve USER_ID issues a code',
+    reply.includes('USER_ID') && /<code>\d{6}<\/code>/.test(reply), reply.slice(0, 120));
+
+  reply = await adminCommand(`/code ${secondUserId} 30`);
+  check('/code USER_ID 30 issues a fresh code',
+    reply.includes('30'), reply.slice(0, 120));
+
+  reply = await adminCommand(`/block ${secondUserId}`);
+  check('/block USER_ID blocks the user', reply.includes('Block'), reply.slice(0, 80));
+
+  res = await post('/api/verify', {
+    email: 'second.person.2026@outlook.com',
+    userId: secondUserId,
+    code: '123456',
+    deviceId: 'dev-2',
+  });
+  json = await bodyOf(res);
+  check('blocked user cannot activate', res.status === 403 && json.error === 'blocked', json.error);
+
+  reply = await adminCommand(`/unblock ${secondUserId}`);
+  check('/unblock USER_ID returns to pending', reply.includes('pending'), reply.slice(0, 80));
+
+  reply = await adminCommand(`/reset ${secondUserId}`);
+  check('/reset USER_ID clears the registration', reply.includes('pending'), reply.slice(0, 80));
+
+  reply = await adminCommand(`/reject ${secondUserId}`);
+  check('/reject USER_ID rejects the user', reply.includes('ပယ်ချ'), reply.slice(0, 80));
+
+  reply = await adminCommand('/pending');
+  check('/pending replies to the admin', reply.length > 0, reply.slice(0, 60));
 
   // 19. rate limit by IP: 5 rows per 10 min, the same client IP is used throughout
   const seen = [];

@@ -166,6 +166,26 @@ class _RegisterPageState extends State<RegisterPage> {
                             color: p.muted,
                           ),
                         ),
+                        if (controller.userId != null) ...<Widget>[
+                          const SizedBox(height: 4),
+                          Text(
+                            '${l.userId}: #${controller.userId}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.teal,
+                            ),
+                          ),
+                          Text(
+                            l.userIdNote,
+                            style: TextStyle(
+                              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                              fontSize: 11.5,
+                              height: 1.6,
+                              color: p.muted,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 14),
                         _PrimaryButton(
                           label: l.verifyButton,

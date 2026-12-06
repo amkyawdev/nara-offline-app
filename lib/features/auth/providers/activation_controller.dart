@@ -1,6 +1,8 @@
 /// Registration state for the activation gate.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:nara_tts/core/platform/platform_bridge.dart';
@@ -36,12 +38,14 @@ class ActivationController extends ChangeNotifier {
   String? _notice;
   String _email = '';
   String _deviceId = 'unknown';
+  int? _userId;
 
   ActivationStage get stage => _stage;
   bool get busy => _busy;
   String? get error => _error;
   String? get notice => _notice;
   String get email => _email;
+  int? get userId => _userId;
 
   Future<void> restore() async {
     _deviceId = await _bridge.deviceId();
@@ -49,10 +53,28 @@ class ActivationController extends ChangeNotifier {
     if (stored != null) {
       _email = stored.email;
       _stage = ActivationStage.active;
+      unawaited(_checkRevoked(stored));
     } else {
       _stage = ActivationStage.inactive;
     }
     notifyListeners();
+  }
+
+  /// Best-effort server check. Offline launches keep the local license.
+  Future<void> _checkRevoked(StoredLicense stored) async {
+    final ApiResult result = await _api.status(
+      email: stored.email,
+      license: stored.license,
+    );
+    if (!result.ok) return;
+    if (result.status == 'blocked' ||
+        result.status == 'rejected' ||
+        result.status == 'revoked') {
+      await _bridge.clearLicense();
+      _stage = ActivationStage.inactive;
+      _error = result.message ?? 'ဤအကောင့်ကို Admin က ပိတ်ထားပါသည်။';
+      notifyListeners();
+    }
   }
 
   void consumeNotice() {
@@ -65,6 +87,7 @@ class ActivationController extends ChangeNotifier {
     _stage = ActivationStage.inactive;
     _error = null;
     _notice = null;
+    _userId = null;
     notifyListeners();
   }
 
@@ -88,10 +111,12 @@ class ActivationController extends ChangeNotifier {
     _busy = false;
     _email = trimmed;
     if (result.ok) {
+      _userId = result.userId;
       _stage = ActivationStage.awaitingCode;
       _notice = result.message ??
           'မှတ်ပုံတင်မှု ရောက်ပါပြီ။ Code 6 လုံးကို Admin ထံမှ ရယူပါ။';
     } else if (result.status == 'pending' || result.status == 'approved') {
+      _userId = result.userId;
       _stage = ActivationStage.awaitingCode;
       _notice = 'ဤအီးမေးလ်ဖြင့် မှတ်ပုံတင်ထားပြီးဖြစ်ပါသည်။ Code ထည့်ပါ။';
     } else {
@@ -108,6 +133,11 @@ class ActivationController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (_userId == null) {
+      _error = 'User ID မတွေ့ပါ။ အီးမေးလ်ကို ပြန်မှတ်ပုံတင်ပြီး ထပ်ကြိုးစားပါ။';
+      notifyListeners();
+      return;
+    }
     _busy = true;
     _error = null;
     _notice = null;
@@ -115,6 +145,7 @@ class ActivationController extends ChangeNotifier {
 
     final ApiResult result = await _api.verify(
       email: _email,
+      userId: _userId!,
       code: trimmed,
       deviceId: _deviceId,
     );
@@ -124,6 +155,7 @@ class ActivationController extends ChangeNotifier {
         license: result.license!,
         email: result.email ?? _email,
       );
+      _userId = result.userId ?? _userId;
       _stage = ActivationStage.active;
       _notice = result.message ?? 'အတည်ပြုပြီးပါပြီ။';
     } else {
@@ -139,6 +171,7 @@ class ActivationController extends ChangeNotifier {
     _stage = ActivationStage.inactive;
     _error = null;
     _notice = null;
+    _userId = null;
     notifyListeners();
   }
 

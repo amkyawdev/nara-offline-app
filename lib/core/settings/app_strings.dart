@@ -82,6 +82,11 @@ class L10n {
         'Your registration reached the bot. The admin will send you the code after approval.',
       );
   String get registeredEmail => t('မှတ်ပုံတင်ထားသော အီးမေးလ်', 'Registered email');
+  String get userId => 'USER_ID';
+  String get userIdNote => t(
+        'Admin ကို ဆက်သွယ်ရာတွင် ဤ User ID ကို ပြောပါ',
+        'Give this User ID to the admin.',
+      );
 
   // Settings
   String get settingsTitle => t('ဆက်တင်', 'Settings');
