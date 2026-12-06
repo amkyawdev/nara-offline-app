@@ -386,8 +386,8 @@ async function handleStatus(request, env) {
   let row = null;
   if (license) {
     row = await db.prepare(
-      'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE license = ? ORDER BY created_at DESC LIMIT 1',
-    ).bind(license).first();
+      'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE license = ? AND email_norm = ? ORDER BY created_at DESC LIMIT 1',
+    ).bind(license, normaliseEmail(email)).first();
     if (!row) {
       const byEmail = await db.prepare(
         'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
