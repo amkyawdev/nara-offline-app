@@ -17,10 +17,14 @@ object AudioConverter {
     /** Samples handed to LAME per call; the mp3 buffer must hold every one. */
     const val BLOCK = 8192
 
-    fun floatToPcm16(samples: FloatArray, count: Int = samples.size): ShortArray {
+    fun floatToPcm16(
+        samples: FloatArray,
+        offset: Int = 0,
+        count: Int = samples.size - offset
+    ): ShortArray {
         val pcm = ShortArray(count)
         for (index in 0 until count) {
-            val value = samples[index].coerceIn(-1f, 1f)
+            val value = samples[offset + index].coerceIn(-1f, 1f)
             pcm[index] = (value * if (value < 0f) 32768f else 32767f).toInt().toShort()
         }
         return pcm
@@ -38,7 +42,7 @@ object AudioConverter {
             var offset = 0
             while (offset < samples.size) {
                 val count = minOf(BLOCK, samples.size - offset)
-                encoder.writePcm16(floatToPcm16(samples, count), count)
+                encoder.writePcm16(floatToPcm16(samples, offset, count), count)
                 offset += count
             }
         }
