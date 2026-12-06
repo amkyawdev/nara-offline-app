@@ -28,6 +28,42 @@ void loadCmudict(String tsv) {
   }
 }
 
+/// CMUdict writes diphthongs as two characters; the Nara vocabulary has one
+/// dedicated token per diphthong (the same mapping misaki's espeak G2P uses).
+const List<List<String>> _diphthongs = <List<String>>[
+  <String>['aɪ', 'I'],
+  <String>['aʊ', 'W'],
+  <String>['eɪ', 'A'],
+  <String>['oʊ', 'O'],
+  <String>['ɔɪ', 'Y'],
+  <String>['əʊ', 'O'],
+];
+
+/// Rewrite IPA into the tokens the voice pack was trained on.
+///
+/// Phonemes are concatenated inside a word, exactly like the reference espeak
+/// output; the space token is reserved for word boundaries.
+String _modelPhonemes(String ipa) {
+  var out = ipa.replaceAll('\u0329', '').replaceAll('\u200d', '');
+  for (final List<String> pair in _diphthongs) {
+    out = out.replaceAll(pair[0], pair[1]);
+  }
+  // Stressed r-coloured vowel, spelled the way the reference espeak G2P does.
+  out = out.replaceAll('ɝ', 'ɜːɹ');
+  return out.replaceAll(RegExp(r'\s+'), '');
+}
+
+/// App-specific words where CMUdict disagrees with the espeak reference the
+/// voice was trained on (stress placement and abbreviations).
+const Map<String, String> _preferred = <String, String>{
+  'burma': 'bˈɜːmə',
+  'burmese': 'bˈɜːmiːz',
+  'myanmar': 'mjˈɑːnmɑːɹ',
+  'nara': 'nˈɑːɹə',
+  'tts': 'tˌiːtˌiːˈɛs',
+  'yangon': 'jˈɑːŋɑːn',
+};
+
 /// Words that no letter rule gets right.
 const Map<String, String> _exceptions = <String, String>{
   'a': 'ə',
@@ -163,10 +199,12 @@ const Map<String, String> _letters = <String, String>{
 String _letterToSound(String word) {
   var w = word.toLowerCase().replaceAll(RegExp("[^a-z']"), '');
   if (w.isEmpty) return '';
+  final String? preferred = _preferred[w];
+  if (preferred != null) return _modelPhonemes(preferred);
   final String? cmu = _cmudict[w];
-  if (cmu != null) return cmu;
+  if (cmu != null) return _modelPhonemes(cmu);
   final String? fixed = _exceptions[w];
-  if (fixed != null) return fixed;
+  if (fixed != null) return _modelPhonemes(fixed);
 
   // A silent final `e` marks a long vowel in English; the vowel rules above
   // already produce a long vowel for most of these, so just drop it.
@@ -192,7 +230,7 @@ String _letterToSound(String word) {
     i++;
   }
   if (droppedE && out.isEmpty) out.write('ə');
-  return out.toString();
+  return _modelPhonemes(out.toString());
 }
 
 String _speakRun(String run) {
