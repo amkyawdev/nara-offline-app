@@ -76,7 +76,7 @@ class AboutPage extends StatelessWidget {
                       Text(
                         l.appName,
                         style: TextStyle(
-                          fontFamily: kMyanmarFont,
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
                           fontSize: 23,
                           fontWeight: FontWeight.w700,
                           color: p.onTeal,
@@ -111,7 +111,7 @@ class AboutPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     _InfoRow(label: l.version, value: '1.0.0 (1)'),
-                    _InfoRow(label: l.engine, value: 'Nara Mini v1'),
+                    _InfoRow(label: l.engine, value: 'Nara Model Engine'),
                     _InfoRow(label: l.license, value: 'Apache-2.0'),
                     _InfoRow(label: l.offline, value: l.yes),
                     _InfoRow(label: l.language, value: l.isMyanmar ? 'မြန်မာ / English' : 'Myanmar / English'),

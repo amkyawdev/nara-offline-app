@@ -13,9 +13,8 @@ class L10n {
   String t(String my, String en) => isMyanmar ? my : en;
 
   // Shell / navigation
-  String get appName => t('နာရာ စကားပြော', 'Nara TTS');
-  String get appTagline =>
-      t('Nara Mini v1 · အော့ဖ်လိုင်း မြန်မာ အသံထွက်', 'Nara Mini v1 · Offline Myanmar TTS');
+  String get appName => 'Myanmar TTS App';
+  String get appTagline => 'Nara Model Engine Offline';
   String get generator => t('အသံထွက်', 'Generator');
   String get settings => t('ဆက်တင်', 'Settings');
   String get docs => t('စာတမ်း', 'Docs');
@@ -139,9 +138,9 @@ class L10n {
       );
   String get voicesTitle => t('အသံများ', 'Voices');
   String get voicesBody => t(
-        'Nara Mini v1 အသံ ၄ မျိုးရှိသည်။ တစ်ခုလျှင် ၁၈၆ MB ခန့်ရှိပြီး တစ်ကြိမ် ဒေါင်းလုပ်ပါက '
+        'Nara Model Engine အသံ ၄ မျိုးရှိသည်။ တစ်ခုလျှင် ၁၈၆ MB ခန့်ရှိပြီး တစ်ကြိမ် ဒေါင်းလုပ်ပါက '
         'အော့ဖ်လိုင်း အသုံးပြုနိုင်သည်။',
-        'Four Nara Mini v1 voices are available. Each is about 186 MB and works offline after one download.',
+        'Four Nara Model Engine voices are available. Each is about 186 MB and works offline after one download.',
       );
   String get exportTitle => t('ဖိုင် ထုတ်ယူခြင်း', 'Export');
   String get exportBody => t(
@@ -185,11 +184,11 @@ class L10n {
   String get adminHandle => '@amkyaw.dev.1';
   String get botHandle => '@TTS_App_Accepbot';
   String get contactOnTikTok => t('TikTok တွင် ဆက်သွယ်ရန်', 'Contact on TikTok');
-  String get builtWith => 'Nara Mini v1 · Flutter · ONNX Runtime';
+  String get builtWith => 'Nara Model Engine · Flutter · ONNX Runtime';
   String get aboutBody => t(
-        'နာရာ စကားပြော သည် မြန်မာဘာသာစကားအတွက် အော့ဖ်လိုင်း အသံထွက် အက်ပ်ဖြစ်သည်။ '
-        'Nara Mini v1 မော်ဒယ်ကို ဖုန်းပေါ်တွင် ONNX Runtime ဖြင့် တိုက်ရိုက် run သည်။',
-        'Nara TTS is an offline text-to-speech app for Myanmar. It runs the Nara Mini v1 model on-device with ONNX Runtime.',
+        'Myanmar TTS App သည် မြန်မာဘာသာစကားအတွက် အော့ဖ်လိုင်း အသံထွက် အက်ပ်ဖြစ်သည်။ '
+        'Nara Model Engine ကို ဖုန်းပေါ်တွင် ONNX Runtime ဖြင့် တိုက်ရိုက် run သည်။',
+        'Myanmar TTS App is an offline text-to-speech app for Myanmar. It runs the Nara Model Engine on-device with ONNX Runtime.',
       );
   String get adminBody => t(
         'မှတ်ပုံတင်ခြင်း၊ Code နှင့် အက်ပ် အသုံးပြုခွင့်ဆိုင်ရာ မေးခွန်းများအတွက် Admin ကို ဆက်သွယ်ပါ။',
@@ -198,14 +197,13 @@ class L10n {
 
   // Generator
   String get generatorTitle => t('အသံထွက် စတူဒီယို', 'TTS Generator');
-  String get generatorSubtitle =>
-      t('Nara Mini v1 · အော့ဖ်လိုင်း မြန်မာ အသံထွက်', 'Nara Mini v1 · Offline Myanmar TTS');
+  String get generatorSubtitle => 'Nara Model Engine Offline';
   String get openingEngine => t('အသံစနစ် ဖွင့်နေသည်…', 'Starting the engine…');
   String get noVoiceTitle => t('အသံဖိုင် မရှိသေးပါ', 'No voice installed yet');
   String get noVoiceBody => t(
-        'Nara Mini v1 အသံတစ်ခုကို တစ်ကြိမ် ဒေါင်းလုပ်ပါ။ ပြီးပါက အင်တာနက် မလိုဘဲ '
+        'Nara Model Engine အသံတစ်ခုကို တစ်ကြိမ် ဒေါင်းလုပ်ပါ။ ပြီးပါက အင်တာနက် မလိုဘဲ '
         'အသံထွက်နိုင်ပါသည်။ အသံတစ်ခုလျှင် ၁၈၆ MB ခန့် ရှိပါသည်။',
-        'Download a Nara Mini v1 voice once. After that, speech works without internet. Each voice is about 186 MB.',
+        'Download a Nara Model Engine voice once. After that, speech works without internet. Each voice is about 186 MB.',
       );
   String get chooseVoice => t('အသံ ရွေးချယ် ဒေါင်းလုပ်မည်', 'Choose and download a voice');
   String get textPill => t('စာသား', 'Text');

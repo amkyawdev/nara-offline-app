@@ -306,7 +306,7 @@ class _Header extends StatelessWidget {
           Text(
             l.appName,
             style: TextStyle(
-              fontFamily: kMyanmarFont,
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 24,
               fontWeight: FontWeight.w700,
               color: p.onTeal,

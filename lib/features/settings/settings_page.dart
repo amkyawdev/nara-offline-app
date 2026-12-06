@@ -383,7 +383,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: l.aboutApp,
                   children: <Widget>[
                     _InfoRow(label: l.version, value: '1.0.0 (1)'),
-                    _InfoRow(label: l.engine, value: 'Nara Mini v1'),
+                    _InfoRow(label: l.engine, value: 'Nara Model Engine'),
                     _InfoRow(label: l.license, value: 'Apache-2.0'),
                     const SizedBox(height: 12),
                     SizedBox(

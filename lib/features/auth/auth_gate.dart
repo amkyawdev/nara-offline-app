@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nara_tts/app/main_shell.dart';
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/onboarding/get_started_page.dart';
 
@@ -58,6 +59,7 @@ class _Splash extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
+    final l = context.l10n;
     return Scaffold(
       body: Center(
         child: Column(
@@ -66,7 +68,7 @@ class _Splash extends StatelessWidget {
             Icon(Icons.graphic_eq_rounded, size: 46, color: p.teal),
             const SizedBox(height: 16),
             Text(
-              'နာရာ စကားပြော',
+              l.appName,
               style: kBurmeseTitle.copyWith(color: p.teal, fontSize: 24),
             ),
             const SizedBox(height: 18),

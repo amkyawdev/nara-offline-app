@@ -1,5 +1,5 @@
 name: nara_tts
-description: "Offline Burmese text-to-speech powered by the Nara Mini v1 model"
+description: "Nara Model Engine Offline"
 publish_to: 'none'
 version: 1.0.0+1
 

@@ -199,7 +199,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            l.generatorTitle,
+            l.appName,
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 25,
@@ -210,7 +210,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            l.generatorSubtitle,
+            l.appTagline,
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 12,

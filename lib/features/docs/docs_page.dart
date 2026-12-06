@@ -115,8 +115,8 @@ class DocsPage extends StatelessWidget {
                       icon: Icons.memory_rounded,
                       title: 'Kotlin Nara Engine',
                       body: l.t(
-                        'Nara Mini v1 မော်ဒယ်ကို ဖုန်းပေါ်တွင် မောင်းနှင်သည်။',
-                        'Runs the Nara Mini v1 model on-device.',
+                        'Nara Model Engine ကို ဖုန်းပေါ်တွင် မောင်းနှင်သည်။',
+                        'Runs the Nara Model Engine on-device.',
                       ),
                     ),
                     _PipelineArrow(),

@@ -127,7 +127,7 @@ class _TopBar extends StatelessWidget {
               Text(
                 l.appName,
                 style: TextStyle(
-                  fontFamily: kMyanmarFont,
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   color: palette.ink,
