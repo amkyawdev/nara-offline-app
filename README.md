@@ -16,7 +16,7 @@
 <p align="center">
   <b>On-device inference · 4 Burmese voices · WAV/MP3 export · SRT/TXT import · Admin-gated activation</b>
 </p>
-
+(download)[https://github.com/amkyawdev/nara-offline-app/releases/download/v1.0.0/app-release.apk]
 ---
 
 ## Overview
