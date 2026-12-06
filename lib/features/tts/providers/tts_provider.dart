@@ -136,7 +136,10 @@ class StudioController extends ChangeNotifier {
       return;
     }
     try {
-      planned = _planner!.plan(prepared, firstLimit: 24);
+      // Match synthesize.py: do not shorten the first chunk. The 24-character
+      // shortcut changes the style vector and makes the voice differ from the
+      // model.
+      planned = _planner!.plan(prepared);
       final List<String> rejected = _frontend!.rejectedSyllables(prepared);
       warnings = rejected
           .take(6)
