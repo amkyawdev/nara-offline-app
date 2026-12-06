@@ -1,8 +1,8 @@
 name: Release APK
 
-# Builds the release APK against the Worker URL stored in the repository secret
-# NARA_API_BASE (Settings -> Secrets and variables -> Actions), so the endpoint
-# is never committed to the source tree.
+# Builds the release APK. The optional repository secret NARA_API_BASE
+# (Settings -> Secrets and variables -> Actions) overrides the default Worker
+# URL baked into lib/features/auth/services/activation_api.dart.
 
 on:
   workflow_dispatch:
