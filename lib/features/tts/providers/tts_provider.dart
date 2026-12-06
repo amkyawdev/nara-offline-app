@@ -54,12 +54,26 @@ class StudioController extends ChangeNotifier {
   String? downloadingVoiceId;
   double downloadProgress = 0;
   bool _cancelDownload = false;
+  final Set<String> _verifiedVoices = <String>{};
 
   final List<String> history = <String>[];
 
   bool get hasVoice => voice != null && metadata != null;
   bool get busy => speaking || preparing || rendering;
   bool get canSpeak => hasVoice && text.trim().isNotEmpty && !busy;
+
+  /// Compact diagnostics for support: voice id, token count, style and the
+  /// first chunk's phoneme string.
+  String get debugInfo {
+    final PlannedChunk? first = planned.isEmpty ? null : planned.first;
+    return <String>[
+      'voice=${voice?.id ?? 'none'}',
+      'chunks=${planned.length}',
+      'tokens=${first?.tokenCount ?? 0}',
+      'style=${first?.styleIndex ?? -1}',
+      'phonemes=${first?.phonemes ?? ''}',
+    ].join('\n');
+  }
 
   Future<void> initialise() async {
     try {
@@ -227,6 +241,16 @@ class StudioController extends ChangeNotifier {
     preparing = true;
     notifyListeners();
     try {
+      if (!_verifiedVoices.contains(next.id)) {
+        final bool valid = await store.verify(next);
+        if (!valid) {
+          await store.delete(next);
+          installed = await store.installed();
+          notice = '${next.name} အသံဖိုင် မမှန်ပါ။ ဖျက်ပြီး ပြန် download လုပ်ပါ။';
+          return;
+        }
+        _verifiedVoices.add(next.id);
+      }
       final NaraVoiceMetadata parsed =
           NaraVoiceMetadata.fromJsonString(await metadataFile.readAsString());
       await engine.loadVoice(dir);
@@ -403,6 +427,7 @@ class StudioController extends ChangeNotifier {
         isCancelled: () => _cancelDownload,
       );
       installed = await store.installed();
+      _verifiedVoices.add(next.id);
       await selectVoice(next);
     } on Object catch (exception) {
       notice = 'ဒေါင်းလုပ် မအောင်မြင်ပါ - $exception';
@@ -421,6 +446,7 @@ class StudioController extends ChangeNotifier {
   Future<void> deleteVoice(NaraVoice target) async {
     try {
       await store.delete(target);
+      _verifiedVoices.remove(target.id);
       installed = await store.installed();
       if (voice?.id == target.id) {
         voice = null;

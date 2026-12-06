@@ -80,6 +80,23 @@ class VoiceStore {
         File('$dir/voice.json').existsSync();
   }
 
+  /// True when all three files match the published SHA-256 checksums.
+  Future<bool> verify(NaraVoice voice) async {
+    final String dir = await directoryFor(voice);
+    final List<List<String>> files = <List<String>>[
+      <String>['voice.json', voice.metadataSha256],
+      <String>['encoder.onnx', voice.encoderSha256],
+      <String>['decoder.onnx', voice.decoderSha256],
+    ];
+    for (final List<String> entry in files) {
+      final File file = File('$dir/${entry[0]}');
+      if (!await file.exists()) return false;
+      final String digest = await engine.sha256File(file.path);
+      if (digest.toLowerCase() != entry[1].toLowerCase()) return false;
+    }
+    return true;
+  }
+
   /// Download and verify one voice pack.
   ///
   /// Throws when a file fails its published SHA-256, and removes the partial
@@ -107,10 +124,19 @@ class VoiceStore {
         final File target = File('$dir/$name');
         final File partial = File('$dir/$name.part');
 
+        if (await target.exists()) {
+          final String existing = await engine.sha256File(target.path);
+          if (existing.toLowerCase() == expected.toLowerCase()) {
+            completedBytes += await target.length();
+            continue;
+          }
+          await target.delete();
+          if (await partial.exists()) await partial.delete();
+        }
+
         final int bytes = await _downloadFile(
           url: voice.urlFor(name),
           target: partial,
-          alreadyDone: target,
           onProgress: (int received, int total) {
             onProgress?.call(VoiceDownloadProgress(
               file: name,
@@ -141,13 +167,9 @@ class VoiceStore {
   Future<int> _downloadFile({
     required String url,
     required File target,
-    required File alreadyDone,
     required void Function(int received, int total) onProgress,
     bool Function()? isCancelled,
   }) async {
-    if (await alreadyDone.exists()) {
-      return await alreadyDone.length();
-    }
     final int resumeFrom = await target.exists() ? await target.length() : 0;
     final HttpClient client = HttpClient();
     try {

@@ -238,6 +238,7 @@ class L10n {
   String get phoneme => 'PHONEME';
   String get style => 'STYLE';
   String get warnings => t('အသံထွက်မရသော စာလုံး', 'Unpronounceable characters');
+  String get debugInfo => t('Debug အချက်အလက်', 'Debug info');
   String get voice => t('အသံ', 'Voice');
   String get manageVoicesTooltip => t('အသံများ စီမံရန်', 'Manage voices');
 

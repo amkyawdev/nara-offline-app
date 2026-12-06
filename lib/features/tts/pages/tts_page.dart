@@ -721,6 +721,17 @@ class _PlanCard extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => Clipboard.setData(
+                ClipboardData(text: controller.debugInfo),
+              ),
+              icon: const Icon(Icons.copy_rounded, size: 15),
+              label: Text(l.debugInfo),
+            ),
+          ),
         ],
       ),
     );
