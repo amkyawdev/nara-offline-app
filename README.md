@@ -1,3 +1,427 @@
 # Myanmar TTS App
 
-Nara Model Engine Offline
+**Nara Model Engine Offline** — a fully offline Burmese text-to-speech app for Android, powered by the Nara Mini v1 ONNX model.
+
+[![Flutter](https://img.shields.io/badge/Flutter-3.50.2-02569B?logo=flutter)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.14.2-0175C2?logo=dart)](https://dart.dev)
+[![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android)](https://developer.android.com)
+[![Cloudflare Workers](https://img.shields.io/badge/Backend-Cloudflare_Workers-F38020?logo=cloudflare)](https://workers.cloudflare.com)
+[![ONNX Runtime](https://img.shields.io/badge/Inference-ONNX_Runtime_1.20-005CED)](https://onnxruntime.ai)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
+
+<p align="center">
+  <img src="assets/branding/favicon.png" alt="Myanmar TTS App" width="112" />
+</p>
+
+<p align="center">
+  <b>On-device inference · 4 Burmese voices · WAV/MP3 export · SRT/TXT import · Admin-gated activation</b>
+</p>
+
+---
+
+## Overview
+
+Myanmar TTS App turns Burmese text into natural speech **entirely on the phone**.
+After a one-time voice download, no audio or text leaves the device. The app uses
+the Nara Mini v1 encoder/decoder ONNX graphs through ONNX Runtime, renders PCM
+audio in Kotlin, and plays or exports it as WAV/MP3.
+
+Activation is controlled by a small Cloudflare Worker and a private Telegram
+admin bot. A user registers with Gmail, the admin approves the request and sends
+a 6-digit code, and the code is bound to the first phone that activates it.
+
+- **App name:** Myanmar TTS App
+- **Description:** Nara Model Engine Offline
+- **Package name:** `com.myanmar.tts`
+- **Live API:** https://nara.amkyaw-dev.workers.dev
+- **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
+
+## Features
+
+### Offline speech engine
+- 4 Nara Mini v1 voices: **Shoon**, **Thazin**, **Ko Banyar**, **Htet Myat**
+- One-time voice pack download (~186 MB each) from Hugging Face
+- ONNX Runtime inference with a Kotlin bridge; no cloud TTS calls
+- Streaming playback with speed control and per-chunk progress
+- Text normalisation, Burmese G2P, English LTS and number verbalisation
+
+### Export and import
+- **WAV** export — lossless, identical to the model output
+- **MP3** export — 128 kbps, quality 2, 44.1 kHz output
+- Files are copied to **`Downloads/Myanmar TTS App/`** and the path is shown in the app
+- **SRT/TXT import** via the Android document picker
+- SRT indexes and timestamps are stripped; only dialogue is loaded
+- **Split by line** option treats each line/cue as a sentence and adds `။`
+
+### App experience
+- **Get Started** onboarding
+- **Register** gate with Gmail MX / disposable-domain checks
+- **TTS Generator** with editor, voices, speed, samples and history
+- **Settings** — Myanmar/English, light/dark mode, storage permission, voice storage, account
+- **Docs** — quick start, TTS pipeline, FAQ
+- **About** — app, engine, license and admin information
+- Adaptive light/dark palette; preferences persisted on device
+
+### Activation and administration
+- Email registration with MX validation and disposable-domain blocking
+- Admin approval through Telegram inline buttons or commands
+- 6-digit codes with expiry (30 minutes by default)
+- **One Gmail + one code = one phone** (`license_device_id`)
+- Block / unblock / reset revoke the stored license
+- App checks server status on launch and clears revoked licenses
+- Admin audit log and statistics
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Flutter TTS Generator] --> Provider[TTS Provider]
+  Provider --> Channel[Nara MethodChannel]
+  Channel --> Engine[Kotlin Nara Engine]
+  Engine --> ORT[ONNX Runtime]
+  ORT --> PCM[FloatArray PCM]
+  PCM --> Export[WAV / MP3 Export]
+  Export --> Player[Flutter Audio Player]
+  Export --> Downloads[Downloads/Myanmar TTS App]
+```
+
+```mermaid
+flowchart LR
+  App[Android App] -->|POST /api/register| Worker[Cloudflare Worker]
+  Worker --> D1[(D1 registrations)]
+  Worker --> TG[Telegram Bot]
+  TG -->|Approve / code| Admin[Admin]
+  App -->|POST /api/verify email + USER_ID + code + device| Worker
+  Worker -->|license| App
+  App -->|POST /api/status| Worker
+```
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| UI | Flutter 3.50.2 / Dart 3.14.2, `material_ui` |
+| State | `ChangeNotifier` controllers, inherited settings scope |
+| Native engine | Kotlin, `MethodChannel`, `EventChannel` |
+| Inference | ONNX Runtime Android 1.20.0 |
+| Audio | `AudioTrack` streaming, `MediaPlayer` file playback |
+| MP3 | LAME via `com.github.naman14:TAndroidLame:1.1` |
+| Backend | Cloudflare Workers (ES modules) |
+| Storage | Cloudflare D1 (SQLite), KV cache |
+| Bot | Telegram Bot API (webhook + inline keyboards) |
+| CI/CD | GitHub Actions, release-signed APK |
+| Fonts | Noto Sans Myanmar (bundled) |
+
+## Project Structure
+
+```text
+.
+├── android/                         Android host
+│   └── app/src/main/kotlin/com/myanmar/tts/
+│       ├── core/NaraEngine.kt        ONNX inference, playback, export
+│       ├── audio/AudioConverter.kt   LAME MP3 encoder
+│       ├── audio/AudioPlayer.kt      MediaPlayer wrapper
+│       └── platform/PlatformBridge.kt settings, license, permissions, file picker
+├── assets/
+│   ├── data/                         G2P lexicon and mined rules
+│   ├── fonts/NotoSansMyanmar.ttf
+│   └── branding/
+├── lib/
+│   ├── app/                          app shell, theme, palette, main shell
+│   ├── core/
+│   │   ├── platform/                 Dart MethodChannel bridges
+│   │   ├── settings/                 language, theme, strings
+│   │   ├── storage/                  voice pack download/verify
+│   │   └── utils/                    Burmese G2P, normaliser, English LTS
+│   ├── features/
+│   │   ├── auth/                     registration and activation
+│   │   ├── onboarding/               Get Started
+│   │   ├── tts/                      generator UI + provider
+│   │   ├── voices/                   voice manager
+│   │   ├── player/                   audio player
+│   │   ├── settings/                 settings page
+│   │   ├── docs/                     docs page
+│   │   └── about/                    about page
+│   └── shared/models/                voices and voice metadata
+├── server/
+│   ├── worker.js                     activation API + Telegram bot
+│   ├── test-worker.mjs               Miniflare end-to-end tests
+│   ├── wrangler.toml                 Worker/D1/KV bindings
+│   └── deploy.sh                     deployment helper
+├── test/                             Flutter widget smoke tests
+└── .github/workflows/release-apk.yml APK build + GitHub release
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Flutter **3.50.2** (Dart 3.14.2)
+- Android SDK **36**, JDK **17**
+- Node.js **20+** for the Worker tests and Wrangler
+- A Cloudflare account with Workers, D1 and KV
+- A Telegram bot token from [@BotFather](https://t.me/BotFather)
+
+### Run the app
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
+
+The app talks to the deployed activation Worker by default. Override it at build
+time:
+
+```bash
+flutter run --dart-define=NARA_API_BASE=https://your-worker.example.com
+```
+
+### Build a release APK
+
+```bash
+flutter build apk --release \
+  --dart-define=NARA_API_BASE=https://nara.amkyaw-dev.workers.dev
+```
+
+The release APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
+
+## Configuration
+
+| Setting | Where | Purpose |
+|---|---|---|
+| `NARA_API_BASE` | `--dart-define` / GitHub Actions secret | Activation API URL |
+| `TELEGRAM_BOT_TOKEN` | Worker secret | Telegram bot authentication |
+| `ADMIN_CHAT_ID` | Worker secret | Only this chat may run admin commands |
+| `TG_WEBHOOK_SECRET` | Worker secret | Telegram webhook secret token |
+| `NARA_DB` | `server/wrangler.toml` | D1 database binding |
+| `NARA_KV` | `server/wrangler.toml` | MX lookup cache binding |
+
+Never commit real secrets. The repository ignores `.secrets/`,
+`client_secret_*.json`, `google-services.json`, `android/key.properties` and
+`*.jks`.
+
+## Backend Deployment
+
+```bash
+cd server
+npm install
+npm test
+```
+
+Create the Cloudflare resources once:
+
+```bash
+npx wrangler d1 create nara_db
+npx wrangler kv namespace create NARA_KV
+```
+
+Put the returned IDs into `server/wrangler.toml`, then set the secrets and
+deploy:
+
+```bash
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put ADMIN_CHAT_ID
+npx wrangler secret put TG_WEBHOOK_SECRET
+npx wrangler deploy
+```
+
+The Worker self-registers its Telegram webhook on the first registration and
+publishes the admin command menu with `setMyCommands`. The health endpoint is:
+
+```bash
+curl https://nara.amkyaw-dev.workers.dev/api/health
+```
+
+## Activation Flow
+
+1. The app sends `email` and `deviceId` to `POST /api/register`.
+2. The Worker validates the address format, blocks disposable domains, and checks
+   the domain MX record through Cloudflare DNS-over-HTTPS.
+3. A `pending` row is stored in D1. The admin receives a Telegram message with
+   **USER_ID**, **Approve** and **Reject** buttons.
+4. The admin approves (button or `/approve` → user list → `user 1`).
+5. The bot generates a 6-digit code (30 minutes by default) and shows it to the admin.
+6. The user enters the code in the app. The app sends `email`, `USER_ID`, `code`
+   and `deviceId` to `POST /api/verify`.
+7. The Worker issues a license and stores `license_device_id`. The same code
+   cannot activate a second phone.
+8. `POST /api/status` checks the license on launch. Block/reset returns
+   `blocked` / `revoked`, and the app clears its local license.
+
+Statuses: `pending`, `approved`, `used`, `rejected`, `locked`, `blocked`.
+
+## Telegram Admin Bot
+
+The bot is **admin-only**. Non-admin chats receive a short refusal and can use
+`/myid` to read their chat ID. Use a private chat, not a group.
+
+### Interactive commands
+
+Action commands open a user list first. Select a user by typing `user 1`,
+`user_1`, `#1` or `1`.
+
+| Command | Behaviour |
+|---|---|
+| `/start`, `/help` | Bot help and command list |
+| `/users [status]` | Recent users with `USER_ID` |
+| `/pending` | Pending registrations |
+| `/approve` | Show user list → `user 1` → approve + code |
+| `/reject` | Show user list → `user 1` → reject |
+| `/code` | Show user list → `user 1` → new 30-minute code |
+| `/block` | Show user list → `user 1` → block |
+| `/unblock` | Show blocked list → `user 1` → unblock |
+| `/reset` | Show user list → `user 1` → reset + new code |
+| `/stats` | Counts by status and last 24 hours |
+| `/logs` | Last 20 admin actions |
+| `/myid` | Show the sender's chat ID (works for everyone) |
+| `/cancel` | Clear the pending user selection |
+
+Direct forms such as `/approve 2`, `/reset 2` and `/code 2 60` are also
+supported. A pending selection expires after 10 minutes.
+
+### Reset a user
+
+```text
+/users
+/reset
+user 2
+```
+
+`/reset` clears the code, license, device binding and attempts, then issues a
+fresh 30-minute code. For a blocked user, run `/unblock` first.
+
+## API Reference
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/health` | Health and configured-binding booleans |
+| `POST` | `/api/register` | Register email + device, returns `userId` |
+| `POST` | `/api/verify` | Verify email + `userId` + code + device, returns license |
+| `POST` | `/api/status` | Status for an email, optionally with the stored license |
+| `POST` | `/tg/<secret>` | Telegram webhook |
+
+### Register
+
+```json
+{
+  "email": "user@gmail.com",
+  "deviceId": "android-id"
+}
+```
+
+```json
+{
+  "ok": true,
+  "status": "pending",
+  "requestId": "a1b2c3d4e5f6",
+  "userId": 7,
+  "notified": true
+}
+```
+
+### Verify
+
+```json
+{
+  "email": "user@gmail.com",
+  "userId": 7,
+  "code": "123456",
+  "deviceId": "android-id"
+}
+```
+
+```json
+{
+  "ok": true,
+  "status": "active",
+  "email": "user@gmail.com",
+  "userId": 7,
+  "license": "48-character-token"
+}
+```
+
+A second phone using the same code receives `409 device_mismatch`.
+
+## Testing
+
+```bash
+# Flutter widget tests
+flutter analyze
+flutter test
+
+# Worker end-to-end tests (Miniflare, real D1 + KV, Telegram mocked)
+cd server
+npm install
+npm test
+```
+
+Current coverage:
+- **44** Worker checks (registration, MX, rate limit, codes, device binding,
+  block/unblock/reset, interactive user-list flow, stats, logs)
+- **2** Flutter widget tests (onboarding, language/theme, settings/docs/about)
+
+## Build and Release
+
+GitHub Actions builds and publishes the release APK on pushes to `main`:
+
+- Flutter **3.50.2**, JDK **17**
+- Release signing from GitHub Actions secrets:
+  `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
+- Optional `NARA_API_BASE` overrides the default Worker URL
+- The APK is attached to the `v1.0.0` GitHub release
+
+Latest release:
+https://github.com/amkyawdev/nara-offline-app/releases/tag/v1.0.0
+
+Release certificate SHA-1 (for Google OAuth / Android client setup):
+`6D:27:82:21:F9:4D:62:DD:36:E5:76:E5:B1:03:6A:9E:82:41:BA:8A`
+
+> If you installed an older debug-signed APK, uninstall it before installing the
+> release-signed APK. Android will reject an update signed with a different key.
+
+## Security
+
+- The bot only accepts admin commands from `ADMIN_CHAT_ID`.
+- Non-admin users can only use `/myid` and receive a refusal for admin commands.
+- The Telegram webhook is protected by a secret path and `secret_token`.
+- Registration is rate-limited per hashed IP; disposable domains are rejected.
+- Codes expire (default 30 minutes) and are single-device.
+- Block/reset revoke the license; the app checks status on launch.
+- Keep the release keystore safe. Losing it prevents future updates signed with
+  the same identity.
+- Rotate any token that was shared in a chat or committed by mistake.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| No voice installed | Open **Settings → Manage voices** and download a voice |
+| MP3 sounds different | Set speed to **1.00×**; use **WAV** for the exact model output |
+| Cannot find an export | Check **`Downloads/Myanmar TTS App/`**; the app shows the path |
+| SRT not listed by the picker | Choose “All files”; `.srt` MIME types are included |
+| Bot does not answer | Use the admin account in a private chat; send `/myid` |
+| `403` from the API | Check the Worker URL and Cloudflare token scopes |
+| `device_mismatch` | The code was already used on another phone; reset the user |
+
+## License
+
+Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and
+[NOTICE](NOTICE).
+
+## Acknowledgements
+
+- **Nara Mini v1** model and voice packs — [YeeNyunn](https://huggingface.co/YeeNyunn/nara-mini-v1)
+- **ONNX Runtime** — Microsoft
+- **LAME / TAndroidLame** — MP3 encoding
+- **Noto Sans Myanmar** — Google Fonts
+- **material_ui** — Flutter Material package
+- **Cloudflare Workers, D1, KV** — backend platform
+
+## Contact
+
+- **Admin:** [@amkyaw.dev.1](https://www.tiktok.com/@amkyaw.dev.1) on TikTok
+- **Bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
+- **Repository:** https://github.com/amkyawdev/nara-offline-app
