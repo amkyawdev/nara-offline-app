@@ -71,7 +71,17 @@ class StudioController extends ChangeNotifier {
       _frontend = NaraFrontend(lexiconTsv: lexicon, minedTsv: mined);
       installed = await store.installed();
       if (installed.isNotEmpty) {
-        await selectVoice(installed.first.voice);
+        final String? savedVoiceId = await _bridge.selectedVoiceId();
+        NaraVoice target = installed.first.voice;
+        if (savedVoiceId != null) {
+          for (final InstalledVoice item in installed) {
+            if (item.voice.id == savedVoiceId) {
+              target = item.voice;
+              break;
+            }
+          }
+        }
+        await selectVoice(target);
       }
     } on Object catch (exception) {
       error = 'အက်ပ် စတင်၍ မရပါ - $exception';
@@ -219,6 +229,7 @@ class StudioController extends ChangeNotifier {
       await engine.loadVoice(dir);
       metadata = parsed;
       voice = next;
+      await _bridge.saveSelectedVoiceId(next.id);
       _planner = NaraTextPlanner(metadata: parsed, frontend: _frontend!);
       _replan();
     } on Object catch (exception) {
@@ -227,6 +238,15 @@ class StudioController extends ChangeNotifier {
       preparing = false;
       notifyListeners();
     }
+  }
+
+  /// Select a voice, speak a short sample and keep the voice active.
+  Future<void> previewVoice(NaraVoice next) async {
+    if (busy) return;
+    await selectVoice(next);
+    if (voice?.id != next.id) return;
+    setText('မင်္ဂလာပါ။ ကျွန်တော်က ${next.myanmarName} ဖြစ်ပါတယ်။');
+    await play();
   }
 
   Future<void> play() async {
@@ -286,9 +306,11 @@ class StudioController extends ChangeNotifier {
       final DateTime now = DateTime.now();
       final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
           '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
+      final String voiceSlug = _slug(voice?.name ?? 'voice');
+      final String voiceLabel = voice?.name ?? '—';
       final RenderResult result = await engine.renderWav(
         chunks: chunks,
-        path: '$dir/exports/nara-$stamp.wav',
+        path: '$dir/exports/nara-$voiceSlug-$stamp.wav',
         speed: speed,
       );
       lastExportPath = result.path;
@@ -303,7 +325,7 @@ class StudioController extends ChangeNotifier {
         // Keep the app-private path; sharing still works.
       }
       lastPublicPath = publicPath;
-      notice = 'WAV ဖိုင် သိမ်းပြီး — $publicPath '
+      notice = 'WAV ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
           '(${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
       await engine.shareFile(result.path);
     } on Object catch (exception) {
@@ -331,9 +353,11 @@ class StudioController extends ChangeNotifier {
       final DateTime now = DateTime.now();
       final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
           '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
+      final String voiceSlug = _slug(voice?.name ?? 'voice');
+      final String voiceLabel = voice?.name ?? '—';
       final RenderResult result = await engine.renderMp3(
         chunks: chunks,
-        path: '$dir/exports/nara-$stamp.mp3',
+        path: '$dir/exports/nara-$voiceSlug-$stamp.mp3',
         speed: speed,
       );
       lastExportPath = result.path;
@@ -348,7 +372,7 @@ class StudioController extends ChangeNotifier {
         // Keep the app-private path; sharing still works.
       }
       lastPublicPath = publicPath;
-      notice = 'MP3 (128 kbps) ဖိုင် သိမ်းပြီး — $publicPath '
+      notice = 'MP3 (128 kbps) ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
           '(${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
       await engine.shareFile(result.path);
     } on Object catch (exception) {
@@ -427,6 +451,11 @@ class StudioController extends ChangeNotifier {
   }
 
   String _two(int value) => value.toString().padLeft(2, '0');
+
+  String _slug(String value) {
+    final String slug = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+    return slug.replaceAll(RegExp(r'^-+|-+$'), '');
+  }
 
   @override
   void dispose() {

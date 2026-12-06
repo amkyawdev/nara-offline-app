@@ -247,6 +247,7 @@ class L10n {
   String get downloading => t('ဒေါင်းလုပ်နေသည်…', 'Downloading…');
   String get stopDownload => t('ရပ်မည်', 'Stop');
   String get select => t('ရွေးမည်', 'Select');
+  String get preview => t('နမူနာ', 'Preview');
   String get delete => t('ဖျက်မည်', 'Delete');
   String get deleteVoiceTitle => t('အသံဖိုင် ဖျက်မည်', 'Delete voice');
   String get deleteVoiceBody => t(

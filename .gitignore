@@ -69,3 +69,7 @@ node_modules/
 
 # Gradle build output that can be regenerated
 /android/build/
+
+# User-uploaded audio samples
+*.mp3
+*.wav

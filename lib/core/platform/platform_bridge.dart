@@ -135,6 +135,28 @@ class PlatformBridge {
     }
   }
 
+  Future<String?> selectedVoiceId() async {
+    try {
+      return await _channel.invokeMethod<String>('voiceGet');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<void> saveSelectedVoiceId(String voiceId) async {
+    try {
+      await _channel.invokeMethod<bool>('voiceSet', <String, Object?>{
+        'voiceId': voiceId,
+      });
+    } on PlatformException {
+      // The selection stays in memory when the host cannot persist it.
+    } on MissingPluginException {
+      // Same fallback for tests and desktop builds.
+    }
+  }
+
   Future<PickedTextFile?> pickTextFile() async {
     try {
       final Map<Object?, Object?>? raw =

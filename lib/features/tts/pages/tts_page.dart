@@ -458,6 +458,41 @@ class _ControlsCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
+              Icon(Icons.record_voice_over_rounded, size: 16, color: p.gold),
+              const SizedBox(width: 6),
+              Text(
+                '${l.voice}:',
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 12.5,
+                  color: p.muted,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                controller.voice?.name ?? '—',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+              if (controller.voice != null) ...<Widget>[
+                const SizedBox(width: 6),
+                Text(
+                  controller.voice!.myanmarName,
+                  style: TextStyle(
+                    fontFamily: kMyanmarFont,
+                    fontSize: 12,
+                    color: p.muted,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
               Expanded(
                 child: FilledButton.icon(
                   onPressed: controller.canSpeak ? controller.play : null,

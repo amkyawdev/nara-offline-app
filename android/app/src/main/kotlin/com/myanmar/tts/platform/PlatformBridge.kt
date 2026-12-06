@@ -58,6 +58,13 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     "lightMode" to prefs.getBoolean(KEY_LIGHT_MODE, true).toString(),
                 ),
             )
+            "voiceGet" -> result.success(prefs.getString(KEY_VOICE_ID, null))
+            "voiceSet" -> {
+                prefs.edit()
+                    .putString(KEY_VOICE_ID, call.argument<String>("voiceId"))
+                    .apply()
+                result.success(true)
+            }
             "settingsSet" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                 val language = args["language"] as? String
@@ -230,6 +237,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val KEY_EMAIL = "email"
         const val KEY_LANGUAGE = "language"
         const val KEY_LIGHT_MODE = "lightMode"
+        const val KEY_VOICE_ID = "voiceId"
         const val STORAGE_REQUEST_CODE = 4401
         const val FILE_REQUEST_CODE = 4402
         const val MAX_IMPORT_CHARS = 200_000

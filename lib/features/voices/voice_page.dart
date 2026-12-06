@@ -97,6 +97,7 @@ class _VoicesScreenState extends State<VoicesScreen> {
               onDownload: () => controller.downloadVoice(voice),
               onCancel: controller.cancelDownload,
               onSelect: () => _select(voice),
+              onPreview: () => controller.previewVoice(voice),
               onDelete: () => _confirmDelete(voice),
             ),
             const SizedBox(height: 14),
@@ -151,6 +152,7 @@ class _VoiceCard extends StatelessWidget {
     required this.onDownload,
     required this.onCancel,
     required this.onSelect,
+    required this.onPreview,
     required this.onDelete,
   });
 
@@ -163,6 +165,7 @@ class _VoiceCard extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onCancel;
   final VoidCallback onSelect;
+  final VoidCallback onPreview;
   final VoidCallback onDelete;
 
   @override
@@ -286,15 +289,25 @@ class _VoiceCard extends StatelessWidget {
                   style: TextStyle(fontSize: 12.5, color: p.muted),
                 ),
                 const Spacer(),
-                if (!isCurrent)
-                  TextButton(
-                    onPressed: busy ? null : onSelect,
-                    child: Text(l.select),
-                  ),
-                IconButton(
-                  onPressed: busy ? null : onDelete,
-                  tooltip: l.delete,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 2,
+                  children: <Widget>[
+                    if (!isCurrent)
+                      TextButton(
+                        onPressed: busy ? null : onSelect,
+                        child: Text(l.select),
+                      ),
+                    TextButton(
+                      onPressed: busy ? null : onPreview,
+                      child: Text(l.preview),
+                    ),
+                    IconButton(
+                      onPressed: busy ? null : onDelete,
+                      tooltip: l.delete,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    ),
+                  ],
                 ),
               ],
             )
