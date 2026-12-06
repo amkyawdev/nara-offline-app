@@ -47,7 +47,7 @@ a 6-digit code, and the code is bound to the first phone that activates it.
 
 ### Export and import
 - **WAV** export — lossless, identical to the model output
-- **MP3** export — 128 kbps, quality 2, 44.1 kHz output
+- **MP3** export — 128 kbps, quality 2, 24 kHz (the model's native rate)
 - Files are copied to **`Downloads/Myanmar TTS App/`** and the path is shown in the app
 - **SRT/TXT import** via the Android document picker
 - SRT indexes and timestamps are stripped; only dialogue is loaded
@@ -104,7 +104,7 @@ flowchart LR
 | State | `ChangeNotifier` controllers, inherited settings scope |
 | Native engine | Kotlin, `MethodChannel`, `EventChannel` |
 | Inference | ONNX Runtime Android 1.20.0 |
-| Audio | `AudioTrack` streaming, `MediaPlayer` file playback |
+| Audio | `AudioTrack` streaming, Media3 ExoPlayer file playback |
 | MP3 | LAME via `com.github.naman14:TAndroidLame:1.1` |
 | Backend | Cloudflare Workers (ES modules) |
 | Storage | Cloudflare D1 (SQLite), KV cache |
@@ -120,7 +120,7 @@ flowchart LR
 │   └── app/src/main/kotlin/com/myanmar/tts/
 │       ├── core/NaraEngine.kt        ONNX inference, playback, export
 │       ├── audio/AudioConverter.kt   LAME MP3 encoder
-│       ├── audio/AudioPlayer.kt      MediaPlayer wrapper
+│       ├── audio/AudioPlayer.kt      Media3 ExoPlayer wrapper
 │       └── platform/PlatformBridge.kt settings, license, permissions, file picker
 ├── assets/
 │   ├── data/                         G2P lexicon and mined rules

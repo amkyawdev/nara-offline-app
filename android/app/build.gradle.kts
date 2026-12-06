@@ -78,6 +78,9 @@ dependencies {
     // On-device inference for the Nara Mini v1 encoder/decoder graphs.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("androidx.core:core-ktx:1.13.1")
+    // Media3 ExoPlayer handles 24 kHz WAV/MP3 files reliably.
+    implementation("androidx.media3:media3-exoplayer:1.10.1")
+    implementation("androidx.media3:media3-common:1.10.1")
     // MP3 export: LAME built for Android, shipped with arm64-v8a/armeabi-v7a/x86/x86_64.
     // The 2017 wrapper still lists the pre-AndroidX support library; this app is
     // AndroidX-only, so those transitives are dropped.

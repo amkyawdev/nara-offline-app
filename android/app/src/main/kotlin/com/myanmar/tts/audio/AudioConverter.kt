@@ -23,17 +23,17 @@ object AudioConverter {
     ) {
         if (samples.isEmpty()) throw IllegalArgumentException("No audio to encode")
 
-        // Encode at 44.1 kHz / 128 kbps so the MP3 sounds close to the
-        // model's 24 kHz PCM and plays correctly on every Android player.
+        // Keep the model's native 24 kHz rate so the MP3 is not resampled.
+        // Resampling changes the perceived voice and was a source of mismatch.
+        // No ID3 tags: the LAME wrapper writes malformed UTF tags on some
+        // devices; the filename already identifies the voice.
         val lame: AndroidLame = LameBuilder()
             .setInSampleRate(sampleRate)
-            .setOutSampleRate(44100)
+            .setOutSampleRate(sampleRate)
             .setOutChannels(1)
             .setOutBitrate(bitrateKbps)
             .setMode(LameBuilder.Mode.MONO)
             .setQuality(2)
-            .setId3tagTitle("Myanmar TTS App")
-            .setId3tagComment("Nara Model Engine Offline")
             .build()
 
         file.parentFile?.mkdirs()

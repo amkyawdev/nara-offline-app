@@ -63,7 +63,7 @@ class NaraEngine(private val context: Context) :
     @Volatile private var track: AudioTrack? = null
 
     /** Plays finished WAV/MP3 exports (pause, seek, position). */
-    private val filePlayer = AudioPlayer()
+    private val filePlayer = AudioPlayer(context)
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
