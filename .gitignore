@@ -42,6 +42,10 @@ app.*.map.json
 # Local secret material for the activation backend
 .secrets/
 
+# Google OAuth / Firebase client configuration (never commit)
+client_secret_*.json
+google-services.json
+
 # Release signing material
 /android/key.properties
 /android/app/*.jks
