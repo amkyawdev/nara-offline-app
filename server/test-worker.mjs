@@ -82,6 +82,8 @@ const bodyOf = async (res) => {
 };
 
 try {
+  const d1 = await mf.getD1Database('NARA_DB');
+
   // 1. health
   let res = await mf.dispatchFetch(base + '/api/health');
   let json = await bodyOf(res);
@@ -333,13 +335,57 @@ try {
   check('/unblock USER_ID returns to pending', reply.includes('pending'), reply.slice(0, 80));
 
   reply = await adminCommand(`/reset ${secondUserId}`);
-  check('/reset USER_ID clears the registration', reply.includes('pending'), reply.slice(0, 80));
+  let resetRow = await d1.prepare(
+    'SELECT status, code FROM registrations WHERE rowid = ?',
+  ).bind(secondUserId).first();
+  check('/reset USER_ID resets and issues a new code',
+    reply.includes('Reset') && /<code>\d{6}<\/code>/.test(reply) &&
+      resetRow?.status === 'approved' && resetRow?.code?.length === 6,
+    `${resetRow?.status} code=${resetRow?.code ? 'set' : 'missing'}`);
 
   reply = await adminCommand(`/reject ${secondUserId}`);
   check('/reject USER_ID rejects the user', reply.includes('ပယ်ချ'), reply.slice(0, 80));
 
   reply = await adminCommand('/pending');
   check('/pending replies to the admin', reply.length > 0, reply.slice(0, 60));
+
+  // 18c. interactive user-list flow
+  reply = await adminCommand('/approve');
+  check('/approve without ID shows a user list',
+    reply.includes('USER_ID') && reply.includes('user 1'), reply.slice(0, 100));
+
+  reply = await adminCommand('user 2');
+  check('typing user 2 approves the selected user',
+    reply.includes('USER_ID') && /<code>\d{6}<\/code>/.test(reply), reply.slice(0, 100));
+
+  let selected = await d1.prepare(
+    'SELECT status, code FROM registrations WHERE rowid = ?',
+  ).bind(secondUserId).first();
+  check('interactive approve sets approved + code',
+    selected?.status === 'approved' && selected?.code?.length === 6,
+    selected?.status);
+
+  reply = await adminCommand('/reset');
+  check('/reset without ID shows a user list',
+    reply.includes('USER_ID') && reply.includes('user 1'), reply.slice(0, 100));
+
+  reply = await adminCommand('user_2');
+  check('typing user_2 resets and issues a new code',
+    reply.includes('Reset') && /<code>\d{6}<\/code>/.test(reply), reply.slice(0, 120));
+
+  selected = await d1.prepare(
+    'SELECT status, code FROM registrations WHERE rowid = ?',
+  ).bind(secondUserId).first();
+  check('interactive reset sets approved + code',
+    selected?.status === 'approved' && selected?.code?.length === 6,
+    selected?.status);
+
+  await adminCommand('/approve');
+  reply = await adminCommand('/cancel');
+  check('/cancel clears the session', reply.includes('ပယ်ဖျက်'), reply.slice(0, 60));
+
+  reply = await adminCommand('user 2');
+  check('after /cancel a bare user selection is ignored', reply === '', reply.slice(0, 60));
 
   // 19. rate limit by IP: 5 rows per 10 min, the same client IP is used throughout
   const seen = [];

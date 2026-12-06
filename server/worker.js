@@ -36,16 +36,37 @@ const ADMIN_COMMANDS = [
   ['help', 'Command စာရင်း'],
   ['users', 'Users စာရင်း (status filter ပါ)'],
   ['pending', 'စောင့်ဆိုင်းနေသူများ'],
-  ['approve', 'Approve USER_ID'],
-  ['reject', 'Reject USER_ID'],
-  ['code', 'Code အသစ် — USER_ID [minutes]'],
-  ['block', 'Block USER_ID'],
-  ['unblock', 'Unblock USER_ID'],
-  ['reset', 'Reset USER_ID'],
+  ['approve', 'Approve — user list'],
+  ['reject', 'Reject — user list'],
+  ['code', 'Code အသစ် — user list'],
+  ['block', 'Block — user list'],
+  ['unblock', 'Unblock — user list'],
+  ['reset', 'Reset + Code — user list'],
   ['stats', 'စာရင်း အနှစ်ချုပ်'],
   ['logs', 'နောက်ဆုံး logs'],
   ['myid', 'သင့် Chat ID ကြည့်ရန်'],
+  ['cancel', 'လုပ်ဆောင်ချက် ပယ်ဖျက်'],
 ];
+
+const ACTION_LABELS = {
+  approve: 'Approve',
+  reject: 'Reject',
+  code: 'Code အသစ်',
+  block: 'Block',
+  unblock: 'Unblock',
+  reset: 'Reset + Code အသစ်',
+};
+
+const ACTION_STATUSES = {
+  approve: ['pending', 'rejected', 'locked'],
+  reject: ['pending', 'approved'],
+  code: ['pending', 'approved', 'rejected', 'locked'],
+  block: null,
+  unblock: ['blocked'],
+  reset: null,
+};
+
+const SESSION_TTL_MS = 10 * 60 * 1000;
 
 const STATUS_LABELS = {
   pending: '⏳ pending',
@@ -103,6 +124,11 @@ const SCHEMA = [
      created_at INTEGER NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS idx_logs_created ON admin_logs (created_at)`,
+  `CREATE TABLE IF NOT EXISTS bot_sessions (
+     chat_id TEXT PRIMARY KEY,
+     action TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
 ];
 
 let schemaReady = false;
@@ -499,6 +525,31 @@ async function handleTelegram(request, env, url) {
     return json({ ok: true });
   }
 
+  if (command === 'cancel') {
+    await clearSession(env, chatId);
+    await sendMessage(env, chatId, '❎ လုပ်ဆောင်ချက် ပယ်ဖျက်ပြီးပါပြီ။');
+    return json({ ok: true });
+  }
+
+  const isCommand = message.text.trim().startsWith('/');
+  if (!isCommand) {
+    const session = await getSession(env, chatId);
+    if (session) {
+      const selectedUserId = parseUserSelection(message.text);
+      if (selectedUserId === null) {
+        await sendMessage(
+          env,
+          chatId,
+          'USER_ID ကို <code>user 1</code> ပုံစံနဲ့ ရိုက်ပါ။\nမလုပ်တော့ရင် /cancel ရိုက်ပါ။',
+        );
+        return json({ ok: true });
+      }
+      await clearSession(env, chatId);
+      return runAdminAction(env, chatId, session.action, String(selectedUserId));
+    }
+    return json({ ok: true });
+  }
+
   switch (command) {
     case 'start':
     case 'help':
@@ -511,17 +562,16 @@ async function handleTelegram(request, env, url) {
       await sendMessage(env, chatId, await usersText(env, 'pending'));
       return json({ ok: true });
     case 'approve':
-      return adminApprove(env, chatId, args[0]);
     case 'reject':
-      return adminReject(env, chatId, args[0]);
     case 'code':
-      return adminCode(env, chatId, args[0], args[1]);
     case 'block':
-      return adminBlock(env, chatId, args[0]);
     case 'unblock':
-      return adminUnblock(env, chatId, args[0]);
     case 'reset':
-      return adminReset(env, chatId, args[0]);
+      if (!args[0]) {
+        await startActionSession(env, chatId, command);
+        return json({ ok: true });
+      }
+      return runAdminAction(env, chatId, command, args[0], args[1]);
     case 'stats':
       await sendMessage(env, chatId, await statsText(env));
       return json({ ok: true });
@@ -536,6 +586,99 @@ async function handleTelegram(request, env, url) {
       );
       return json({ ok: true });
   }
+}
+
+function runAdminAction(env, chatId, action, ident, extra) {
+  switch (action) {
+    case 'approve':
+      return adminApprove(env, chatId, ident);
+    case 'reject':
+      return adminReject(env, chatId, ident);
+    case 'code':
+      return adminCode(env, chatId, ident, extra);
+    case 'block':
+      return adminBlock(env, chatId, ident);
+    case 'unblock':
+      return adminUnblock(env, chatId, ident);
+    case 'reset':
+      return adminReset(env, chatId, ident);
+    default:
+      return json({ ok: true });
+  }
+}
+
+async function startActionSession(env, chatId, action) {
+  const rows = await usersForAction(env, action);
+  if (rows.length === 0) {
+    await clearSession(env, chatId);
+    await sendMessage(env, chatId, 'ဒီ action အတွက် user မတွေ့ပါ။');
+    return;
+  }
+  await saveSession(env, chatId, action);
+  await sendMessage(env, chatId, userListText(action, rows));
+}
+
+async function usersForAction(env, action) {
+  const statuses = ACTION_STATUSES[action];
+  let sql =
+    'SELECT rowid AS user_id, email, status, created_at FROM registrations';
+  const params = [];
+  if (statuses && statuses.length > 0) {
+    sql += ` WHERE status IN (${statuses.map(() => '?').join(',')})`;
+    params.push(...statuses);
+  }
+  sql += ' ORDER BY created_at DESC LIMIT 15';
+  const rows = await dbOf(env).prepare(sql).bind(...params).all();
+  return rows.results || [];
+}
+
+function userListText(action, rows) {
+  const label = ACTION_LABELS[action] || action;
+  const lines = rows.map((row, index) => {
+    const when = new Date(row.created_at).toLocaleString('en-GB', {
+      timeZone: 'Asia/Yangon',
+    });
+    return (
+      `${index + 1}. 👤 USER_ID: <code>${row.user_id}</code> · ${escapeHtml(row.email)}\n` +
+      `   ${STATUS_LABELS[row.status] || row.status} · ${when}`
+    );
+  });
+  return [
+    `🎯 <b>${label}</b> — ဘယ် user ကို ရွေးမလဲ?`,
+    '',
+    ...lines,
+    '',
+    'ရွေးရန်: <code>user 1</code> လို့ ရိုက်ပါ။',
+    'မလုပ်တော့ရင် /cancel ရိုက်ပါ။',
+  ].join('\n');
+}
+
+async function saveSession(env, chatId, action) {
+  await dbOf(env).prepare(
+    'INSERT OR REPLACE INTO bot_sessions (chat_id, action, created_at) VALUES (?, ?, ?)',
+  ).bind(String(chatId), action, Date.now()).run();
+}
+
+async function getSession(env, chatId) {
+  const row = await dbOf(env).prepare(
+    'SELECT action, created_at FROM bot_sessions WHERE chat_id = ?',
+  ).bind(String(chatId)).first();
+  if (!row) return null;
+  if (Date.now() - Number(row.created_at) > SESSION_TTL_MS) {
+    await clearSession(env, chatId);
+    return null;
+  }
+  return row;
+}
+
+async function clearSession(env, chatId) {
+  await dbOf(env).prepare('DELETE FROM bot_sessions WHERE chat_id = ?')
+    .bind(String(chatId)).run();
+}
+
+function parseUserSelection(text) {
+  const match = String(text || '').trim().match(/^(?:user[\s_#-]*)?#?(\d+)$/i);
+  return match ? Number(match[1]) : null;
 }
 
 function isAdmin(env, id) {
@@ -645,6 +788,10 @@ async function resetRegistration(env, row, { actor = 'admin' } = {}) {
 }
 
 async function adminApprove(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('approve'));
+    return json({ ok: true });
+  }
   const row = await findRegistration(env, ident);
   if (!row) {
     await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
@@ -664,6 +811,10 @@ async function adminApprove(env, chatId, ident) {
 }
 
 async function adminReject(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('reject'));
+    return json({ ok: true });
+  }
   const row = await findRegistration(env, ident);
   if (!row) {
     await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
@@ -679,6 +830,10 @@ async function adminReject(env, chatId, ident) {
 }
 
 async function adminCode(env, chatId, ident, rawMinutes) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('code'));
+    return json({ ok: true });
+  }
   const row = await findRegistration(env, ident);
   if (!row) {
     await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
@@ -699,6 +854,10 @@ async function adminCode(env, chatId, ident, rawMinutes) {
 }
 
 async function adminBlock(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('block'));
+    return json({ ok: true });
+  }
   const row = await findRegistration(env, ident);
   if (!row) {
     await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
@@ -714,6 +873,10 @@ async function adminBlock(env, chatId, ident) {
 }
 
 async function adminUnblock(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('unblock'));
+    return json({ ok: true });
+  }
   const row = await findRegistration(env, ident);
   if (!row) {
     await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
@@ -729,16 +892,32 @@ async function adminUnblock(env, chatId, ident) {
 }
 
 async function adminReset(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('reset'));
+    return json({ ok: true });
+  }
   const row = await findRegistration(env, ident);
   if (!row) {
     await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident || '')}</code> မတွေ့ပါ။`);
     return json({ ok: true });
   }
   await resetRegistration(env, row, { actor: 'admin' });
+  const fresh = await findRegistration(env, row.user_id);
+  const result = await issueCode(env, fresh, DEFAULT_CODE_MINUTES, { actor: 'admin' });
+  if (!result.ok) {
+    await sendMessage(env, chatId, result.message);
+    return json({ ok: true });
+  }
   await sendMessage(
     env,
     chatId,
-    `🔄 Reset လုပ်ပြီး — status: pending\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+    `🔄 Reset လုပ်ပြီး Code အသစ်\n\n${approvedText(
+      fresh.email,
+      fresh.user_id,
+      result.code,
+      result.expiresAt,
+      DEFAULT_CODE_MINUTES,
+    )}`,
   );
   return json({ ok: true });
 }
@@ -819,26 +998,45 @@ async function logsText(env) {
   return `<b>Logs</b> (last ${list.length})\n\n${lines.join('\n')}`;
 }
 
+function usageText(command) {
+  const usage =
+    {
+      approve: '/approve USER_ID',
+      reject: '/reject USER_ID',
+      code: '/code USER_ID [minutes]',
+      block: '/block USER_ID',
+      unblock: '/unblock USER_ID',
+      reset: '/reset USER_ID',
+    }[command] || `/${command} USER_ID`;
+  return [
+    `အသုံးပြုနည်း: <code>${usage}</code>`,
+    'ဥပမာ: <code>/reset 2</code>',
+    'USER_ID ကို /users သို့မဟုတ် /pending မှာ ကြည့်ပါ။',
+  ].join('\n');
+}
+
 function helpText() {
   return [
-    '🤖 <b>Nara TTS Admin Bot</b>',
+    '🤖 <b>Myanmar TTS App — Admin Bot</b>',
     '',
     '<b>Commands</b>',
     '/start — Bot အကြောင်း',
     '/help — Command စာရင်း',
     '/users [status] — Users စာရင်း',
     '/pending — စောင့်ဆိုင်းနေသူများ',
-    '/approve USER_ID — Approve + Code (30m)',
-    '/reject USER_ID — Reject',
-    '/code USER_ID [minutes] — Code အသစ် (default 30)',
-    '/block USER_ID — Block',
-    '/unblock USER_ID — Unblock',
-    '/reset USER_ID — Reset (pending)',
+    '/approve — User list ကြည့်ပြီး ရွေးရန်',
+    '/reject — User list ကြည့်ပြီး ရွေးရန်',
+    '/code — User list ကြည့်ပြီး Code အသစ်',
+    '/block — User list ကြည့်ပြီး ရွေးရန်',
+    '/unblock — Blocked user list ကြည့်ပြီး ရွေးရန်',
+    '/reset — Reset + Code အသစ် (user list)',
     '/stats — အနှစ်ချုပ်',
     '/logs — နောက်ဆုံး logs',
     '/myid — သင့် Chat ID',
+    '/cancel — လုပ်ဆောင်ချက် ပယ်ဖျက်',
     '',
-    'USER_ID ကို /users သို့မဟုတ် /pending မှ ရယူပါ။',
+    'Command နှိပ်ပြီးရင် <code>user 1</code> လို့ ရိုက်ပြီး user ကို ရွေးပါ။',
+    'တိုက်ရိုက်လုပ်ချင်ရင် <code>/approve 1</code> လို့လည်း ရိုက်နိုင်ပါတယ်။',
   ].join('\n');
 }
 
