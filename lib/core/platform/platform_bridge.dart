@@ -11,6 +11,13 @@ class StoredLicense {
   final String email;
 }
 
+class PickedTextFile {
+  const PickedTextFile({required this.name, required this.content});
+
+  final String name;
+  final String content;
+}
+
 class PlatformBridge {
   const PlatformBridge();
 
@@ -125,6 +132,22 @@ class PlatformBridge {
       return false;
     } on MissingPluginException {
       return false;
+    }
+  }
+
+  Future<PickedTextFile?> pickTextFile() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickTextFile');
+      if (raw == null) return null;
+      return PickedTextFile(
+        name: '${raw['name'] ?? 'import.txt'}',
+        content: '${raw['content'] ?? ''}',
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
     }
   }
 }

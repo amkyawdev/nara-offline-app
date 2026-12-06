@@ -4,13 +4,17 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OnnxValue
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.myanmar.tts.audio.AudioConverter
 import com.myanmar.tts.audio.AudioPlayer
@@ -132,7 +136,7 @@ class NaraEngine(private val context: Context) :
                 val chunks = readChunks(call)
                 val path = call.argument<String>("path")
                 val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
-                val bitrate = call.argument<Int>("bitrate") ?: 64
+                val bitrate = call.argument<Int>("bitrate") ?: 128
                 if (chunks.isEmpty() || path == null) {
                     result.error("nara_error", "Missing chunks or path", null)
                     return
@@ -163,6 +167,16 @@ class NaraEngine(private val context: Context) :
                 }
                 share(path)
                 result.success(null)
+            }
+            "saveToDownloads" -> {
+                val path = call.argument<String>("path")
+                val displayName = call.argument<String>("displayName")
+                val mimeType = call.argument<String>("mimeType") ?: "audio/mpeg"
+                if (path == null || displayName == null) {
+                    result.error("nara_error", "Missing path or displayName", null)
+                    return
+                }
+                async(result) { saveToDownloads(File(path), displayName, mimeType) }
             }
             "sha256" -> {
                 val path = call.argument<String>("path")
@@ -569,6 +583,60 @@ class NaraEngine(private val context: Context) :
             stream.write(pcm.array())
             stream.flush()
         }
+    }
+
+    private fun saveToDownloads(
+        source: File,
+        displayName: String,
+        mimeType: String
+    ): Map<String, Any?> {
+        if (!source.exists()) throw IllegalArgumentException("Source file not found")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/Myanmar TTS App"
+                )
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Cannot create a Downloads entry")
+            try {
+                resolver.openOutputStream(uri)?.use { output ->
+                    source.inputStream().use { input -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Cannot open the Downloads entry")
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (error: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw error
+            }
+            return mapOf(
+                "path" to "Downloads/Myanmar TTS App/$displayName",
+                "uri" to uri.toString()
+            )
+        }
+
+        @Suppress("DEPRECATION")
+        val folder = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Myanmar TTS App"
+        )
+        if (!folder.exists() && !folder.mkdirs()) {
+            throw IllegalStateException("Cannot create Downloads/Myanmar TTS App")
+        }
+        val target = File(folder, displayName)
+        source.inputStream().use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        return mapOf(
+            "path" to target.absolutePath,
+            "uri" to target.absolutePath
+        )
     }
 
     private fun share(path: String) {

@@ -166,7 +166,7 @@ class NaraEngine {
     required List<EncodedChunk> chunks,
     required String path,
     required double speed,
-    int bitrate = 64,
+    int bitrate = 128,
   }) async {
     final Map<Object?, Object?>? raw =
         await _channel.invokeMethod<Map<Object?, Object?>>(
@@ -216,6 +216,29 @@ class NaraEngine {
 
   Future<void> shareFile(String path) =>
       _channel.invokeMethod<void>('share', <String, Object?>{'path': path});
+
+  /// Copy a rendered file into Downloads/Myanmar TTS App and return its
+  /// user-visible path.
+  Future<String> saveToDownloads({
+    required String path,
+    required String displayName,
+    required String mimeType,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'saveToDownloads',
+      <String, Object?>{
+        'path': path,
+        'displayName': displayName,
+        'mimeType': mimeType,
+      },
+    );
+    final String? publicPath = raw?['path'] as String?;
+    if (publicPath == null || publicPath.isEmpty) {
+      throw StateError('Could not save the file to Downloads');
+    }
+    return publicPath;
+  }
 
   Future<String> sha256File(String path) async =>
       await _channel.invokeMethod<String>('sha256', <String, Object?>{

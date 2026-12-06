@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
+import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/storage/voice_store.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 import 'package:nara_tts/shared/models/voice_metadata.dart';
@@ -19,6 +20,7 @@ class StudioController extends ChangeNotifier {
 
   final NaraEngine engine;
   late final VoiceStore store = VoiceStore(engine);
+  final PlatformBridge _bridge = const PlatformBridge();
 
   StreamSubscription<EngineEvent>? _subscription;
   NaraFrontend? _frontend;
@@ -36,6 +38,11 @@ class StudioController extends ChangeNotifier {
 
   String text = '';
   double speed = 1.0;
+
+  /// Treat each imported/typed line as its own sentence.
+  bool splitLines = false;
+  String? importedName;
+  String? lastPublicPath;
 
   bool speaking = false;
   bool preparing = false;
@@ -112,14 +119,15 @@ class StudioController extends ChangeNotifier {
   }
 
   void _replan() {
-    if (_planner == null || text.trim().isEmpty) {
+    final String prepared = _preparedText();
+    if (_planner == null || prepared.trim().isEmpty) {
       planned = <PlannedChunk>[];
       warnings = null;
       return;
     }
     try {
-      planned = _planner!.plan(text, firstLimit: 24);
-      final List<String> rejected = _frontend!.rejectedSyllables(text);
+      planned = _planner!.plan(prepared, firstLimit: 24);
+      final List<String> rejected = _frontend!.rejectedSyllables(prepared);
       warnings = rejected
           .take(6)
           .map((String s) => s.isEmpty ? '?' : s)
@@ -130,6 +138,69 @@ class StudioController extends ChangeNotifier {
       warnings = null;
       error = 'စာသား ခွဲခြမ်း၍ မရပါ - $exception';
     }
+  }
+
+  String _preparedText() {
+    if (!splitLines) return text;
+    return text.split('\n').map((String line) {
+      final String trimmed = line.trim();
+      if (trimmed.isEmpty) return '';
+      return _ensureSentenceEnd(trimmed);
+    }).join('\n');
+  }
+
+  String _ensureSentenceEnd(String value) {
+    if (value.isEmpty) return value;
+    if (RegExp(r'[။.!?…]$').hasMatch(value)) return value;
+    return '$value။';
+  }
+
+  void setSplitLines(bool value) {
+    if (splitLines == value) return;
+    splitLines = value;
+    _replan();
+    notifyListeners();
+  }
+
+  /// Pick a .srt or .txt file and load it into the editor.
+  Future<void> importTextFile() async {
+    if (busy) return;
+    final PickedTextFile? file = await _bridge.pickTextFile();
+    if (file == null) return;
+    final String lower = file.name.toLowerCase();
+    final bool isSrt = lower.endsWith('.srt') || file.content.contains('-->');
+    text = isSrt ? _parseSrt(file.content) : _normalizeText(file.content);
+    importedName = file.name;
+    splitLines = isSrt;
+    _replan();
+    notice = 'ဖိုင် တင်ပြီး — ${file.name}';
+    notifyListeners();
+  }
+
+  String _normalizeText(String raw) => raw
+      .replaceFirst('\uFEFF', '')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .trim();
+
+  /// Keep only the dialogue lines of an SRT file, one cue per line.
+  String _parseSrt(String raw) {
+    final String normalized = _normalizeText(raw);
+    final List<String> cues = <String>[];
+    for (final String block in normalized.split(RegExp(r'\n{2,}'))) {
+      final List<String> lines = block
+          .split('\n')
+          .map((String line) => line.trim())
+          .where((String line) => line.isNotEmpty)
+          .toList();
+      if (lines.isEmpty) continue;
+      var start = 0;
+      if (RegExp(r'^\d+$').hasMatch(lines[0])) start = 1;
+      if (start < lines.length && lines[start].contains('-->')) start += 1;
+      final String cue = lines.sublist(start).join(' ').trim();
+      if (cue.isNotEmpty) cues.add(cue);
+    }
+    return cues.join('\n');
   }
 
   Future<void> selectVoice(NaraVoice next) async {
@@ -199,7 +270,7 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Render the current text to a WAV file and open the share sheet.
+  /// Render the current text to a WAV file, copy it to Downloads and share it.
   Future<void> exportAudio() async {
     if (!hasVoice || text.trim().isEmpty || rendering) return;
     rendering = true;
@@ -221,7 +292,19 @@ class StudioController extends ChangeNotifier {
         speed: speed,
       );
       lastExportPath = result.path;
-      notice = 'အသံဖိုင် သိမ်းပြီးပါပြီ (${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
+      String publicPath = result.path;
+      try {
+        publicPath = await engine.saveToDownloads(
+          path: result.path,
+          displayName: result.path.split('/').last,
+          mimeType: 'audio/wav',
+        );
+      } on Object catch (_) {
+        // Keep the app-private path; sharing still works.
+      }
+      lastPublicPath = publicPath;
+      notice = 'WAV ဖိုင် သိမ်းပြီး — $publicPath '
+          '(${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
       await engine.shareFile(result.path);
     } on Object catch (exception) {
       notice = 'အသံဖိုင် သိမ်း၍ မရပါ - $exception';
@@ -231,7 +314,8 @@ class StudioController extends ChangeNotifier {
     }
   }
 
-  /// Render the current text to a 64 kbps MP3 file and open the share sheet.
+  /// Render the current text to a 128 kbps MP3 file, copy it to Downloads and
+  /// open the share sheet.
   Future<void> exportMp3() async {
     if (!hasVoice || text.trim().isEmpty || rendering) return;
     rendering = true;
@@ -253,7 +337,19 @@ class StudioController extends ChangeNotifier {
         speed: speed,
       );
       lastExportPath = result.path;
-      notice = 'MP3 ဖိုင် သိမ်းပြီးပါပြီ (${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
+      String publicPath = result.path;
+      try {
+        publicPath = await engine.saveToDownloads(
+          path: result.path,
+          displayName: result.path.split('/').last,
+          mimeType: 'audio/mpeg',
+        );
+      } on Object catch (_) {
+        // Keep the app-private path; sharing still works.
+      }
+      lastPublicPath = publicPath;
+      notice = 'MP3 (128 kbps) ဖိုင် သိမ်းပြီး — $publicPath '
+          '(${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
       await engine.shareFile(result.path);
     } on Object catch (exception) {
       notice = 'MP3 ဖိုင် သိမ်း၍ မရပါ - $exception';
@@ -314,12 +410,14 @@ class StudioController extends ChangeNotifier {
 
   void clearText() {
     text = '';
+    importedName = null;
     planned = <PlannedChunk>[];
     warnings = null;
     notifyListeners();
   }
 
   void useSample(String sample) {
+    importedName = null;
     setText(sample);
   }
 

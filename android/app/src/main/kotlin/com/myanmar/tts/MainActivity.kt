@@ -1,5 +1,6 @@
 package com.myanmar.tts
 
+import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
 import com.myanmar.tts.core.NaraEngine
 import com.myanmar.tts.platform.PlatformBridge
@@ -33,6 +34,13 @@ class MainActivity : FlutterActivity() {
             return
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (platformBridge?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onDestroy() {

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -23,6 +24,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private val context: Context = activity
     private val prefs = context.getSharedPreferences("nara_activation", Context.MODE_PRIVATE)
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingFileResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -68,6 +70,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             }
             "storagePermissionStatus" -> result.success(hasStoragePermission())
             "requestStoragePermission" -> requestStoragePermission(result)
+            "pickTextFile" -> pickTextFile(result)
             "openAppSettings" -> {
                 try {
                     val intent = Intent(
@@ -107,6 +110,82 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         pendingPermissionResult?.success(granted)
         pendingPermissionResult = null
         return true
+    }
+
+    private fun pickTextFile(result: MethodChannel.Result) {
+        if (pendingFileResult != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pendingFileResult = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf(
+                        "text/plain",
+                        "application/x-subrip",
+                        "application/srt",
+                        "text/srt",
+                        "application/octet-stream",
+                    ),
+                )
+            }
+            activity.startActivityForResult(intent, FILE_REQUEST_CODE)
+        } catch (error: Exception) {
+            pendingFileResult = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
+    /** Returns true when the result belongs to the SRT/TXT picker. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != FILE_REQUEST_CODE) return false
+        val result = pendingFileResult ?: return true
+        pendingFileResult = null
+        if (resultCode != Activity.RESULT_OK || data?.data == null) {
+            result.success(null)
+            return true
+        }
+        val uri = data.data!!
+        try {
+            val name = displayName(uri) ?: "import.txt"
+            val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                stream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val builder = StringBuilder()
+                    val buffer = CharArray(8192)
+                    while (builder.length < MAX_IMPORT_CHARS) {
+                        val read = reader.read(buffer)
+                        if (read <= 0) break
+                        val take = minOf(read, MAX_IMPORT_CHARS - builder.length)
+                        builder.append(buffer, 0, take)
+                    }
+                    builder.toString()
+                }
+            } ?: ""
+            result.success(mapOf("name" to name, "content" to content))
+        } catch (error: Exception) {
+            result.error("read_failed", error.message, null)
+        }
+        return true
+    }
+
+    private fun displayName(uri: Uri): String? {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) return cursor.getString(index)
+            }
+        }
+        return uri.lastPathSegment
     }
 
     private fun requestStoragePermission(result: MethodChannel.Result) {
@@ -152,5 +231,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val KEY_LANGUAGE = "language"
         const val KEY_LIGHT_MODE = "lightMode"
         const val STORAGE_REQUEST_CODE = 4401
+        const val FILE_REQUEST_CODE = 4402
+        const val MAX_IMPORT_CHARS = 200_000
     }
 }

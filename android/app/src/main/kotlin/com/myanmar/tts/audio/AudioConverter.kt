@@ -19,19 +19,21 @@ object AudioConverter {
         samples: FloatArray,
         sampleRate: Int,
         file: File,
-        bitrateKbps: Int = 64
+        bitrateKbps: Int = 128
     ) {
         if (samples.isEmpty()) throw IllegalArgumentException("No audio to encode")
 
+        // Encode at 44.1 kHz / 128 kbps so the MP3 sounds close to the
+        // model's 24 kHz PCM and plays correctly on every Android player.
         val lame: AndroidLame = LameBuilder()
             .setInSampleRate(sampleRate)
-            .setOutSampleRate(sampleRate)
+            .setOutSampleRate(44100)
             .setOutChannels(1)
             .setOutBitrate(bitrateKbps)
             .setMode(LameBuilder.Mode.MONO)
-            .setQuality(5)
-            .setId3tagTitle("Nara TTS")
-            .setId3tagComment("နာရာ စကားပြော")
+            .setQuality(2)
+            .setId3tagTitle("Myanmar TTS App")
+            .setId3tagComment("Nara Model Engine Offline")
             .build()
 
         file.parentFile?.mkdirs()

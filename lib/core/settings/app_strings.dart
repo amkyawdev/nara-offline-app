@@ -144,9 +144,9 @@ class L10n {
       );
   String get exportTitle => t('ဖိုင် ထုတ်ယူခြင်း', 'Export');
   String get exportBody => t(
-        'ဖတ်ပြချက်ကို WAV (အရည်အသွေးမြင့်) သို့မဟုတ် MP3 (64 kbps) အဖြစ် သိမ်းနိုင်သည်။ '
-        'သိမ်းပြီးနောက် ဖုန်း၏ မျှဝေမှု စနစ်ဖြင့် ပို့နိုင်သည်။',
-        'Save a reading as WAV (high quality) or MP3 (64 kbps), then share it with the system share sheet.',
+        'ဖတ်ပြချက်ကို WAV (အရည်အသွေးမြင့်) သို့မဟုတ် MP3 (128 kbps) အဖြစ် သိမ်းနိုင်သည်။ '
+        'သိမ်းပြီးနောက် Downloads/Myanmar TTS App ထဲမှာ တွေ့နိုင်သည်။',
+        'Save a reading as WAV (high quality) or MP3 (128 kbps). Files appear in Downloads/Myanmar TTS App.',
       );
   String get faqTitle => t('မေးလေ့ရှိသော မေးခွန်းများ', 'FAQ');
   String get faqInternetQ => t('အင်တာနက် မလိုဘူးလား။', 'Does it need internet?');
@@ -206,6 +206,14 @@ class L10n {
         'Download a Nara Model Engine voice once. After that, speech works without internet. Each voice is about 186 MB.',
       );
   String get chooseVoice => t('အသံ ရွေးချယ် ဒေါင်းလုပ်မည်', 'Choose and download a voice');
+  String get importFile => t('SRT/TXT တင်မည်', 'Import SRT/TXT');
+  String get importedFile => t('တင်ထားသော ဖိုင်', 'Imported file');
+  String get splitLines => t('စာကြောင်းအလိုက် ခွဲဖတ်မည်', 'Split by line');
+  String get splitLinesDesc => t(
+        'စာကြောင်းတစ်ကြောင်းချင်းကို ဝါကျအဖြစ် သတ်မှတ်ပြီး ဖတ်ပြမည်',
+        'Treat each line as its own sentence.',
+      );
+  String get savedTo => t('သိမ်းထားသည့်နေရာ', 'Saved to');
   String get textPill => t('စာသား', 'Text');
   String get chars => t('လုံး', 'chars');
   String get editorHint => t(
@@ -218,7 +226,7 @@ class L10n {
   String get stop => t('ရပ်မည်', 'Stop');
   String get speed => t('အမြန်နှုန်း', 'Speed');
   String get exportWav => t('WAV ဖိုင် သိမ်းမည်', 'Save WAV');
-  String get exportMp3 => t('MP3 ဖိုင် သိမ်းမည်', 'Save MP3');
+  String get exportMp3 => t('MP3 (128 kbps) ဖိုင် သိမ်းမည်', 'Save MP3 (128 kbps)');
   String get openPlayer => t('ဖွင့်နားထောင်မည်', 'Open player');
   String get samples => t('နမူနာ စာကြောင်းများ', 'Sample sentences');
   String get history => t('မကြာသေးမီ ဖတ်ပြခဲ့သည်', 'Recent');

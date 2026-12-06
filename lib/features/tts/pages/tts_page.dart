@@ -377,7 +377,8 @@ class _EditorCard extends StatelessWidget {
             ),
           ),
           Divider(height: 20, color: p.ink.withValues(alpha: 0.07)),
-          Row(
+          Wrap(
+            spacing: 2,
             children: <Widget>[
               TextButton.icon(
                 onPressed: controller.text.isEmpty
@@ -394,14 +395,39 @@ class _EditorCard extends StatelessWidget {
                 icon: const Icon(Icons.close_rounded, size: 16),
                 label: Text(l.clear),
               ),
-              const Spacer(),
-              Text(
-                controller.voice?.name ?? '—',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: p.muted,
+              TextButton.icon(
+                onPressed: controller.busy ? null : controller.importTextFile,
+                icon: const Icon(Icons.upload_file_rounded, size: 16),
+                label: Text(l.importFile),
+              ),
+            ],
+          ),
+          if (controller.importedName != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '📄 ${controller.importedName}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: p.muted),
+              ),
+            ),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  l.splitLinesDesc,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 11.5,
+                    height: 1.6,
+                    color: p.muted,
+                  ),
                 ),
+              ),
+              Switch.adaptive(
+                value: controller.splitLines,
+                onChanged: controller.setSplitLines,
               ),
             ],
           ),
@@ -570,6 +596,28 @@ class _ControlsCard extends StatelessWidget {
               ),
             ),
           ),
+          if (controller.lastPublicPath != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(Icons.folder_outlined, size: 15, color: p.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${l.savedTo}: ${controller.lastPublicPath}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.5,
+                      color: p.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (controller.lastExportPath != null) ...<Widget>[
             const SizedBox(height: 6),
             SizedBox(
