@@ -22,8 +22,10 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -155,6 +157,27 @@ class NaraEngine(private val context: Context) :
                 }
                 async(result) { renderBothImpl(chunks, wavPath, mp3Path, speed, bitrate) }
             }
+            "speakTimeline" -> {
+                val cues = readTimeline(call)
+                if (cues.isEmpty()) {
+                    result.error("nara_error", "No timeline cues", null)
+                    return
+                }
+                filePlayer.stop()
+                executor.execute { speakTimelineImpl(cues) }
+                result.success(null)
+            }
+            "renderTimelineBoth" -> {
+                val cues = readTimeline(call)
+                val wavPath = call.argument<String>("wavPath")
+                val mp3Path = call.argument<String>("mp3Path")
+                val bitrate = call.argument<Int>("bitrate") ?: 128
+                if (cues.isEmpty() || wavPath == null || mp3Path == null) {
+                    result.error("nara_error", "Missing cues or paths", null)
+                    return
+                }
+                async(result) { renderTimelineBothImpl(cues, wavPath, mp3Path, bitrate) }
+            }
             "playFile" -> {
                 val path = call.argument<String>("path")
                 if (path == null) {
@@ -220,6 +243,29 @@ class NaraEngine(private val context: Context) :
             val style = (chunk["style"] as Number).toInt()
             Pair(tokens, style)
         }
+    }
+
+    private data class TimelineCue(
+        val startMs: Int,
+        val chunks: List<Pair<IntArray, Int>>
+    )
+
+    private fun readTimeline(call: MethodCall): List<TimelineCue> {
+        val raw = call.argument<List<Map<String, Any?>>>("cues") ?: return emptyList()
+        return raw.mapNotNull cue@ { cue ->
+            val startMs = (cue["startMs"] as? Number)?.toInt() ?: 0
+            val rawChunks = cue["chunks"] as? List<*> ?: return@cue null
+            val chunks = rawChunks.mapNotNull chunk@ { item ->
+                val map = item as? Map<*, *> ?: return@chunk null
+                val tokens = (map["tokens"] as? List<*>)
+                    ?.mapNotNull { (it as? Number)?.toInt() }
+                    ?.toIntArray()
+                    ?: return@chunk null
+                val style = (map["style"] as? Number)?.toInt() ?: 0
+                Pair(tokens, style)
+            }
+            if (chunks.isEmpty()) null else TimelineCue(startMs, chunks)
+        }.sortedBy { it.startMs }
     }
 
     private fun loadVoice(directory: String): Map<String, Any?> {
@@ -482,6 +528,85 @@ class NaraEngine(private val context: Context) :
         }
     }
 
+    private fun speakTimelineImpl(cues: List<TimelineCue>) {
+        stopPlayback()
+        stopRequested = false
+
+        val minBuffer = AudioTrack.getMinBufferSize(
+            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val bufferSize = max(minBuffer * 2, sampleRate)
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        val player = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(format)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(bufferSize)
+            .build()
+        track = player
+        speaking = true
+        emitState("speaking")
+
+        try {
+            player.play()
+            var currentMs = 0L
+            for ((index, cue) in cues.withIndex()) {
+                if (stopRequested) break
+                val gapMs = cue.startMs - currentMs
+                if (gapMs > 0) {
+                    writeSilenceToTrack(player, (gapMs * sampleRate / 1000).toInt())
+                    currentMs += gapMs
+                }
+                val audio = renderSamples(cue.chunks, 1.0f)
+                val pcm = AudioConverter.floatToPcm16(audio)
+                var offset = 0
+                while (offset < pcm.size && !stopRequested) {
+                    val written = player.write(pcm, offset, pcm.size - offset)
+                    if (written <= 0) break
+                    offset += written
+                }
+                currentMs += audio.size.toLong() * 1000 / sampleRate
+                emit(
+                    mapOf(
+                        "type" to "progress",
+                        "index" to index,
+                        "total" to cues.size,
+                        "elapsedMs" to currentMs
+                    )
+                )
+            }
+        } catch (error: Throwable) {
+            emitState("error", error.message ?: error.toString())
+        } finally {
+            speaking = false
+            runCatching { player.stop() }
+            player.release()
+            track = null
+            if (!stopRequested) emitState("done")
+        }
+    }
+
+    private fun writeSilenceToTrack(player: AudioTrack, samples: Int) {
+        if (samples <= 0) return
+        val zeros = ShortArray(minOf(4096, samples))
+        var remaining = samples
+        while (remaining > 0 && !stopRequested) {
+            val count = minOf(remaining, zeros.size)
+            val written = player.write(zeros, 0, count)
+            if (written <= 0) break
+            remaining -= written
+        }
+    }
+
     private fun stopPlayback() {
         stopRequested = true
         speaking = false
@@ -556,6 +681,53 @@ class NaraEngine(private val context: Context) :
         )
     }
 
+    /**
+     * Streams SRT cues into a WAV and an MP3. Silence is written for each gap
+     * so a cue starts at its subtitle time; if a cue overruns, the next cue
+     * starts immediately after it.
+     */
+    private fun renderTimelineBothImpl(
+        cues: List<TimelineCue>,
+        wavPath: String,
+        mp3Path: String,
+        bitrate: Int
+    ): Map<String, Any?> {
+        val wavFile = File(wavPath)
+        val mp3File = File(mp3Path)
+        wavFile.parentFile?.mkdirs()
+        mp3File.parentFile?.mkdirs()
+        val wav = WavStreamWriter(wavFile, sampleRate)
+        val mp3 = AudioConverter.Mp3MonoStreamEncoder(sampleRate, mp3File, bitrate)
+        var currentMs = 0L
+        try {
+            for (cue in cues) {
+                val gapMs = cue.startMs - currentMs
+                if (gapMs > 0) {
+                    val silence = (gapMs * sampleRate / 1000).toInt()
+                    wav.writeSilence(silence)
+                    mp3.writeSilence(silence)
+                    currentMs += gapMs
+                }
+                val audio = renderSamples(cue.chunks, 1.0f)
+                val pcm = AudioConverter.floatToPcm16(audio)
+                wav.writePcm16(pcm)
+                mp3.writePcm16(pcm)
+                currentMs += audio.size.toLong() * 1000 / sampleRate
+            }
+        } finally {
+            wav.close()
+            mp3.close()
+        }
+        emitState("done")
+        return mapOf(
+            "wavPath" to wavFile.absolutePath,
+            "mp3Path" to mp3File.absolutePath,
+            "seconds" to currentMs / 1000.0,
+            "wavBytes" to wavFile.length(),
+            "mp3Bytes" to mp3File.length()
+        )
+    }
+
     /** Renders every chunk, joins them with a short pause and applies the speed. */
     private fun renderSamples(
         chunks: List<Pair<IntArray, Int>>,
@@ -623,6 +795,62 @@ class NaraEngine(private val context: Context) :
             }
             stream.write(pcm.array())
             stream.flush()
+        }
+    }
+
+    private class WavStreamWriter(
+        file: File,
+        private val sampleRate: Int
+    ) : Closeable {
+        private val raf = RandomAccessFile(file, "rw")
+        private var dataBytes = 0L
+
+        init {
+            raf.setLength(0)
+            raf.write(ByteArray(44))
+        }
+
+        fun writePcm16(pcm: ShortArray, count: Int = pcm.size) {
+            val bytes = ByteArray(count * 2)
+            var at = 0
+            for (index in 0 until count) {
+                val value = pcm[index].toInt()
+                bytes[at++] = (value and 0xFF).toByte()
+                bytes[at++] = ((value shr 8) and 0xFF).toByte()
+            }
+            raf.write(bytes)
+            dataBytes += bytes.size
+        }
+
+        fun writeSilence(samples: Int) {
+            if (samples <= 0) return
+            val zeros = ShortArray(minOf(4096, samples))
+            var remaining = samples
+            while (remaining > 0) {
+                val count = minOf(remaining, zeros.size)
+                writePcm16(zeros, count)
+                remaining -= count
+            }
+        }
+
+        override fun close() {
+            raf.seek(0)
+            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            header.put("RIFF".toByteArray())
+            header.putInt((36 + dataBytes).toInt())
+            header.put("WAVE".toByteArray())
+            header.put("fmt ".toByteArray())
+            header.putInt(16)
+            header.putShort(1)
+            header.putShort(1)
+            header.putInt(sampleRate)
+            header.putInt(sampleRate * 2)
+            header.putShort(2)
+            header.putShort(16)
+            header.put("data".toByteArray())
+            header.putInt(dataBytes.toInt())
+            raf.write(header.array())
+            raf.close()
         }
     }
 

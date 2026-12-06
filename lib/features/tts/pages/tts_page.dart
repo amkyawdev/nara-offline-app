@@ -344,7 +344,9 @@ class _EditorCard extends StatelessWidget {
               _Pill(label: l.textPill),
               const Spacer(),
               Text(
-                '${controller.text.length} ${l.chars}',
+                controller.hasSrt
+                    ? 'SRT · ${controller.srtCues.length}'
+                    : '${controller.text.length} ${l.chars}',
                 style: TextStyle(fontSize: 12, color: p.muted),
               ),
             ],
@@ -404,25 +406,26 @@ class _EditorCard extends StatelessWidget {
                 style: TextStyle(fontSize: 11.5, color: p.muted),
               ),
             ),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  l.splitLinesDesc,
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 11.5,
-                    height: 1.6,
-                    color: p.muted,
+          if (!controller.hasSrt)
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l.splitLinesDesc,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 11.5,
+                      height: 1.6,
+                      color: p.muted,
+                    ),
                   ),
                 ),
-              ),
-              Switch.adaptive(
-                value: controller.splitLines,
-                onChanged: controller.setSplitLines,
-              ),
-            ],
-          ),
+                Switch.adaptive(
+                  value: controller.splitLines,
+                  onChanged: controller.setSplitLines,
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -580,56 +583,14 @@ class _ControlsCard extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed:
-                  busy || controller.planned.isEmpty ? null : controller.exportAudio,
-              icon: controller.rendering
-                  ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.file_download_outlined, size: 18),
-              label: Text(l.exportWav),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: p.teal,
-                side: BorderSide(color: p.teal.withValues(alpha: 0.25)),
-                minimumSize: const Size.fromHeight(46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed:
-                  busy || controller.planned.isEmpty ? null : controller.exportMp3,
-              icon: controller.rendering
-                  ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.audiotrack_outlined, size: 18),
-              label: Text(l.exportMp3),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: p.gold,
-                side: BorderSide(color: p.goldSoft),
-                minimumSize: const Size.fromHeight(46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed:
                   busy || controller.planned.isEmpty ? null : controller.exportBoth,
-              icon: const Icon(Icons.compare_arrows_rounded, size: 18),
+              icon: controller.rendering
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_rounded, size: 18),
               label: Text(l.exportBoth),
               style: OutlinedButton.styleFrom(
                 foregroundColor: p.teal,
@@ -715,16 +676,18 @@ class _PlanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
+          Wrap(
+            spacing: 18,
+            runSpacing: 6,
             children: <Widget>[
               _Stat(label: l.chunk, value: '${controller.planned.length}'),
-              const SizedBox(width: 18),
               _Stat(label: l.phoneme, value: '$tokens'),
-              const SizedBox(width: 18),
               _Stat(
                 label: l.style,
                 value: '${controller.planned.first.styleIndex}',
               ),
+              if (controller.hasSrt)
+                _Stat(label: 'SRT', value: '${controller.srtCues.length}'),
             ],
           ),
           if (controller.warnings != null) ...<Widget>[

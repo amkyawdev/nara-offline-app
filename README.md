@@ -50,8 +50,10 @@ a 6-digit code, and the code is bound to the first phone that activates it.
 - **MP3** export — 128 kbps, quality 2, 24 kHz (the model's native rate)
 - Files are copied to **`Downloads/Myanmar TTS App/`** and the path is shown in the app
 - **SRT/TXT import** via the Android document picker
-- SRT indexes and timestamps are stripped; only dialogue is loaded
-- **Split by line** option treats each line/cue as a sentence and adds `။`
+- The editor keeps the original SRT visible; TTS reads only the cue dialogue
+- SRT cues are spoken at their subtitle start times with silence for gaps
+- **Split by line** option treats each TXT line as a sentence and adds `။`
+- One **Download (WAV + MP3)** action writes both files from the same PCM
 
 ### App experience
 - **Get Started** onboarding

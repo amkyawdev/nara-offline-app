@@ -9,6 +9,19 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+/// One subtitle cue for timeline playback/export.
+class TimelineCue {
+  const TimelineCue({required this.startMs, required this.chunks});
+
+  final int startMs;
+  final List<EncodedChunk> chunks;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+        'startMs': startMs,
+        'chunks': chunks.map((EncodedChunk c) => c.toMap()).toList(),
+      };
+}
+
 /// One encoder run, ready to synthesise.
 class EncodedChunk {
   const EncodedChunk({required this.tokens, required this.styleIndex});
@@ -154,6 +167,13 @@ class NaraEngine {
         'speed': speed,
       });
 
+  /// Play subtitle cues at their start times, inserting silence for gaps.
+  Future<void> speakTimeline(List<TimelineCue> cues) =>
+      _channel.invokeMethod<void>('speakTimeline', <String, Object?>{
+        'cues': cues.map((TimelineCue c) => c.toMap()).toList(),
+        'speed': 1.0,
+      });
+
   Future<void> stop() => _channel.invokeMethod<void>('stop');
 
   /// Render a passage to a 16-bit mono WAV at the selected speed.
@@ -218,6 +238,33 @@ class NaraEngine {
         'wavPath': wavPath,
         'mp3Path': mp3Path,
         'speed': speed,
+        'bitrate': bitrate,
+      },
+    );
+    return RenderBothResult(
+      wavPath: '${raw?['wavPath'] ?? wavPath}',
+      mp3Path: '${raw?['mp3Path'] ?? mp3Path}',
+      seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
+      wavBytes: (raw?['wavBytes'] as num?)?.toInt() ?? 0,
+      mp3Bytes: (raw?['mp3Bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Render subtitle cues to a lossless WAV and a 128 kbps MP3, inserting
+  /// silence so each cue starts at its SRT time.
+  Future<RenderBothResult> renderTimelineBoth({
+    required List<TimelineCue> cues,
+    required String wavPath,
+    required String mp3Path,
+    int bitrate = 128,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderTimelineBoth',
+      <String, Object?>{
+        'cues': cues.map((TimelineCue c) => c.toMap()).toList(),
+        'wavPath': wavPath,
+        'mp3Path': mp3Path,
         'bitrate': bitrate,
       },
     );

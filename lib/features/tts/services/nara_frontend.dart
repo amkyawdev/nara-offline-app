@@ -78,6 +78,36 @@ class PlannedChunk {
   int get tokenCount => tokens.length;
 }
 
+/// One parsed SRT cue.
+class SrtCue {
+  const SrtCue({
+    required this.index,
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+  });
+
+  final int index;
+  final int startMs;
+  final int endMs;
+  final String text;
+}
+
+/// One SRT cue planned for the model.
+class PlannedSrtCue {
+  const PlannedSrtCue({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+    required this.chunks,
+  });
+
+  final int startMs;
+  final int endMs;
+  final String text;
+  final List<PlannedChunk> chunks;
+}
+
 /// Turns text into encoder-ready chunks for one voice.
 class NaraTextPlanner {
   NaraTextPlanner({required this.metadata, required this.frontend});

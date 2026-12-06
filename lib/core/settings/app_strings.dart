@@ -228,7 +228,7 @@ class L10n {
   String get exportWav => t('WAV ဖိုင် သိမ်းမည်', 'Save WAV');
   String get exportMp3 => t('MP3 (128 kbps) ဖိုင် သိမ်းမည်', 'Save MP3 (128 kbps)');
   String get exportBoth =>
-      t('WAV + MP3 (တူညီသော PCM)', 'WAV + MP3 (same PCM)');
+      t('ဒေါင်းလုဒ် (WAV + MP3)', 'Download (WAV + MP3)');
   String get exportOriginalNote => t(
         'Export သည် 1.00× ဖြင့် မူရင်းအသံအတိုင်း ထွက်ပါသည်',
         'Exports always use 1.00× to preserve the original voice.',

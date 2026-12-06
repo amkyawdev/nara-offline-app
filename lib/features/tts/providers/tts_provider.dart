@@ -35,6 +35,10 @@ class StudioController extends ChangeNotifier {
   NaraVoice? voice;
   NaraVoiceMetadata? metadata;
   List<PlannedChunk> planned = <PlannedChunk>[];
+  List<SrtCue> srtCues = <SrtCue>[];
+  List<PlannedSrtCue> srtPlanned = <PlannedSrtCue>[];
+
+  bool get hasSrt => srtCues.isNotEmpty;
 
   String text = '';
   double speed = 1.0;
@@ -69,6 +73,8 @@ class StudioController extends ChangeNotifier {
     return <String>[
       'voice=${voice?.id ?? 'none'}',
       'chunks=${planned.length}',
+      'srt=${srtCues.length}',
+      'cue0=${srtCues.isEmpty ? '' : '${srtCues.first.startMs}ms ${srtCues.first.text}'}',
       'tokens=${first?.tokenCount ?? 0}',
       'style=${first?.styleIndex ?? -1}',
       'phonemes=${first?.phonemes ?? ''}',
@@ -133,6 +139,7 @@ class StudioController extends ChangeNotifier {
 
   void setText(String value) {
     text = value;
+    srtCues = value.contains('-->') ? _parseSrtCues(value) : <SrtCue>[];
     _replan();
     notifyListeners();
   }
@@ -143,8 +150,41 @@ class StudioController extends ChangeNotifier {
   }
 
   void _replan() {
+    if (_planner == null) {
+      planned = <PlannedChunk>[];
+      srtPlanned = <PlannedSrtCue>[];
+      warnings = null;
+      return;
+    }
+    if (srtCues.isNotEmpty) {
+      final List<PlannedSrtCue> next = <PlannedSrtCue>[];
+      final List<PlannedChunk> flat = <PlannedChunk>[];
+      try {
+        for (final SrtCue cue in srtCues) {
+          final List<PlannedChunk> chunks = _planner!.plan(cue.text);
+          if (chunks.isEmpty) continue;
+          next.add(PlannedSrtCue(
+            startMs: cue.startMs,
+            endMs: cue.endMs,
+            text: cue.text,
+            chunks: chunks,
+          ));
+          flat.addAll(chunks);
+        }
+        srtPlanned = next;
+        planned = flat;
+        warnings = null;
+      } on Object catch (exception) {
+        srtPlanned = <PlannedSrtCue>[];
+        planned = <PlannedChunk>[];
+        warnings = null;
+        error = 'SRT စာသား ခွဲခြမ်း၍ မရပါ - $exception';
+      }
+      return;
+    }
+    srtPlanned = <PlannedSrtCue>[];
     final String prepared = _preparedText();
-    if (_planner == null || prepared.trim().isEmpty) {
+    if (prepared.trim().isEmpty) {
       planned = <PlannedChunk>[];
       warnings = null;
       return;
@@ -196,9 +236,11 @@ class StudioController extends ChangeNotifier {
     if (file == null) return;
     final String lower = file.name.toLowerCase();
     final bool isSrt = lower.endsWith('.srt') || file.content.contains('-->');
-    text = isSrt ? _parseSrt(file.content) : _normalizeText(file.content);
+    final String normalized = _normalizeText(file.content);
+    text = normalized;
     importedName = file.name;
-    splitLines = isSrt;
+    srtCues = isSrt ? _parseSrtCues(normalized) : <SrtCue>[];
+    splitLines = false;
     _replan();
     notice = 'ဖိုင် တင်ပြီး — ${file.name}';
     notifyListeners();
@@ -210,24 +252,50 @@ class StudioController extends ChangeNotifier {
       .replaceAll('\r', '\n')
       .trim();
 
-  /// Keep only the dialogue lines of an SRT file, one cue per line.
-  String _parseSrt(String raw) {
+  /// Parse SRT cues, keeping their start/end times and dialogue text.
+  List<SrtCue> _parseSrtCues(String raw) {
     final String normalized = _normalizeText(raw);
-    final List<String> cues = <String>[];
+    final List<SrtCue> cues = <SrtCue>[];
     for (final String block in normalized.split(RegExp(r'\n{2,}'))) {
       final List<String> lines = block
           .split('\n')
           .map((String line) => line.trim())
           .where((String line) => line.isNotEmpty)
           .toList();
-      if (lines.isEmpty) continue;
+      if (lines.length < 2) continue;
       var start = 0;
-      if (RegExp(r'^\d+$').hasMatch(lines[0])) start = 1;
-      if (start < lines.length && lines[start].contains('-->')) start += 1;
-      final String cue = lines.sublist(start).join(' ').trim();
-      if (cue.isNotEmpty) cues.add(cue);
+      var index = cues.length + 1;
+      if (RegExp(r'^\d+$').hasMatch(lines[0])) {
+        index = int.parse(lines[0]);
+        start = 1;
+      }
+      if (start >= lines.length || !lines[start].contains('-->')) continue;
+      final List<String> times =
+          lines[start].split('-->').map((String s) => s.trim()).toList();
+      if (times.length != 2) continue;
+      final int startMs = _parseSrtTime(times[0]);
+      final int endMs = _parseSrtTime(times[1]);
+      final String cueText = lines.sublist(start + 1).join(' ').trim();
+      if (cueText.isEmpty) continue;
+      cues.add(SrtCue(
+        index: index,
+        startMs: startMs,
+        endMs: endMs,
+        text: cueText,
+      ));
     }
-    return cues.join('\n');
+    return cues;
+  }
+
+  int _parseSrtTime(String value) {
+    final RegExpMatch? match =
+        RegExp(r'(\d+):(\d+):(\d+)[,.](\d+)').firstMatch(value);
+    if (match == null) return 0;
+    final int h = int.parse(match.group(1)!);
+    final int m = int.parse(match.group(2)!);
+    final int s = int.parse(match.group(3)!);
+    final int ms = int.parse(match.group(4)!.padRight(3, '0').substring(0, 3));
+    return ((h * 60 + m) * 60 + s) * 1000 + ms;
   }
 
   Future<void> selectVoice(NaraVoice next) async {
@@ -278,6 +346,32 @@ class StudioController extends ChangeNotifier {
 
   Future<void> play() async {
     if (!canSpeak) return;
+    if (srtPlanned.isNotEmpty) {
+      final List<TimelineCue> timeline = _timelineCues();
+      if (timeline.isEmpty) {
+        notice = 'ဖတ်ပြရန် SRT စာသား မတွေ့ပါ';
+        notifyListeners();
+        return;
+      }
+      chunkIndex = 0;
+      chunkTotal = timeline.length;
+      preparing = true;
+      notifyListeners();
+      try {
+        await engine.speakTimeline(timeline);
+        final String historyText =
+            srtPlanned.map((PlannedSrtCue cue) => cue.text).join(' ');
+        if (!history.contains(historyText)) {
+          history.insert(0, historyText);
+          if (history.length > 8) history.removeLast();
+        }
+      } on Object catch (exception) {
+        preparing = false;
+        notice = 'အသံထွက်၍ မရပါ - $exception';
+      }
+      notifyListeners();
+      return;
+    }
     final List<EncodedChunk> chunks = planned
         .map((PlannedChunk chunk) => EncodedChunk(
               tokens: chunk.tokens,
@@ -305,6 +399,18 @@ class StudioController extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  List<TimelineCue> _timelineCues() => srtPlanned
+      .map((PlannedSrtCue cue) => TimelineCue(
+            startMs: cue.startMs,
+            chunks: cue.chunks
+                .map((PlannedChunk chunk) => EncodedChunk(
+                      tokens: chunk.tokens,
+                      styleIndex: chunk.styleIndex,
+                    ))
+                .toList(),
+          ))
+      .toList();
 
   Future<void> stop() async {
     try {
@@ -417,24 +523,33 @@ class StudioController extends ChangeNotifier {
     rendering = true;
     notifyListeners();
     try {
-      final List<EncodedChunk> chunks = planned
-          .map((PlannedChunk chunk) => EncodedChunk(
-                tokens: chunk.tokens,
-                styleIndex: chunk.styleIndex,
-              ))
-          .toList();
       final String dir = await engine.filesDir();
       final DateTime now = DateTime.now();
       final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
           '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
       final String voiceSlug = _slug(voice?.name ?? 'voice');
       final String voiceLabel = voice?.name ?? '—';
-      final RenderBothResult result = await engine.renderBoth(
-        chunks: chunks,
-        wavPath: '$dir/exports/nara-$voiceSlug-$stamp.wav',
-        mp3Path: '$dir/exports/nara-$voiceSlug-$stamp.mp3',
-        speed: 1.0,
-      );
+      final RenderBothResult result;
+      if (srtPlanned.isNotEmpty) {
+        result = await engine.renderTimelineBoth(
+          cues: _timelineCues(),
+          wavPath: '$dir/exports/nara-$voiceSlug-$stamp.wav',
+          mp3Path: '$dir/exports/nara-$voiceSlug-$stamp.mp3',
+        );
+      } else {
+        final List<EncodedChunk> chunks = planned
+            .map((PlannedChunk chunk) => EncodedChunk(
+                  tokens: chunk.tokens,
+                  styleIndex: chunk.styleIndex,
+                ))
+            .toList();
+        result = await engine.renderBoth(
+          chunks: chunks,
+          wavPath: '$dir/exports/nara-$voiceSlug-$stamp.wav',
+          mp3Path: '$dir/exports/nara-$voiceSlug-$stamp.mp3',
+          speed: 1.0,
+        );
+      }
       lastExportPath = result.wavPath;
       String wavPublic = result.wavPath;
       String mp3Public = result.mp3Path;
@@ -517,6 +632,8 @@ class StudioController extends ChangeNotifier {
   void clearText() {
     text = '';
     importedName = null;
+    srtCues = <SrtCue>[];
+    srtPlanned = <PlannedSrtCue>[];
     planned = <PlannedChunk>[];
     warnings = null;
     notifyListeners();
@@ -524,6 +641,8 @@ class StudioController extends ChangeNotifier {
 
   void useSample(String sample) {
     importedName = null;
+    srtCues = <SrtCue>[];
+    srtPlanned = <PlannedSrtCue>[];
     setText(sample);
   }
 
