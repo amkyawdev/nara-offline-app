@@ -44,6 +44,7 @@ const ADMIN_COMMANDS = [
   ['reset', 'Reset USER_ID'],
   ['stats', 'စာရင်း အနှစ်ချုပ်'],
   ['logs', 'နောက်ဆုံး logs'],
+  ['myid', 'သင့် Chat ID ကြည့်ရန်'],
 ];
 
 const STATUS_LABELS = {
@@ -476,16 +477,28 @@ async function handleTelegram(request, env, url) {
   const message = update.message;
   if (!message || typeof message.text !== 'string') return json({ ok: true });
   const chatId = String(message.chat.id);
-  if (!isAdmin(env, chatId)) {
-    await sendMessage(
-      env,
-      chatId,
-      'ဤ bot သည် Nara TTS Admin အတွက်သာ ဖြစ်ပါသည်။\nAdmin: @amkyaw.dev.1 (TikTok)',
-    );
+  const { command, args } = parseCommand(message.text);
+
+  if (command === 'myid') {
+    await sendMessage(env, chatId, `သင့် Chat ID: <code>${chatId}</code>`);
     return json({ ok: true });
   }
 
-  const { command, args } = parseCommand(message.text);
+  if (!isAdmin(env, chatId)) {
+    if (command === 'start' || command === 'help') {
+      await sendMessage(env, chatId, userHelpText(chatId));
+    } else {
+      await sendMessage(
+        env,
+        chatId,
+        `ဤ bot သည် Nara TTS Admin အတွက်သာ ဖြစ်ပါသည်။\n` +
+          `သင့် Chat ID: <code>${chatId}</code>\n` +
+          'Admin: @amkyaw.dev.1 (TikTok)',
+      );
+    }
+    return json({ ok: true });
+  }
+
   switch (command) {
     case 'start':
     case 'help':
@@ -758,7 +771,7 @@ async function usersText(env, statusFilter) {
               })})`
             : '')
         : '';
-    return `👤 <code>${row.user_id}</code> · ${escapeHtml(row.email)}\n   ${
+    return `👤 USER_ID: <code>${row.user_id}</code> · ${escapeHtml(row.email)}\n   ${
       STATUS_LABELS[row.status] || row.status
     }${code} · ${when}`;
   });
@@ -823,8 +836,22 @@ function helpText() {
     '/reset USER_ID — Reset (pending)',
     '/stats — အနှစ်ချုပ်',
     '/logs — နောက်ဆုံး logs',
+    '/myid — သင့် Chat ID',
     '',
     'USER_ID ကို /users သို့မဟုတ် /pending မှ ရယူပါ။',
+  ].join('\n');
+}
+
+function userHelpText(chatId) {
+  return [
+    '🤖 <b>Myanmar TTS App — Admin Bot</b>',
+    'ဒီ bot က Admin အတွက်သာ ဖြစ်ပါသည်။',
+    '',
+    'App မှာ Gmail နဲ့ မှတ်ပုံတင်ပါ။',
+    'Admin က အတည်ပြုပြီး Code 6 လုံး ပေးပါမည်။',
+    '',
+    `သင့် Chat ID: <code>${chatId}</code>`,
+    'Admin: @amkyaw.dev.1 (TikTok)',
   ].join('\n');
 }
 
