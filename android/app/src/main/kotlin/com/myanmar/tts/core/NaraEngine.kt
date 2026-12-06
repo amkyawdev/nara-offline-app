@@ -1,0 +1,616 @@
+package com.myanmar.tts.core
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OnnxValue
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.FileProvider
+import com.myanmar.tts.audio.AudioConverter
+import com.myanmar.tts.audio.AudioPlayer
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.IntBuffer
+import java.nio.LongBuffer
+import java.security.MessageDigest
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Runs the two Nara Mini v1 ONNX graphs, plays the result and writes WAV files.
+ *
+ * The graph contract is the one the model's own `synthesize.py` uses:
+ * encoder(tokens[1,n+2], style[1,256]) -> durations, prosody, text;
+ * prosody and text are repeated by [durations] along the frame axis and decoded
+ * with the same style vector into 24 kHz mono audio.
+ */
+class NaraEngine(private val context: Context) :
+    MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
+
+    private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val main: Handler = Handler(Looper.getMainLooper())
+
+    private var eventSink: EventChannel.EventSink? = null
+
+    @Volatile private var encoder: OrtSession? = null
+    @Volatile private var decoder: OrtSession? = null
+    private var styles: List<FloatArray> = emptyList()
+    private var sampleRate: Int = 24000
+
+    @Volatile private var stopRequested: Boolean = false
+    @Volatile private var speaking: Boolean = false
+
+    @Volatile private var track: AudioTrack? = null
+
+    /** Plays finished WAV/MP3 exports (pause, seek, position). */
+    private val filePlayer = AudioPlayer()
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+        eventSink = events
+    }
+
+    override fun onCancel(arguments: Any?) {
+        eventSink = null
+    }
+
+    private fun emit(map: Map<String, Any?>) {
+        main.post { eventSink?.success(map) }
+    }
+
+    private fun emitState(state: String, message: String? = null) {
+        emit(mapOf("type" to "state", "state" to state, "message" to message))
+    }
+
+    private fun isLoaded(): Boolean =
+        encoder != null && decoder != null && styles.isNotEmpty()
+
+    private fun async(result: MethodChannel.Result, block: () -> Any?) {
+        executor.execute {
+            try {
+                val value = block()
+                main.post { result.success(value) }
+            } catch (error: Throwable) {
+                main.post { result.error("nara_error", error.message ?: error.toString(), null) }
+            }
+        }
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "filesDir" -> result.success(context.filesDir.absolutePath)
+            "isVoiceLoaded" -> result.success(isLoaded())
+            "loadVoice" -> {
+                val directory = call.argument<String>("directory")
+                if (directory == null) {
+                    result.error("nara_error", "Missing voice directory", null)
+                    return
+                }
+                async(result) { loadVoice(directory) }
+            }
+            "speak" -> {
+                val chunks = readChunks(call)
+                val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                if (chunks.isEmpty()) {
+                    result.error("nara_error", "No chunks to speak", null)
+                    return
+                }
+                filePlayer.stop()
+                executor.execute { speakImpl(chunks, speed) }
+                result.success(null)
+            }
+            "stop" -> {
+                stopPlayback()
+                result.success(null)
+            }
+            "renderWav" -> {
+                val chunks = readChunks(call)
+                val path = call.argument<String>("path")
+                val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                if (chunks.isEmpty() || path == null) {
+                    result.error("nara_error", "Missing chunks or path", null)
+                    return
+                }
+                async(result) { renderWavImpl(chunks, path, speed) }
+            }
+            "renderMp3" -> {
+                val chunks = readChunks(call)
+                val path = call.argument<String>("path")
+                val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                val bitrate = call.argument<Int>("bitrate") ?: 64
+                if (chunks.isEmpty() || path == null) {
+                    result.error("nara_error", "Missing chunks or path", null)
+                    return
+                }
+                async(result) { renderMp3Impl(chunks, path, speed, bitrate) }
+            }
+            "playFile" -> {
+                val path = call.argument<String>("path")
+                if (path == null) {
+                    result.error("nara_error", "Missing path", null)
+                    return
+                }
+                result.success(filePlayer.open(File(path)))
+            }
+            "pauseFile" -> result.success(filePlayer.pause())
+            "resumeFile" -> result.success(filePlayer.resume())
+            "seekFile" -> result.success(filePlayer.seek(call.argument<Int>("positionMs") ?: 0))
+            "stopFile" -> {
+                filePlayer.stop()
+                result.success(null)
+            }
+            "playerState" -> result.success(filePlayer.state())
+            "share" -> {
+                val path = call.argument<String>("path")
+                if (path == null) {
+                    result.error("nara_error", "Missing path", null)
+                    return
+                }
+                share(path)
+                result.success(null)
+            }
+            "sha256" -> {
+                val path = call.argument<String>("path")
+                if (path == null) {
+                    result.error("nara_error", "Missing path", null)
+                    return
+                }
+                async(result) { sha256(File(path)) }
+            }
+            "deleteDirectory" -> {
+                val path = call.argument<String>("path")
+                async(result) {
+                    File(path ?: return@async null).deleteRecursively()
+                    null
+                }
+            }
+            "directoryBytes" -> {
+                val path = call.argument<String>("path")
+                async(result) { directoryBytes(File(path ?: return@async null)) }
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun readChunks(call: MethodCall): List<Pair<IntArray, Int>> {
+        val raw = call.argument<List<Map<String, Any?>>>("chunks") ?: return emptyList()
+        return raw.map { chunk ->
+            val tokens = (chunk["tokens"] as List<*>).map { (it as Number).toInt() }.toIntArray()
+            val style = (chunk["style"] as Number).toInt()
+            Pair(tokens, style)
+        }
+    }
+
+    private fun loadVoice(directory: String): Map<String, Any?> {
+        val folder = File(directory)
+        val metadata = JSONObject(File(folder, "voice.json").readText())
+        sampleRate = metadata.optInt("sample_rate", 24000)
+        val rawStyles = metadata.getJSONArray("styles")
+        styles = (0 until rawStyles.length()).map { index ->
+            val row = rawStyles.getJSONArray(index)
+            FloatArray(row.length()) { position -> row.getDouble(position).toFloat() }
+        }
+
+        encoder?.close()
+        decoder?.close()
+        encoder = null
+        decoder = null
+
+        val options = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(min(Runtime.getRuntime().availableProcessors(), 4))
+            setInterOpNumThreads(1)
+        }
+        encoder = env.createSession(File(folder, "encoder.onnx").absolutePath, options)
+        decoder = env.createSession(File(folder, "decoder.onnx").absolutePath, options)
+        emitState("loaded")
+        return mapOf(
+            "sampleRate" to sampleRate,
+            "styles" to styles.size,
+            "encoderInputs" to encoder?.inputNames?.toList()
+        )
+    }
+
+    private fun outputsOf(result: OrtSession.Result): Map<String, OnnxValue> {
+        val map = HashMap<String, OnnxValue>()
+        for (entry in result) {
+            map[entry.key] = entry.value
+        }
+        return map
+    }
+
+    private fun readFloats(tensor: OnnxTensor): FloatArray {
+        val buffer: FloatBuffer = tensor.floatBuffer
+        val out = FloatArray(buffer.remaining())
+        buffer.get(out)
+        return out
+    }
+
+    private fun readLongs(tensor: OnnxTensor): LongArray {
+        val buffer = tensor.longBuffer
+        val out = LongArray(buffer.remaining())
+        buffer.get(out)
+        return out
+    }
+
+    private fun readInts(tensor: OnnxTensor): IntArray {
+        val buffer: IntBuffer = tensor.intBuffer
+        val out = IntArray(buffer.remaining())
+        buffer.get(out)
+        return out
+    }
+
+    private fun durationsOf(tensor: OnnxTensor): LongArray {
+        return when (tensor.info.type) {
+            ai.onnxruntime.OnnxJavaType.INT64 -> readLongs(tensor)
+            ai.onnxruntime.OnnxJavaType.INT32 -> readInts(tensor).map { it.toLong() }.toLongArray()
+            ai.onnxruntime.OnnxJavaType.FLOAT -> readFloats(tensor).map { it.toLong() }.toLongArray()
+            else -> throw IllegalStateException("Unexpected duration tensor type")
+        }
+    }
+
+    /** Encoder + duration expansion + decoder for one chunk. */
+    private fun synthesiseChunk(tokens: IntArray, styleIndex: Int): FloatArray {
+        val enc = encoder ?: throw IllegalStateException("Voice not loaded")
+        val dec = decoder ?: throw IllegalStateException("Voice not loaded")
+        if (styles.isEmpty()) throw IllegalStateException("Voice not loaded")
+        val style = styles[styleIndex.coerceIn(0, styles.lastIndex)]
+
+        val ids = LongArray(tokens.size + 2)
+        for (index in tokens.indices) {
+            ids[index + 1] = tokens[index].toLong()
+        }
+
+        val prosody: FloatArray
+        val textFeatures: FloatArray
+        val prosodyChannels: Int
+        val textChannels: Int
+        val durations: LongArray
+
+        val encFeeds = HashMap<String, OnnxTensor>()
+        try {
+            encFeeds["tokens"] = OnnxTensor.createTensor(
+                env, LongBuffer.wrap(ids), longArrayOf(1, ids.size.toLong())
+            )
+            encFeeds["style"] = OnnxTensor.createTensor(
+                env, FloatBuffer.wrap(style), longArrayOf(1, style.size.toLong())
+            )
+            enc.run(encFeeds).use { result ->
+                val outputs = outputsOf(result)
+                val durationTensor = outputs["durations"] as? OnnxTensor
+                    ?: throw IllegalStateException("Encoder returned no durations")
+                val prosodyTensor = outputs["prosody"] as? OnnxTensor
+                    ?: throw IllegalStateException("Encoder returned no prosody")
+                val textTensor = outputs["text"] as? OnnxTensor
+                    ?: throw IllegalStateException("Encoder returned no text")
+                durations = durationsOf(durationTensor)
+                prosody = readFloats(prosodyTensor)
+                textFeatures = readFloats(textTensor)
+                prosodyChannels = prosodyTensor.info.shape[1].toInt()
+                textChannels = textTensor.info.shape[1].toInt()
+            }
+        } finally {
+            for (tensor in encFeeds.values) {
+                runCatching { tensor.close() }
+            }
+        }
+
+        val frames = durations.size
+        var total = 0L
+        var shortest = Long.MAX_VALUE
+        for (duration in durations) {
+            if (duration < shortest) shortest = duration
+            total += duration
+        }
+        if (shortest < 1 || total < 1 || total > 20000) {
+            throw IllegalStateException("Invalid predicted duration")
+        }
+        val frameCount = total.toInt()
+
+        val expandedProsody = FloatArray(prosodyChannels * frameCount)
+        for (channel in 0 until prosodyChannels) {
+            var at = channel * frameCount
+            val row = channel * frames
+            for (frame in 0 until frames) {
+                val duration = durations[frame].toInt()
+                java.util.Arrays.fill(expandedProsody, at, at + duration, prosody[row + frame])
+                at += duration
+            }
+        }
+        val expandedText = FloatArray(textChannels * frameCount)
+        for (channel in 0 until textChannels) {
+            var at = channel * frameCount
+            val row = channel * frames
+            for (frame in 0 until frames) {
+                val duration = durations[frame].toInt()
+                java.util.Arrays.fill(expandedText, at, at + duration, textFeatures[row + frame])
+                at += duration
+            }
+        }
+
+        val decFeeds = HashMap<String, OnnxTensor>()
+        val audio: FloatArray
+        try {
+            decFeeds["prosody"] = OnnxTensor.createTensor(
+                env, FloatBuffer.wrap(expandedProsody),
+                longArrayOf(1, prosodyChannels.toLong(), frameCount.toLong())
+            )
+            decFeeds["text"] = OnnxTensor.createTensor(
+                env, FloatBuffer.wrap(expandedText),
+                longArrayOf(1, textChannels.toLong(), frameCount.toLong())
+            )
+            decFeeds["style"] = OnnxTensor.createTensor(
+                env, FloatBuffer.wrap(style), longArrayOf(1, style.size.toLong())
+            )
+            dec.run(decFeeds).use { result ->
+                var samples: FloatArray? = null
+                for (entry in result) {
+                    val value = entry.value
+                    if (value is OnnxTensor) {
+                        samples = readFloats(value)
+                        break
+                    }
+                }
+                audio = samples ?: throw IllegalStateException("Decoder returned no audio")
+            }
+        } finally {
+            for (tensor in decFeeds.values) {
+                runCatching { tensor.close() }
+            }
+        }
+
+        if (audio.size < 2400) throw IllegalStateException("The model produced invalid audio")
+        for (sample in audio) {
+            if (!sample.isFinite()) throw IllegalStateException("The model produced invalid audio")
+        }
+        return audio
+    }
+
+    private fun toPcm16(samples: FloatArray): ShortArray {
+        val pcm = ShortArray(samples.size)
+        for (index in samples.indices) {
+            val value = samples[index].coerceIn(-1f, 1f)
+            pcm[index] = (value * if (value < 0f) 32768f else 32767f).toInt().toShort()
+        }
+        return pcm
+    }
+
+    private fun speakImpl(chunks: List<Pair<IntArray, Int>>, speed: Float) {
+        stopPlayback()
+        stopRequested = false
+
+        val minBuffer = AudioTrack.getMinBufferSize(
+            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val bufferSize = max(minBuffer * 2, sampleRate)
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        val player = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(format)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(bufferSize)
+            .build()
+        track = player
+        speaking = true
+        emitState("speaking")
+
+        try {
+            player.play()
+            if (speed != 1f) {
+                runCatching { player.playbackParams = player.playbackParams.setSpeed(speed) }
+            }
+            val gap = ShortArray(sampleRate / 5)
+            for ((index, item) in chunks.withIndex()) {
+                if (stopRequested) break
+                val startedAt = System.currentTimeMillis()
+                val pcm = toPcm16(synthesiseChunk(item.first, item.second))
+                var offset = 0
+                while (offset < pcm.size && !stopRequested) {
+                    val written = player.write(pcm, offset, pcm.size - offset)
+                    if (written <= 0) break
+                    offset += written
+                }
+                if (index < chunks.lastIndex && !stopRequested) {
+                    player.write(gap, 0, gap.size)
+                }
+                emit(
+                    mapOf(
+                        "type" to "progress",
+                        "index" to index,
+                        "total" to chunks.size,
+                        "elapsedMs" to (System.currentTimeMillis() - startedAt)
+                    )
+                )
+            }
+        } catch (error: Throwable) {
+            emitState("error", error.message ?: error.toString())
+        } finally {
+            speaking = false
+            runCatching { player.stop() }
+            player.release()
+            track = null
+            if (!stopRequested) emitState("done")
+        }
+    }
+
+    private fun stopPlayback() {
+        stopRequested = true
+        speaking = false
+        track?.let { player ->
+            runCatching { player.pause() }
+            runCatching { player.flush() }
+        }
+        if (stopRequested) emitState("stopped")
+    }
+
+    private fun renderWavImpl(
+        chunks: List<Pair<IntArray, Int>>,
+        path: String,
+        speed: Float
+    ): Map<String, Any?> {
+        val output = renderSamples(chunks, speed)
+        val file = File(path)
+        file.parentFile?.mkdirs()
+        writeWav(file, output, sampleRate)
+        emitState("done")
+        return mapOf(
+            "path" to file.absolutePath,
+            "seconds" to output.size.toDouble() / sampleRate,
+            "bytes" to file.length()
+        )
+    }
+
+    private fun renderMp3Impl(
+        chunks: List<Pair<IntArray, Int>>,
+        path: String,
+        speed: Float,
+        bitrate: Int
+    ): Map<String, Any?> {
+        val output = renderSamples(chunks, speed)
+        val file = File(path)
+        file.parentFile?.mkdirs()
+        AudioConverter.encodeMp3(output, sampleRate, file, bitrate)
+        emitState("done")
+        return mapOf(
+            "path" to file.absolutePath,
+            "seconds" to output.size.toDouble() / sampleRate,
+            "bytes" to file.length()
+        )
+    }
+
+    /** Renders every chunk, joins them with a short pause and applies the speed. */
+    private fun renderSamples(
+        chunks: List<Pair<IntArray, Int>>,
+        speed: Float
+    ): FloatArray {
+        val gapSize = sampleRate / 5
+        val rendered = ArrayList<FloatArray>(chunks.size)
+        var total = 0
+        for (item in chunks) {
+            val samples = synthesiseChunk(item.first, item.second)
+            rendered.add(samples)
+            total += samples.size
+        }
+        total += gapSize * max(0, chunks.size - 1)
+
+        val merged = FloatArray(total)
+        var at = 0
+        for ((index, samples) in rendered.withIndex()) {
+            System.arraycopy(samples, 0, merged, at, samples.size)
+            at += samples.size
+            if (index < rendered.lastIndex) at += gapSize
+        }
+
+        return resample(merged, speed)
+    }
+
+    /** Playback speed for exports, by linear interpolation (pitch shifts). */
+    private fun resample(samples: FloatArray, speed: Float): FloatArray {
+        if (speed == 1f || samples.isEmpty()) return samples
+        val count = (samples.size / speed).toInt().coerceAtLeast(1)
+        val out = FloatArray(count)
+        for (index in 0 until count) {
+            val position = index * speed
+            val first = position.toInt().coerceIn(0, samples.lastIndex)
+            val second = min(first + 1, samples.lastIndex)
+            val fraction = position - first
+            out[index] = samples[first] * (1 - fraction) + samples[second] * fraction
+        }
+        return out
+    }
+
+    private fun writeWav(file: File, samples: FloatArray, rate: Int) {
+        val dataSize = samples.size * 2
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray())
+        header.putInt(36 + dataSize)
+        header.put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray())
+        header.putInt(16)
+        header.putShort(1)
+        header.putShort(1)
+        header.putInt(rate)
+        header.putInt(rate * 2)
+        header.putShort(2)
+        header.putShort(16)
+        header.put("data".toByteArray())
+        header.putInt(dataSize)
+
+        FileOutputStream(file).use { stream ->
+            stream.write(header.array())
+            val pcm = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
+            for (sample in samples) {
+                val value = sample.coerceIn(-1f, 1f)
+                pcm.putShort((value * if (value < 0f) 32768f else 32767f).toInt().toShort())
+            }
+            stream.write(pcm.array())
+            stream.flush()
+        }
+    }
+
+    private fun share(path: String) {
+        val file = File(path)
+        val uri = FileProvider.getUriForFile(
+            context, "${context.packageName}.fileprovider", file
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = if (path.endsWith(".mp3", ignoreCase = true)) "audio/mpeg" else "audio/wav"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(intent, "အသံဖိုင် မျှဝေရန်")
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { stream ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = stream.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun directoryBytes(file: File): Long {
+        if (!file.exists()) return 0
+        if (file.isFile) return file.length()
+        var total = 0L
+        file.listFiles()?.forEach { child -> total += directoryBytes(child) }
+        return total
+    }
+
+    fun release() {
+        stopPlayback()
+        runCatching { encoder?.close() }
+        runCatching { decoder?.close() }
+        executor.shutdown()
+    }
+}

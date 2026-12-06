@@ -1,0 +1,128 @@
+/// Talks to the Nara activation API (Cloudflare Worker + D1).
+///
+/// The backend validates the e-mail domain (MX lookup), forwards the request to
+/// the admin's Telegram bot, and hands back a license token once the admin's
+/// 6-digit code is entered.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// One API answer, success or not, flattened into something the UI can show.
+class ApiResult {
+  const ApiResult({
+    required this.ok,
+    required this.status,
+    this.message,
+    this.email,
+    this.license,
+  });
+
+  final bool ok;
+
+  /// Machine status: `pending`, `active`, `approved`, `wrong_code`,
+  /// `fake_email`, `offline`, ...
+  final String status;
+  final String? message;
+  final String? email;
+  final String? license;
+
+  factory ApiResult.fromMap(Map<String, Object?> map, {required bool ok}) {
+    return ApiResult(
+      ok: ok,
+      status: '${map['status'] ?? map['error'] ?? (ok ? 'ok' : 'error')}',
+      message: map['message'] == null ? null : '${map['message']}',
+      email: map['email'] == null ? null : '${map['email']}',
+      license: map['license'] == null ? null : '${map['license']}',
+    );
+  }
+
+  factory ApiResult.offline() => const ApiResult(
+        ok: false,
+        status: 'offline',
+        message: 'အင်တာနက် ချိတ်ဆက်မှု မရပါ။ ချိတ်ဆက်ပြီး ပြန်ကြိုးစားပါ။',
+      );
+
+  factory ApiResult.busy() => const ApiResult(
+        ok: false,
+        status: 'busy',
+        message: 'လုပ်ဆောင်နေပါသည်။ ခဏစောင့်ပါ။',
+      );
+}
+
+class ActivationApi {
+  ActivationApi({String? baseUrl}) : _baseUrl = _clean(baseUrl ?? defaultBaseUrl);
+
+  /// Override at build time with
+  /// `--dart-define=NARA_API_BASE=https://your-worker.example.com`.
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'NARA_API_BASE',
+    defaultValue: 'https://nara.amkyaw-dev.workers.dev',
+  );
+
+  final String _baseUrl;
+
+  static String _clean(String value) =>
+      value.endsWith('/') ? value.substring(0, value.length - 1) : value;
+
+  Future<ApiResult> register({
+    required String email,
+    required String deviceId,
+  }) =>
+      _post('/api/register', <String, Object?>{
+        'email': email,
+        'deviceId': deviceId,
+      });
+
+  Future<ApiResult> verify({
+    required String email,
+    required String code,
+    required String deviceId,
+  }) =>
+      _post('/api/verify', <String, Object?>{
+        'email': email,
+        'code': code,
+        'deviceId': deviceId,
+      });
+
+  Future<ApiResult> _post(String path, Map<String, Object?> body) async {
+    final HttpClient client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final HttpClientRequest request =
+          await client.postUrl(Uri.parse('$_baseUrl$path'));
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(body));
+      final HttpClientResponse response = await request.close();
+      final String payload =
+          await response.transform(utf8.decoder).join();
+      client.close(force: true);
+      Map<String, Object?> map = const <String, Object?>{};
+      if (payload.isNotEmpty) {
+        final Object? decoded = jsonDecode(payload);
+        if (decoded is Map) map = decoded.cast<String, Object?>();
+      }
+      return ApiResult.fromMap(
+        map,
+        ok: response.statusCode >= 200 && response.statusCode < 300,
+      );
+    } on SocketException {
+      client.close(force: true);
+      return ApiResult.offline();
+    } on TimeoutException {
+      client.close(force: true);
+      return ApiResult.offline();
+    } on HttpException {
+      client.close(force: true);
+      return ApiResult.offline();
+    } on FormatException {
+      client.close(force: true);
+      return const ApiResult(
+        ok: false,
+        status: 'server_error',
+        message: 'ဆာဗာ တုံ့ပြန်မှု မမှန်ပါ။ ပြန်ကြိုးစားပါ။',
+      );
+    }
+  }
+}

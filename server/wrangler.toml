@@ -1,0 +1,29 @@
+# Wrangler config for the Nara TTS activation API, bound to the project's own
+# Cloudflare resources.
+#
+#   npm i -g wrangler         # or: npx wrangler
+#   wrangler d1 create ...    # only if these databases do not exist yet
+#   wrangler secret put TELEGRAM_BOT_TOKEN
+#   wrangler secret put ADMIN_CHAT_ID        # 7471069920
+#   wrangler secret put TG_WEBHOOK_SECRET    # any long random string
+#   wrangler deploy
+#
+# The Worker sets its own Telegram webhook on the first registration it sees,
+# using the deployed origin + TG_WEBHOOK_SECRET.
+
+# Same worker name as the existing nara.amkyaw-dev.workers.dev deployment, so
+# `wrangler deploy` replaces the Hello World placeholder in place.
+name = "nara"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+
+[[d1_databases]]
+binding = "NARA_DB"
+database_id = "5f817dd3-2690-462d-b614-8dd37b1026ff"
+
+[[kv_namespaces]]
+binding = "NARA_KV"
+id = "75c4083a03ad4defa7278cb56de56166"
+
+# The D1 schema (registrations table) is created by the Worker on first use, so
+# no migration step is needed.

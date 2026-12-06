@@ -1,0 +1,338 @@
+/// App state: which voice is loaded, what is being spoken, and the model
+/// download queue.
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
+
+import 'package:nara_tts/core/platform/nara_method_channel.dart';
+import 'package:nara_tts/core/storage/voice_store.dart';
+import 'package:nara_tts/features/tts/services/nara_frontend.dart';
+import 'package:nara_tts/shared/models/voice_metadata.dart';
+import 'package:nara_tts/shared/models/voices.dart';
+
+class StudioController extends ChangeNotifier {
+  StudioController({NaraEngine? engine}) : engine = engine ?? NaraEngine();
+
+  final NaraEngine engine;
+  late final VoiceStore store = VoiceStore(engine);
+
+  StreamSubscription<EngineEvent>? _subscription;
+  NaraFrontend? _frontend;
+  NaraTextPlanner? _planner;
+
+  bool initialising = true;
+  String? error;
+  String? notice;
+  String? warnings;
+
+  List<InstalledVoice> installed = <InstalledVoice>[];
+  NaraVoice? voice;
+  NaraVoiceMetadata? metadata;
+  List<PlannedChunk> planned = <PlannedChunk>[];
+
+  String text = '';
+  double speed = 1.0;
+
+  bool speaking = false;
+  bool preparing = false;
+  bool rendering = false;
+  int chunkIndex = 0;
+  int chunkTotal = 0;
+  String? lastExportPath;
+
+  String? downloadingVoiceId;
+  double downloadProgress = 0;
+  bool _cancelDownload = false;
+
+  final List<String> history = <String>[];
+
+  bool get hasVoice => voice != null && metadata != null;
+  bool get busy => speaking || preparing || rendering;
+  bool get canSpeak => hasVoice && text.trim().isNotEmpty && !busy;
+
+  Future<void> initialise() async {
+    _subscription ??= engine.events.listen(_onEngineEvent);
+    try {
+      final String lexicon =
+          await rootBundle.loadString('assets/data/lexicon_exceptions.tsv');
+      final String mined =
+          await rootBundle.loadString('assets/data/mined_rules.tsv');
+      _frontend = NaraFrontend(lexiconTsv: lexicon, minedTsv: mined);
+      installed = await store.installed();
+      if (installed.isNotEmpty) {
+        await selectVoice(installed.first.voice);
+      }
+    } on Object catch (exception) {
+      error = 'အက်ပ် စတင်၍ မရပါ - $exception';
+    } finally {
+      initialising = false;
+      notifyListeners();
+    }
+  }
+
+  void _onEngineEvent(EngineEvent event) {
+    switch (event.type) {
+      case 'state':
+        switch (event.state) {
+          case 'preparing':
+            preparing = true;
+            speaking = false;
+          case 'speaking':
+            preparing = false;
+            speaking = true;
+          case 'done':
+          case 'stopped':
+            preparing = false;
+            speaking = false;
+          case 'error':
+            preparing = false;
+            speaking = false;
+            notice = event.message ?? 'အသံထွက် မအောင်မြင်ပါ';
+        }
+      case 'progress':
+        chunkIndex = event.index ?? chunkIndex;
+        chunkTotal = event.total ?? chunkTotal;
+    }
+    notifyListeners();
+  }
+
+  void setText(String value) {
+    text = value;
+    _replan();
+    notifyListeners();
+  }
+
+  void setSpeed(double value) {
+    speed = value;
+    notifyListeners();
+  }
+
+  void _replan() {
+    if (_planner == null || text.trim().isEmpty) {
+      planned = <PlannedChunk>[];
+      warnings = null;
+      return;
+    }
+    try {
+      planned = _planner!.plan(text, firstLimit: 24);
+      final List<String> rejected = _frontend!.rejectedSyllables(text);
+      warnings = rejected
+          .take(6)
+          .map((String s) => s.isEmpty ? '?' : s)
+          .join(' · ');
+      if (warnings != null && warnings!.isEmpty) warnings = null;
+    } on Object catch (exception) {
+      planned = <PlannedChunk>[];
+      warnings = null;
+      error = 'စာသား ခွဲခြမ်း၍ မရပါ - $exception';
+    }
+  }
+
+  Future<void> selectVoice(NaraVoice next) async {
+    final String dir = await store.directoryFor(next);
+    final File metadataFile = File('$dir/voice.json');
+    if (!await metadataFile.exists()) {
+      notice = 'အသံဖိုင် မတွေ့ပါ။ ပြန်လည် ဒေါင်းလုပ်ပါ။';
+      notifyListeners();
+      return;
+    }
+    preparing = true;
+    notifyListeners();
+    try {
+      final NaraVoiceMetadata parsed =
+          NaraVoiceMetadata.fromJsonString(await metadataFile.readAsString());
+      await engine.loadVoice(dir);
+      metadata = parsed;
+      voice = next;
+      _planner = NaraTextPlanner(metadata: parsed, frontend: _frontend!);
+      _replan();
+    } on Object catch (exception) {
+      notice = 'အသံ ဖွင့်၍ မရပါ - $exception';
+    } finally {
+      preparing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> play() async {
+    if (!canSpeak) return;
+    final List<EncodedChunk> chunks = planned
+        .map((PlannedChunk chunk) => EncodedChunk(
+              tokens: chunk.tokens,
+              styleIndex: chunk.styleIndex,
+            ))
+        .toList();
+    if (chunks.isEmpty) {
+      notice = 'ဖတ်ပြရန် စာသား မတွေ့ပါ';
+      notifyListeners();
+      return;
+    }
+    chunkIndex = 0;
+    chunkTotal = chunks.length;
+    preparing = true;
+    notifyListeners();
+    try {
+      await engine.speak(chunks, speed: speed);
+      if (!history.contains(text.trim())) {
+        history.insert(0, text.trim());
+        if (history.length > 8) history.removeLast();
+      }
+    } on Object catch (exception) {
+      preparing = false;
+      notice = 'အသံထွက်၍ မရပါ - $exception';
+    }
+    notifyListeners();
+  }
+
+  Future<void> stop() async {
+    try {
+      await engine.stop();
+    } on Object catch (_) {
+      // Stopping a finished utterance is not an error.
+    }
+    speaking = false;
+    preparing = false;
+    notifyListeners();
+  }
+
+  /// Render the current text to a WAV file and open the share sheet.
+  Future<void> exportAudio() async {
+    if (!hasVoice || text.trim().isEmpty || rendering) return;
+    rendering = true;
+    notifyListeners();
+    try {
+      final List<EncodedChunk> chunks = planned
+          .map((PlannedChunk chunk) => EncodedChunk(
+                tokens: chunk.tokens,
+                styleIndex: chunk.styleIndex,
+              ))
+          .toList();
+      final String dir = await engine.filesDir();
+      final DateTime now = DateTime.now();
+      final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
+          '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
+      final RenderResult result = await engine.renderWav(
+        chunks: chunks,
+        path: '$dir/exports/nara-$stamp.wav',
+        speed: speed,
+      );
+      lastExportPath = result.path;
+      notice = 'အသံဖိုင် သိမ်းပြီးပါပြီ (${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
+      await engine.shareFile(result.path);
+    } on Object catch (exception) {
+      notice = 'အသံဖိုင် သိမ်း၍ မရပါ - $exception';
+    } finally {
+      rendering = false;
+      notifyListeners();
+    }
+  }
+
+  /// Render the current text to a 64 kbps MP3 file and open the share sheet.
+  Future<void> exportMp3() async {
+    if (!hasVoice || text.trim().isEmpty || rendering) return;
+    rendering = true;
+    notifyListeners();
+    try {
+      final List<EncodedChunk> chunks = planned
+          .map((PlannedChunk chunk) => EncodedChunk(
+                tokens: chunk.tokens,
+                styleIndex: chunk.styleIndex,
+              ))
+          .toList();
+      final String dir = await engine.filesDir();
+      final DateTime now = DateTime.now();
+      final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
+          '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
+      final RenderResult result = await engine.renderMp3(
+        chunks: chunks,
+        path: '$dir/exports/nara-$stamp.mp3',
+        speed: speed,
+      );
+      lastExportPath = result.path;
+      notice = 'MP3 ဖိုင် သိမ်းပြီးပါပြီ (${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
+      await engine.shareFile(result.path);
+    } on Object catch (exception) {
+      notice = 'MP3 ဖိုင် သိမ်း၍ မရပါ - $exception';
+    } finally {
+      rendering = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> downloadVoice(NaraVoice next) async {
+    if (downloadingVoiceId != null) return;
+    downloadingVoiceId = next.id;
+    downloadProgress = 0;
+    _cancelDownload = false;
+    notice = null;
+    notifyListeners();
+    try {
+      await store.download(
+        next,
+        onProgress: (VoiceDownloadProgress progress) {
+          downloadProgress = progress.fraction.clamp(0, 1);
+          notifyListeners();
+        },
+        isCancelled: () => _cancelDownload,
+      );
+      installed = await store.installed();
+      await selectVoice(next);
+    } on Object catch (exception) {
+      notice = 'ဒေါင်းလုပ် မအောင်မြင်ပါ - $exception';
+    } finally {
+      downloadingVoiceId = null;
+      downloadProgress = 0;
+      notifyListeners();
+    }
+  }
+
+  void cancelDownload() {
+    _cancelDownload = true;
+    notifyListeners();
+  }
+
+  Future<void> deleteVoice(NaraVoice target) async {
+    try {
+      await store.delete(target);
+      installed = await store.installed();
+      if (voice?.id == target.id) {
+        voice = null;
+        metadata = null;
+        _planner = null;
+        planned = <PlannedChunk>[];
+      }
+      notice = '${target.name} အသံကို ဖျက်ပြီးပါပြီ';
+    } on Object catch (exception) {
+      notice = 'ဖျက်၍ မရပါ - $exception';
+    }
+    notifyListeners();
+  }
+
+  void clearText() {
+    text = '';
+    planned = <PlannedChunk>[];
+    warnings = null;
+    notifyListeners();
+  }
+
+  void useSample(String sample) {
+    setText(sample);
+  }
+
+  void consumeNotice() {
+    notice = null;
+    error = null;
+  }
+
+  String _two(int value) => value.toString().padLeft(2, '0');
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+}

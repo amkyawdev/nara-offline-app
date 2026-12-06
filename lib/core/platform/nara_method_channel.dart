@@ -1,0 +1,236 @@
+/// Bridge to the Kotlin ONNX engine.
+///
+/// Text work (number verbalisation, G2P, tokenising, style picking) happens in
+/// Dart; the native side owns the two ONNX graphs, the audio track and file
+/// exports.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+/// One encoder run, ready to synthesise.
+class EncodedChunk {
+  const EncodedChunk({required this.tokens, required this.styleIndex});
+
+  /// Vocabulary ids, without the padding tokens the model adds itself.
+  final List<int> tokens;
+
+  /// Index into the voice pack's style vectors.
+  final int styleIndex;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+        'tokens': tokens,
+        'style': styleIndex,
+      };
+}
+
+/// Playback / synthesis state pushed from the native engine.
+class EngineEvent {
+  const EngineEvent({
+    required this.type,
+    this.state,
+    this.message,
+    this.index,
+    this.total,
+    this.elapsedMs,
+  });
+
+  final String type;
+  final String? state;
+  final String? message;
+  final int? index;
+  final int? total;
+  final int? elapsedMs;
+
+  static EngineEvent? fromEvent(dynamic raw) {
+    if (raw is! Map) return null;
+    final Map<Object?, Object?> map = raw;
+    return EngineEvent(
+      type: '${map['type']}',
+      state: map['state'] == null ? null : '${map['state']}',
+      message: map['message'] == null ? null : '${map['message']}',
+      index: map['index'] is num ? (map['index'] as num).toInt() : null,
+      total: map['total'] is num ? (map['total'] as num).toInt() : null,
+      elapsedMs:
+          map['elapsedMs'] is num ? (map['elapsedMs'] as num).toInt() : null,
+    );
+  }
+}
+
+/// Result of rendering a passage to a WAV file.
+class RenderResult {
+  const RenderResult({
+    required this.path,
+    required this.seconds,
+    required this.bytes,
+  });
+
+  final String path;
+  final double seconds;
+  final int bytes;
+}
+
+/// Playback state of a rendered file, reported by the native file player.
+class PlaybackState {
+  const PlaybackState({
+    required this.path,
+    required this.positionMs,
+    required this.durationMs,
+    required this.playing,
+    required this.finished,
+  });
+
+  final String? path;
+  final int positionMs;
+  final int durationMs;
+  final bool playing;
+  final bool finished;
+
+  static PlaybackState fromMap(Map<Object?, Object?>? raw) {
+    final Map<Object?, Object?> map = raw ?? const <Object?, Object?>{};
+    return PlaybackState(
+      path: map['path'] == null ? null : '${map['path']}',
+      positionMs: (map['positionMs'] as num?)?.toInt() ?? 0,
+      durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
+      playing: map['playing'] == true,
+      finished: map['finished'] == true,
+    );
+  }
+}
+
+class NaraEngine {
+  NaraEngine();
+
+  static const MethodChannel _channel =
+      MethodChannel('com.myanmar.tts/engine');
+  static const EventChannel _events =
+      EventChannel('com.myanmar.tts/engine_events');
+
+  Stream<EngineEvent>? _eventStream;
+
+  /// Events from the native engine: state changes and per-chunk progress.
+  Stream<EngineEvent> get events => _eventStream ??= _events
+      .receiveBroadcastStream()
+      .map(EngineEvent.fromEvent)
+      .where((EngineEvent? event) => event != null)
+      .cast<EngineEvent>();
+
+  Future<String> filesDir() async {
+    final String? path = await _channel.invokeMethod<String>('filesDir');
+    if (path == null) throw StateError('Native engine is not available');
+    return path;
+  }
+
+  /// Load one voice pack (encoder, decoder, voice.json) into memory.
+  Future<void> loadVoice(String directory) =>
+      _channel.invokeMethod<void>('loadVoice', <String, Object?>{
+        'directory': directory,
+      });
+
+  Future<bool> isVoiceLoaded() async =>
+      await _channel.invokeMethod<bool>('isVoiceLoaded') ?? false;
+
+  Future<void> speak(List<EncodedChunk> chunks, {required double speed}) =>
+      _channel.invokeMethod<void>('speak', <String, Object?>{
+        'chunks': chunks.map((EncodedChunk c) => c.toMap()).toList(),
+        'speed': speed,
+      });
+
+  Future<void> stop() => _channel.invokeMethod<void>('stop');
+
+  /// Render a passage to a 16-bit mono WAV at the selected speed.
+  Future<RenderResult> renderWav({
+    required List<EncodedChunk> chunks,
+    required String path,
+    required double speed,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderWav',
+      <String, Object?>{
+        'chunks': chunks.map((EncodedChunk c) => c.toMap()).toList(),
+        'path': path,
+        'speed': speed,
+      },
+    );
+    return RenderResult(
+      path: '${raw?['path'] ?? path}',
+      seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
+      bytes: (raw?['bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Render a passage to a 64 kbps mono MP3 at the selected speed.
+  Future<RenderResult> renderMp3({
+    required List<EncodedChunk> chunks,
+    required String path,
+    required double speed,
+    int bitrate = 64,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderMp3',
+      <String, Object?>{
+        'chunks': chunks.map((EncodedChunk c) => c.toMap()).toList(),
+        'path': path,
+        'speed': speed,
+        'bitrate': bitrate,
+      },
+    );
+    return RenderResult(
+      path: '${raw?['path'] ?? path}',
+      seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
+      bytes: (raw?['bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Start playing a rendered WAV/MP3 file from the beginning.
+  Future<PlaybackState> playFile(String path) async => PlaybackState.fromMap(
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+          'playFile',
+          <String, Object?>{'path': path},
+        ),
+      );
+
+  Future<PlaybackState> pauseFile() async => PlaybackState.fromMap(
+        await _channel.invokeMethod<Map<Object?, Object?>>('pauseFile'),
+      );
+
+  Future<PlaybackState> resumeFile() async => PlaybackState.fromMap(
+        await _channel.invokeMethod<Map<Object?, Object?>>('resumeFile'),
+      );
+
+  Future<PlaybackState> seekFile(int positionMs) async => PlaybackState.fromMap(
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+          'seekFile',
+          <String, Object?>{'positionMs': positionMs},
+        ),
+      );
+
+  Future<void> stopFile() => _channel.invokeMethod<void>('stopFile');
+
+  Future<PlaybackState> playerState() async => PlaybackState.fromMap(
+        await _channel.invokeMethod<Map<Object?, Object?>>('playerState'),
+      );
+
+  Future<void> shareFile(String path) =>
+      _channel.invokeMethod<void>('share', <String, Object?>{'path': path});
+
+  Future<String> sha256File(String path) async =>
+      await _channel.invokeMethod<String>('sha256', <String, Object?>{
+        'path': path,
+      }) ??
+      '';
+
+  Future<void> deleteDirectory(String path) =>
+      _channel.invokeMethod<void>('deleteDirectory', <String, Object?>{
+        'path': path,
+      });
+
+  Future<int> directoryBytes(String path) async =>
+      await _channel.invokeMethod<int>('directoryBytes', <String, Object?>{
+        'path': path,
+      }) ??
+      0;
+}

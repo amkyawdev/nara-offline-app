@@ -1,0 +1,32 @@
+Nara စကားပြော (nara_tts)
+=========================
+
+This app is a Dart/Kotlin port of the inference pipeline of **Nara Mini v1**
+by YeeNyunn (https://huggingface.co/YeeNyunn/nara-mini-v1,
+https://naraaudio.app), licensed under the Apache License, Version 2.0.
+
+Changes made in this port:
+
+  * The Python text frontend (`frontend/g2p_my.py`, `frontend/char_map.py`,
+    `frontend/my_numbers.py`, `frontend/nara_names.py`,
+    `frontend/nara_frontend.py`) was rewritten in Dart, unmodified in
+    behaviour; it is verified to produce byte-identical phoneme strings
+    against the reference on a Burmese/numbers corpus.
+  * English phonemisation, which uses Misaki plus eSpeak in the reference,
+    was replaced by a small rule-based letter-to-sound fallback
+    (`lib/src/tts/english_lts.dart`) so the app stays fully offline.
+  * ONNX inference (`synthesize.py`) was reimplemented against ONNX Runtime
+    for Android in Kotlin (`NaraEngine.kt`), with streaming AudioTrack
+    playback and WAV export added.
+
+The voice packs are **not** redistributed inside this app. They are downloaded
+on request from the model's Hugging Face repository and verified against the
+SHA-256 checksums published there (`SHA256SUMS`).
+
+Upstream acknowledgements from Nara Mini v1:
+
+  * Kokoro-82M — https://huggingface.co/hexgrad/Kokoro-82M
+  * VoxCPM2 — https://huggingface.co/openbmb/VoxCPM2 (synthetic speech used to
+    develop the four preset voices)
+
+Noto Sans Myanmar is included under the SIL Open Font License 1.1.

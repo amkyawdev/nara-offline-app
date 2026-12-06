@@ -1,0 +1,72 @@
+/// Host bridge for the activation gate: device id, stored license, and opening
+/// the admin contact link.
+library;
+
+import 'package:flutter/services.dart';
+
+class StoredLicense {
+  const StoredLicense({required this.license, required this.email});
+
+  final String license;
+  final String email;
+}
+
+class PlatformBridge {
+  const PlatformBridge();
+
+  static const MethodChannel _channel = MethodChannel('com.myanmar.tts/app');
+
+  Future<String> deviceId() async {
+    try {
+      return await _channel.invokeMethod<String>('deviceId') ?? 'unknown';
+    } on PlatformException {
+      return 'unknown';
+    } on MissingPluginException {
+      return 'unknown';
+    }
+  }
+
+  Future<StoredLicense?> license() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('licenseGet');
+      final String? token = raw?['license'] as String?;
+      if (token == null || token.isEmpty) return null;
+      return StoredLicense(
+        license: token,
+        email: (raw?['email'] as String?) ?? '',
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<void> saveLicense({
+    required String license,
+    required String email,
+  }) async {
+    await _channel.invokeMethod<bool>('licenseSet', <String, Object?>{
+      'license': license,
+      'email': email,
+    });
+  }
+
+  Future<void> clearLicense() async {
+    await _channel.invokeMethod<bool>('licenseClear');
+  }
+
+  Future<bool> openUrl(String url) async {
+    try {
+      return await _channel.invokeMethod<bool>('openUrl', <String, Object?>{
+            'url': url,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+}
