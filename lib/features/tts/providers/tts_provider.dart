@@ -88,7 +88,13 @@ class StudioController extends ChangeNotifier {
           await rootBundle.loadString('assets/data/lexicon_exceptions.tsv');
       final String mined =
           await rootBundle.loadString('assets/data/mined_rules.tsv');
-      _frontend = NaraFrontend(lexiconTsv: lexicon, minedTsv: mined);
+      final String cmudict =
+          await rootBundle.loadString('assets/data/english_cmudict.tsv');
+      _frontend = NaraFrontend(
+        lexiconTsv: lexicon,
+        minedTsv: mined,
+        cmudictTsv: cmudict,
+      );
       installed = await store.installed();
       if (installed.isNotEmpty) {
         final String? savedVoiceId = await _bridge.selectedVoiceId();

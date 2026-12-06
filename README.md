@@ -43,7 +43,8 @@ a 6-digit code, and the code is bound to the first phone that activates it.
 - One-time voice pack download (~186 MB each) from Hugging Face
 - ONNX Runtime inference with a Kotlin bridge; no cloud TTS calls
 - Streaming playback with speed control and per-chunk progress
-- Text normalisation, Burmese G2P, English LTS and number verbalisation
+- Text normalisation, Burmese G2P, CMUdict English pronunciation and number verbalisation
+- Mixed Myanmar/English text; unknown English words use a rule-based fallback
 
 ### Export and import
 - **WAV** export — lossless, identical to the model output
@@ -134,7 +135,7 @@ flowchart LR
 │   │   ├── platform/                 Dart MethodChannel bridges
 │   │   ├── settings/                 language, theme, strings
 │   │   ├── storage/                  voice pack download/verify
-│   │   └── utils/                    Burmese G2P, normaliser, English LTS
+│   │   └── utils/                    Burmese G2P, normaliser, English CMUdict + LTS
 │   ├── features/
 │   │   ├── auth/                     registration and activation
 │   │   ├── onboarding/               Get Started
@@ -418,6 +419,7 @@ Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and
 - **Nara Mini v1** model and voice packs — [YeeNyunn](https://huggingface.co/YeeNyunn/nara-mini-v1)
 - **ONNX Runtime** — Microsoft
 - **LAME / TAndroidLame** — MP3 encoding
+- **CMU Pronouncing Dictionary** — Carnegie Mellon University (English G2P)
 - **Noto Sans Myanmar** — Google Fonts
 - **material_ui** — Flutter Material package
 - **Cloudflare Workers, D1, KV** — backend platform

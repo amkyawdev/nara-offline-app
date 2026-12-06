@@ -1,16 +1,32 @@
-/// Simplified English pronunciation for mixed Burmese/English text.
+/// English pronunciation for mixed Burmese/English text.
 ///
-/// The reference pipeline phonemises English runs with eSpeak through Misaki,
-/// which cannot ship inside an APK. This is a compact rule-based letter-to-sound
-/// fallback: good enough for names, product words and the occasional sentence,
-/// and it emits characters the Nara vocabulary already contains. It is
-/// deliberately approximate and the UI says so.
+/// Known words use the bundled CMU Pronouncing Dictionary (ARPAbet mapped to
+/// IPA). Unknown words fall back to a compact rule-based letter-to-sound
+/// approximation. Both emit characters the Nara vocabulary already contains;
+/// the rule fallback is deliberately approximate.
 library;
 
 /// A Latin word, optionally with inner spaces/punctuation as the reference
 /// matches them.
 final RegExp _latinRun = RegExp(r"[A-Za-z][A-Za-z'\-\. ]*[A-Za-z]|[A-Za-z]");
 final RegExp _latin = RegExp('[A-Za-z]');
+
+/// CMUdict pronunciations (word -> IPA), loaded from the bundled TSV.
+final Map<String, String> _cmudict = <String, String>{};
+
+/// Load the CMU Pronouncing Dictionary TSV (`word<TAB>IPA`).
+void loadCmudict(String tsv) {
+  _cmudict.clear();
+  if (tsv.isEmpty) return;
+  for (final String line in tsv.split('\n')) {
+    if (line.isEmpty || line.startsWith('#')) continue;
+    final int tab = line.indexOf('\t');
+    if (tab <= 0) continue;
+    final String word = line.substring(0, tab).trim().toLowerCase();
+    final String ipa = line.substring(tab + 1).trim();
+    if (word.isNotEmpty && ipa.isNotEmpty) _cmudict[word] = ipa;
+  }
+}
 
 /// Words that no letter rule gets right.
 const Map<String, String> _exceptions = <String, String>{
@@ -147,6 +163,8 @@ const Map<String, String> _letters = <String, String>{
 String _letterToSound(String word) {
   var w = word.toLowerCase().replaceAll(RegExp("[^a-z']"), '');
   if (w.isEmpty) return '';
+  final String? cmu = _cmudict[w];
+  if (cmu != null) return cmu;
   final String? fixed = _exceptions[w];
   if (fixed != null) return fixed;
 

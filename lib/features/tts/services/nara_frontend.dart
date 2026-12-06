@@ -20,8 +20,11 @@ class NaraFrontend {
   NaraFrontend({
     required String lexiconTsv,
     required String minedTsv,
+    String cmudictTsv = '',
   })  : _lexicon = parseLexicon(lexiconTsv),
-        _mined = parseMinedRules(minedTsv);
+        _mined = parseMinedRules(minedTsv) {
+    loadCmudict(cmudictTsv);
+  }
 
   final Map<String, String> _lexicon;
   final MinedRules _mined;
