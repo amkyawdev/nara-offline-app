@@ -98,25 +98,13 @@ class _TopBar extends StatelessWidget {
     final NaraPalette palette = context.palette;
     return Row(
       children: <Widget>[
-        Container(
-          width: 46,
-          height: 46,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: <Color>[palette.teal, palette.tealDeep],
-            ),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: Text(
-            'န',
-            style: TextStyle(
-              fontFamily: kMyanmarFont,
-              fontSize: 21,
-              color: palette.gold,
-            ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: Image.asset(
+            'assets/branding/favicon.png',
+            width: 46,
+            height: 46,
+            fit: BoxFit.cover,
           ),
         ),
         const SizedBox(width: 11),

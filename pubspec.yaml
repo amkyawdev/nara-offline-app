@@ -21,6 +21,7 @@ flutter:
 
   assets:
     - assets/data/
+    - assets/branding/
 
   fonts:
     - family: NotoSansMyanmar

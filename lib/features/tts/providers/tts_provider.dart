@@ -290,7 +290,7 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Render the current text to a WAV file, copy it to Downloads and share it.
+  /// Render at the model's natural speed (1.00x), copy to Downloads and share.
   Future<void> exportAudio() async {
     if (!hasVoice || text.trim().isEmpty || rendering) return;
     rendering = true;
@@ -311,7 +311,7 @@ class StudioController extends ChangeNotifier {
       final RenderResult result = await engine.renderWav(
         chunks: chunks,
         path: '$dir/exports/nara-$voiceSlug-$stamp.wav',
-        speed: speed,
+        speed: 1.0,
       );
       lastExportPath = result.path;
       String publicPath = result.path;
@@ -336,8 +336,8 @@ class StudioController extends ChangeNotifier {
     }
   }
 
-  /// Render the current text to a 128 kbps MP3 file, copy it to Downloads and
-  /// open the share sheet.
+  /// Render at the model's natural speed (1.00x) to a 128 kbps MP3, copy it to
+  /// Downloads and open the share sheet.
   Future<void> exportMp3() async {
     if (!hasVoice || text.trim().isEmpty || rendering) return;
     rendering = true;
@@ -358,7 +358,7 @@ class StudioController extends ChangeNotifier {
       final RenderResult result = await engine.renderMp3(
         chunks: chunks,
         path: '$dir/exports/nara-$voiceSlug-$stamp.mp3',
-        speed: speed,
+        speed: 1.0,
       );
       lastExportPath = result.path;
       String publicPath = result.path;

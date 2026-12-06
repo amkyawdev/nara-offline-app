@@ -172,21 +172,13 @@ class _Header extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  border: Border.all(color: p.gold, width: 1.4),
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  'န',
-                  style: TextStyle(
-                    fontFamily: kMyanmarFont,
-                    fontSize: 20,
-                    color: p.gold,
-                  ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(13),
+                child: Image.asset(
+                  'assets/branding/favicon.png',
+                  width: 44,
+                  height: 44,
+                  fit: BoxFit.cover,
                 ),
               ),
               const Spacer(),
@@ -629,6 +621,16 @@ class _ControlsCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l.exportOriginalNote,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 11,
+              height: 1.5,
+              color: p.muted,
             ),
           ),
           if (controller.lastPublicPath != null) ...<Widget>[

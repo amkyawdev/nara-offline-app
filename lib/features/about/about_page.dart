@@ -56,19 +56,20 @@ class AboutPage extends StatelessWidget {
                   child: Column(
                     children: <Widget>[
                       Container(
-                        width: 66,
-                        height: 66,
-                        alignment: Alignment.center,
+                        width: 74,
+                        height: 74,
+                        padding: const EdgeInsets.all(2),
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(22),
                           border: Border.all(color: p.gold, width: 1.6),
                         ),
-                        child: Text(
-                          'န',
-                          style: TextStyle(
-                            fontFamily: kMyanmarFont,
-                            fontSize: 30,
-                            color: p.gold,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.asset(
+                            'assets/branding/favicon.png',
+                            width: 70,
+                            height: 70,
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
