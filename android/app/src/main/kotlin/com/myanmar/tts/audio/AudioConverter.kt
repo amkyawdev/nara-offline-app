@@ -51,7 +51,11 @@ object AudioConverter {
                             .toInt()
                             .toShort()
                     }
-                    val encoded = lame.encodeBufferInterLeaved(pcm, count, buffer)
+                    // Use the mono entry point. encodeBufferInterLeaved expects
+                    // interleaved stereo and distorted the mono signal (strong
+                    // second harmonic). Passing the same mono buffer as L/R is
+                    // the correct LAME call for num_channels = 1.
+                    val encoded = lame.encode(pcm, pcm, count, buffer)
                     if (encoded > 0) out.write(buffer, 0, encoded)
                     offset += count
                 }
