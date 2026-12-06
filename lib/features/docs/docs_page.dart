@@ -154,7 +154,6 @@ class DocsPage extends StatelessWidget {
                         'ထုတ်ထားသော ဖိုင်ကို ဖွင့်နားထောင်သည်။',
                         'Plays the exported file.',
                       ),
-                      last: true,
                     ),
                   ],
                 ),
@@ -386,13 +385,11 @@ class _PipelineStep extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.body,
-    this.last = false,
   });
 
   final IconData icon;
   final String title;
   final String body;
-  final bool last;
 
   @override
   Widget build(BuildContext context) {
