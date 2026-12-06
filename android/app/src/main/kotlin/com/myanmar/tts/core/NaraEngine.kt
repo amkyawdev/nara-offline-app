@@ -34,6 +34,7 @@ import java.nio.LongBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -461,6 +462,23 @@ class NaraEngine(private val context: Context) :
         return pcm
     }
 
+    /**
+     * Drop the decoder's leading/trailing silence so a chunk boundary gets the
+     * fixed inter-chunk gap instead of an uneven, often ~1s tail.
+     */
+    private fun trimSilence(samples: FloatArray, keepMs: Int = 30): FloatArray {
+        val threshold = 0.01f
+        var first = 0
+        while (first < samples.size && abs(samples[first]) < threshold) first++
+        var last = samples.size - 1
+        while (last >= first && abs(samples[last]) < threshold) last--
+        if (first > last) return FloatArray(0)
+        val keep = sampleRate * keepMs / 1000
+        val start = (first - keep).coerceAtLeast(0)
+        val end = (last + keep).coerceAtMost(samples.lastIndex)
+        return samples.copyOfRange(start, end + 1)
+    }
+
     private fun speakImpl(chunks: List<Pair<IntArray, Int>>, speed: Float) {
         stopPlayback()
         stopRequested = false
@@ -498,7 +516,8 @@ class NaraEngine(private val context: Context) :
             for ((index, item) in chunks.withIndex()) {
                 if (stopRequested) break
                 val startedAt = System.currentTimeMillis()
-                val pcm = toPcm16(synthesiseChunk(item.first, item.second))
+                val pcm =
+                    toPcm16(trimSilence(synthesiseChunk(item.first, item.second)))
                 var offset = 0
                 while (offset < pcm.size && !stopRequested) {
                     val written = player.write(pcm, offset, pcm.size - offset)
@@ -737,7 +756,7 @@ class NaraEngine(private val context: Context) :
         val rendered = ArrayList<FloatArray>(chunks.size)
         var total = 0
         for (item in chunks) {
-            val samples = synthesiseChunk(item.first, item.second)
+            val samples = trimSilence(synthesiseChunk(item.first, item.second))
             rendered.add(samples)
             total += samples.size
         }

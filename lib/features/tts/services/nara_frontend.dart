@@ -32,7 +32,8 @@ class NaraFrontend {
   /// Phoneme characters for one passage. Steps are ordered exactly as the
   /// reference orders them; swapping them changes the pronunciation.
   String phonemize(String text) {
-    final String prepared = replaceEnglishRuns(replaceNames(text));
+    final String prepared =
+        replaceEnglishRuns(replaceNames(_lineBreaks(text)));
     final G2pResult result =
         burmeseG2p(prepared, lexicon: _lexicon, mined: _mined);
     final List<String> out = <String>[];
@@ -59,10 +60,15 @@ class NaraFrontend {
 
   /// Burmese syllables the parser rejected, for the diagnostics panel.
   List<String> rejectedSyllables(String text) {
-    final String prepared = replaceEnglishRuns(replaceNames(text));
+    final String prepared =
+        replaceEnglishRuns(replaceNames(_lineBreaks(text)));
     return burmeseG2p(prepared, lexicon: _lexicon, mined: _mined).errors;
   }
 }
+
+/// A line break is a sentence boundary, so the model gets a real pause there.
+String _lineBreaks(String text) =>
+    text.replaceAll(RegExp(r'[ \t]*\r?\n[ \t\r\n]*'), '။ ');
 
 /// One passage ready for the encoder.
 class PlannedChunk {
@@ -273,25 +279,26 @@ List<String> _shortenFirst(List<String> pieces, int firstLimit) {
 }
 
 /// Sentence-aware chunk plan: a chunk boundary is a real pause.
+///
+/// Units are packed up to [limit] before a boundary is inserted. Punctuation
+/// inside a packed piece is left to the model, so `။`/`၊` do not each add an
+/// extra inter-chunk gap on top of the model's own pause.
 List<String> planChunks(
   String text, {
   int limit = 200,
   int firstLimit = 0,
 }) {
-  final List<String> merged = <String>[];
-  const int minUnit = 12;
+  final List<String> pieces = <String>[];
+  var current = '';
   for (final String unit in _speechUnits(text, limit)) {
-    if (merged.isNotEmpty) {
-      final String last = merged.last;
-      final bool joinable = (last.runes.length < minUnit ||
-              unit.runes.length < minUnit) &&
-          last.runes.length + 1 + unit.runes.length <= limit;
-      if (joinable) {
-        merged[merged.length - 1] = '$last $unit';
-        continue;
-      }
+    if (current.isNotEmpty &&
+        current.runes.length + 1 + unit.runes.length > limit) {
+      pieces.add(current);
+      current = unit;
+    } else {
+      current = current.isEmpty ? unit : '$current $unit';
     }
-    merged.add(unit);
   }
-  return _shortenFirst(merged, firstLimit);
+  if (current.isNotEmpty) pieces.add(current);
+  return _shortenFirst(pieces, firstLimit);
 }
