@@ -2,6 +2,14 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Voice packs are downloaded once from the model repository. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Optional: read audio files from shared storage (Settings -> Storage). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32"/>
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28"/>
     <!-- tools:replace — the LAME wrapper's AAR still declares its own label. -->
     <application
         android:label="နာရာ စကားပြော"

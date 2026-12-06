@@ -1,29 +1,33 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:nara_tts/features/tts/providers/tts_provider.dart';
+import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/shared/models/voices.dart';
 import 'package:nara_tts/features/player/player_page.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
 
 /// The reading studio: type Burmese, pick a voice, listen offline.
 class StudioScreen extends StatefulWidget {
-  const StudioScreen({super.key});
+  const StudioScreen({super.key, required this.controller});
+
+  final StudioController controller;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
 }
 
 class _StudioScreenState extends State<StudioScreen> {
-  final StudioController _controller = StudioController();
+  StudioController get _controller => widget.controller;
   final TextEditingController _textField = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_sync);
-    _controller.initialise();
   }
 
   void _sync() {
@@ -49,7 +53,6 @@ class _StudioScreenState extends State<StudioScreen> {
   @override
   void dispose() {
     _controller.removeListener(_sync);
-    _controller.dispose();
     _textField.dispose();
     super.dispose();
   }
@@ -115,19 +118,21 @@ class _OpeningView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           SizedBox(
             width: 26,
             height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: kGold),
+            child: CircularProgressIndicator(strokeWidth: 2.4, color: p.gold),
           ),
-          SizedBox(height: 14),
+          const SizedBox(height: 14),
           Text(
-            'အသံစနစ် ဖွင့်နေသည်…',
-            style: TextStyle(fontFamily: kMyanmarFont, color: kMuted),
+            l.openingEngine,
+            style: TextStyle(fontFamily: kMyanmarFont, color: p.muted),
           ),
         ],
       ),
@@ -143,18 +148,20 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[kTealDeep, kTeal, Color(0xFF1B564C)],
+          colors: <Color>[p.tealDeep, p.teal, p.tealDeep],
         ),
         borderRadius: BorderRadius.circular(28),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: kTealDeep.withValues(alpha: 0.28),
+            color: p.tealDeep.withValues(alpha: 0.28),
             blurRadius: 26,
             offset: const Offset(0, 12),
           ),
@@ -170,44 +177,45 @@ class _Header extends StatelessWidget {
                 height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  border: Border.all(color: kGold, width: 1.4),
+                  border: Border.all(color: p.gold, width: 1.4),
                   shape: BoxShape.circle,
                 ),
-                child: const Text(
+                child: Text(
                   'န',
                   style: TextStyle(
                     fontFamily: kMyanmarFont,
                     fontSize: 20,
-                    color: kGold,
+                    color: p.gold,
                   ),
                 ),
               ),
               const Spacer(),
               IconButton(
                 onPressed: onManageVoices,
-                tooltip: 'အသံများ စီမံရန်',
-                icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                tooltip: l.manageVoicesTooltip,
+                icon: Icon(Icons.tune_rounded, color: p.onTeal),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
-            'နာရာ စကားပြော',
+          Text(
+            l.generatorTitle,
             style: TextStyle(
-              fontFamily: kMyanmarFont,
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 25,
               height: 1.5,
               fontWeight: FontWeight.w600,
-              color: Colors.white,
+              color: p.onTeal,
             ),
           ),
           const SizedBox(height: 2),
           Text(
-            'Nara Mini v1 · အော့ဖ်လိုင်း မြန်မာ အသံထွက်',
+            l.generatorSubtitle,
             style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 12,
               letterSpacing: 0.2,
-              color: Colors.white.withValues(alpha: 0.72),
+              color: p.onTeal.withValues(alpha: 0.72),
             ),
           ),
           if (controller.installed.isNotEmpty) ...<Widget>[
@@ -244,17 +252,18 @@ class _VoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? kGold.withValues(alpha: 0.22)
-              : Colors.white.withValues(alpha: 0.08),
+              ? p.gold.withValues(alpha: 0.22)
+              : p.onTeal.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(30),
           border: Border.all(
-            color: selected ? kGold : Colors.white.withValues(alpha: 0.14),
+            color: selected ? p.gold : p.onTeal.withValues(alpha: 0.14),
           ),
         ),
         child: Text(
@@ -262,7 +271,7 @@ class _VoiceChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: selected ? kGold : Colors.white,
+            color: selected ? p.gold : p.onTeal,
           ),
         ),
       ),
@@ -277,40 +286,41 @@ class _NoVoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return _CardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Icon(Icons.record_voice_over_rounded, color: kGold, size: 30),
+          Icon(Icons.record_voice_over_rounded, color: p.gold, size: 30),
           const SizedBox(height: 12),
-          const Text(
-            'အသံဖိုင် မရှိသေးပါ',
+          Text(
+            l.noVoiceTitle,
             style: TextStyle(
-              fontFamily: kMyanmarFont,
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 19,
               fontWeight: FontWeight.w600,
-              color: kInk,
+              color: p.ink,
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Nara Mini v1 အသံတစ်ခုကို တစ်ကြိမ် ဒေါင်းလုပ်ပါ။ ပြီးပါက '
-            'အင်တာနက် မလိုဘဲ အသံထွက်နိုင်ပါသည်။ အသံတစ်ခုလျှင် ၁၈၆ MB ခန့် ရှိပါသည်။',
+          Text(
+            l.noVoiceBody,
             style: TextStyle(
-              fontFamily: kMyanmarFont,
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 14,
               height: 1.85,
-              color: kMuted,
+              color: p.muted,
             ),
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: onManageVoices,
             icon: const Icon(Icons.download_rounded, size: 18),
-            label: const Text('အသံ ရွေးချယ် ဒေါင်းလုပ်မည်'),
+            label: Text(l.chooseVoice),
             style: FilledButton.styleFrom(
-              backgroundColor: kTeal,
-              foregroundColor: Colors.white,
+              backgroundColor: p.teal,
+              foregroundColor: p.onTeal,
               minimumSize: const Size.fromHeight(50),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -331,17 +341,19 @@ class _EditorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return _CardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const _Pill(label: 'စာသား'),
+              _Pill(label: l.textPill),
               const Spacer(),
               Text(
-                '${controller.text.length} လုံး',
-                style: const TextStyle(fontSize: 12, color: kMuted),
+                '${controller.text.length} ${l.chars}',
+                style: TextStyle(fontSize: 12, color: p.muted),
               ),
             ],
           ),
@@ -350,21 +362,21 @@ class _EditorCard extends StatelessWidget {
             controller: textField,
             minLines: 4,
             maxLines: 8,
-            style: kBurmeseBody.copyWith(fontSize: 19),
-            cursorColor: kGold,
+            style: kBurmeseBody.copyWith(fontSize: 19, color: p.ink),
+            cursorColor: p.gold,
             onChanged: controller.setText,
             decoration: InputDecoration(
               border: InputBorder.none,
               isDense: true,
               contentPadding: EdgeInsets.zero,
-              hintText: 'ဖတ်ပြစေချင်တဲ့ စာသားကို ဒီမှာ ရိုက်ထည့်ပါ…',
+              hintText: l.editorHint,
               hintStyle: kBurmeseBody.copyWith(
                 fontSize: 17,
-                color: kMuted.withValues(alpha: 0.55),
+                color: p.muted.withValues(alpha: 0.55),
               ),
             ),
           ),
-          Divider(height: 20, color: kInk.withValues(alpha: 0.07)),
+          Divider(height: 20, color: p.ink.withValues(alpha: 0.07)),
           Row(
             children: <Widget>[
               TextButton.icon(
@@ -374,21 +386,21 @@ class _EditorCard extends StatelessWidget {
                           ClipboardData(text: controller.text),
                         ),
                 icon: const Icon(Icons.copy_rounded, size: 16),
-                label: const Text('ကူးယူ'),
+                label: Text(l.copy),
               ),
               TextButton.icon(
                 onPressed:
                     controller.text.isEmpty ? null : controller.clearText,
                 icon: const Icon(Icons.close_rounded, size: 16),
-                label: const Text('ရှင်းလင်း'),
+                label: Text(l.clear),
               ),
               const Spacer(),
               Text(
                 controller.voice?.name ?? '—',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: kMuted,
+                  color: p.muted,
                 ),
               ),
             ],
@@ -406,12 +418,14 @@ class _ControlsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     final bool busy = controller.busy;
     final String playLabel = controller.rendering
-        ? 'ဖိုင် ပြုလုပ်နေသည်…'
+        ? l.rendering
         : controller.speaking || controller.preparing
-            ? 'ဖတ်ပြနေသည်…'
-            : 'ဖတ်ပြမည်';
+            ? l.speaking
+            : l.play;
     return _CardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,16 +442,16 @@ class _ControlsCard extends StatelessWidget {
                   ),
                   label: Text(
                     playLabel,
-                    style: const TextStyle(
-                      fontFamily: kMyanmarFont,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: kGold,
-                    foregroundColor: kTealDeep,
-                    disabledBackgroundColor: kGold.withValues(alpha: 0.35),
+                    backgroundColor: p.gold,
+                    foregroundColor: p.tealDeep,
+                    disabledBackgroundColor: p.gold.withValues(alpha: 0.35),
                     minimumSize: const Size.fromHeight(54),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
@@ -453,7 +467,7 @@ class _ControlsCard extends StatelessWidget {
                   onPressed: busy ? controller.stop : null,
                   style: OutlinedButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    side: BorderSide(color: kInk.withValues(alpha: 0.12)),
+                    side: BorderSide(color: p.ink.withValues(alpha: 0.12)),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
                     ),
@@ -470,33 +484,33 @@ class _ControlsCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: (controller.chunkIndex + 1) / controller.chunkTotal,
                 minHeight: 6,
-                backgroundColor: kGoldSoft,
+                backgroundColor: p.goldSoft,
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'အပိုင်း ${controller.chunkIndex + 1} / ${controller.chunkTotal}',
-              style: const TextStyle(fontSize: 11.5, color: kMuted),
+              '${l.chunk} ${controller.chunkIndex + 1} / ${controller.chunkTotal}',
+              style: TextStyle(fontSize: 11.5, color: p.muted),
             ),
           ],
           const SizedBox(height: 10),
           Row(
             children: <Widget>[
-              const Text(
-                'အမြန်နှုန်း',
+              Text(
+                l.speed,
                 style: TextStyle(
-                  fontFamily: kMyanmarFont,
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
                   fontSize: 14,
-                  color: kInk,
+                  color: p.ink,
                 ),
               ),
               const Spacer(),
               Text(
                 '${controller.speed.toStringAsFixed(2)}×',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: kTeal,
+                  color: p.teal,
                 ),
               ),
             ],
@@ -521,10 +535,10 @@ class _ControlsCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.file_download_outlined, size: 18),
-              label: const Text('WAV ဖိုင် သိမ်းမည်'),
+              label: Text(l.exportWav),
               style: OutlinedButton.styleFrom(
-                foregroundColor: kTeal,
-                side: BorderSide(color: kTeal.withValues(alpha: 0.25)),
+                foregroundColor: p.teal,
+                side: BorderSide(color: p.teal.withValues(alpha: 0.25)),
                 minimumSize: const Size.fromHeight(46),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -545,10 +559,10 @@ class _ControlsCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.audiotrack_outlined, size: 18),
-              label: const Text('MP3 ဖိုင် သိမ်းမည်'),
+              label: Text(l.exportMp3),
               style: OutlinedButton.styleFrom(
-                foregroundColor: kGold,
-                side: const BorderSide(color: kGoldSoft),
+                foregroundColor: p.gold,
+                side: BorderSide(color: p.goldSoft),
                 minimumSize: const Size.fromHeight(46),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -565,12 +579,12 @@ class _ControlsCard extends StatelessWidget {
                   MaterialPageRoute<void>(
                     builder: (_) => PlayerPage(
                       path: controller.lastExportPath!,
-                      title: 'အသံ ဖွင့်စက်',
+                      title: l.playerTitle,
                     ),
                   ),
                 ),
                 icon: const Icon(Icons.play_circle_outline, size: 18),
-                label: const Text('ဖွင့်နားထောင်မည်'),
+                label: Text(l.openPlayer),
               ),
             ),
           ],
@@ -587,6 +601,8 @@ class _PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     final int tokens = controller.planned.fold<int>(
       0,
       (int sum, chunk) => sum + chunk.tokenCount,
@@ -598,12 +614,12 @@ class _PlanCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              _Stat(label: 'အပိုင်း', value: '${controller.planned.length}'),
+              _Stat(label: l.chunk, value: '${controller.planned.length}'),
               const SizedBox(width: 18),
-              _Stat(label: 'PHONEME', value: '$tokens'),
+              _Stat(label: l.phoneme, value: '$tokens'),
               const SizedBox(width: 18),
               _Stat(
-                label: 'STYLE',
+                label: l.style,
                 value: '${controller.planned.first.styleIndex}',
               ),
             ],
@@ -611,12 +627,12 @@ class _PlanCard extends StatelessWidget {
           if (controller.warnings != null) ...<Widget>[
             const SizedBox(height: 10),
             Text(
-              'အသံထွက်မရသော စာလုံး - ${controller.warnings}',
+              '${l.warnings} - ${controller.warnings}',
               style: TextStyle(
-                fontFamily: kMyanmarFont,
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 12,
                 height: 1.6,
-                color: kGold.withValues(alpha: 0.95),
+                color: p.gold.withValues(alpha: 0.95),
               ),
             ),
           ],
@@ -634,17 +650,26 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(label, style: kLabelSmall),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            letterSpacing: 1.4,
+            fontWeight: FontWeight.w600,
+            color: p.muted,
+          ),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: kInk,
+            color: p.ink,
           ),
         ),
       ],
@@ -659,10 +684,12 @@ class _Samples extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const _SectionTitle('နမူနာ စာကြောင်းများ'),
+        _SectionTitle(l.samples),
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
@@ -671,8 +698,8 @@ class _Samples extends StatelessWidget {
             for (final String sample in samplePassages)
               ActionChip(
                 onPressed: () => controller.useSample(sample),
-                backgroundColor: kCard,
-                side: BorderSide(color: kInk.withValues(alpha: 0.08)),
+                backgroundColor: p.card,
+                side: BorderSide(color: p.ink.withValues(alpha: 0.08)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -682,10 +709,10 @@ class _Samples extends StatelessWidget {
                     sample.length > 34 ? '${sample.substring(0, 34)}…' : sample,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: kMyanmarFont,
                       fontSize: 13.5,
-                      color: kInk,
+                      color: p.ink,
                     ),
                   ),
                 ),
@@ -704,10 +731,12 @@ class _History extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const _SectionTitle('မကြာသေးမီ ဖတ်ပြခဲ့သည်'),
+        _SectionTitle(l.history),
         const SizedBox(height: 8),
         for (final String entry in controller.history)
           Padding(
@@ -718,24 +747,24 @@ class _History extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
-                  color: kCard,
+                  color: p.card,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: kInk.withValues(alpha: 0.06)),
+                  border: Border.all(color: p.ink.withValues(alpha: 0.06)),
                 ),
                 child: Row(
                   children: <Widget>[
-                    const Icon(Icons.history_rounded, size: 16, color: kMuted),
+                    Icon(Icons.history_rounded, size: 16, color: p.muted),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         entry,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: kMyanmarFont,
                           fontSize: 13.5,
                           height: 1.6,
-                          color: kInk,
+                          color: p.ink,
                         ),
                       ),
                     ),
@@ -756,13 +785,15 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Text(
       text,
-      style: const TextStyle(
-        fontFamily: kMyanmarFont,
+      style: TextStyle(
+        fontFamily: l.isMyanmar ? kMyanmarFont : null,
         fontSize: 15,
         fontWeight: FontWeight.w600,
-        color: kInk,
+        color: p.ink,
       ),
     );
   }
@@ -775,19 +806,21 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: kGold.withValues(alpha: 0.14),
+        color: p.gold.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          fontFamily: kMyanmarFont,
+        style: TextStyle(
+          fontFamily: l.isMyanmar ? kMyanmarFont : null,
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF8A6410),
+          color: p.gold,
         ),
       ),
     );
@@ -805,15 +838,16 @@ class _CardShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: kCard,
+        color: p.card,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: kInk.withValues(alpha: 0.06)),
+        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: kInk.withValues(alpha: 0.05),
+            color: p.ink.withValues(alpha: 0.05),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),

@@ -1,0 +1,570 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/platform/platform_bridge.dart';
+import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/tts/providers/tts_provider.dart';
+import 'package:nara_tts/features/voices/voice_page.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({
+    super.key,
+    required this.activation,
+    required this.studio,
+  });
+
+  final ActivationController activation;
+  final StudioController studio;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  static const String adminUrl = 'https://www.tiktok.com/@amkyaw.dev.1';
+
+  final PlatformBridge _bridge = const PlatformBridge();
+  bool? _storageGranted;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.activation.addListener(_sync);
+    widget.studio.addListener(_sync);
+    _refreshStorage();
+  }
+
+  @override
+  void dispose() {
+    widget.activation.removeListener(_sync);
+    widget.studio.removeListener(_sync);
+    super.dispose();
+  }
+
+  void _sync() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshStorage() async {
+    final bool granted = await _bridge.storagePermissionGranted();
+    if (mounted) setState(() => _storageGranted = granted);
+  }
+
+  Future<void> _requestStorage() async {
+    final bool granted = await _bridge.requestStoragePermission();
+    if (!mounted) return;
+    setState(() => _storageGranted = granted);
+    if (!granted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.storagePermissionNote)),
+      );
+    }
+  }
+
+  Future<void> _openVoices() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VoicesScreen(controller: widget.studio),
+      ),
+    );
+  }
+
+  Future<void> _signOut() async {
+    final L10n l = context.l10n;
+    final bool? yes = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(
+          l.signOutTitle,
+          style: TextStyle(fontFamily: l.isMyanmar ? kMyanmarFont : null),
+        ),
+        content: Text(
+          l.signOutBody,
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            height: 1.8,
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.signOut),
+          ),
+        ],
+      ),
+    );
+    if (yes ?? false) {
+      await widget.activation.signOut();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    final AppSettings settings = context.appSettings;
+    final int installedBytes = widget.studio.installed.fold<int>(
+      0,
+      (int sum, item) => sum + item.bytes,
+    );
+    final String storageLabel = _storageGranted == null
+        ? '…'
+        : (_storageGranted! ? l.granted : l.notGranted);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 34),
+              children: <Widget>[
+                _PageHeader(
+                  title: l.settingsTitle,
+                  subtitle: l.settingsSubtitle,
+                ),
+                const SizedBox(height: 16),
+                _SectionCard(
+                  icon: Icons.palette_outlined,
+                  title: l.appearance,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                l.language,
+                                style: TextStyle(
+                                  fontFamily:
+                                      l.isMyanmar ? kMyanmarFont : null,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                l.languageDesc,
+                                style: TextStyle(
+                                  fontFamily:
+                                      l.isMyanmar ? kMyanmarFont : null,
+                                  fontSize: 12.5,
+                                  height: 1.6,
+                                  color: p.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        SegmentedButton<AppLanguage>(
+                          segments: <ButtonSegment<AppLanguage>>[
+                            ButtonSegment<AppLanguage>(
+                              value: AppLanguage.my,
+                              label: Text(l.myanmar),
+                            ),
+                            ButtonSegment<AppLanguage>(
+                              value: AppLanguage.en,
+                              label: Text(l.english),
+                            ),
+                          ],
+                          selected: <AppLanguage>{settings.language},
+                          showSelectedIcon: false,
+                          onSelectionChanged: (Set<AppLanguage> value) {
+                            settings.setLanguage(value.first);
+                          },
+                          style: ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            textStyle: WidgetStatePropertyAll<TextStyle>(
+                              TextStyle(
+                                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Divider(height: 24, color: p.ink.withValues(alpha: 0.08)),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: SwitchListTile.adaptive(
+                        value: settings.lightMode,
+                        onChanged: settings.setLightMode,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l.lightMode,
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: p.ink,
+                          ),
+                        ),
+                        subtitle: Text(
+                          l.lightModeDesc,
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 12.5,
+                            height: 1.6,
+                            color: p.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  icon: Icons.folder_outlined,
+                  title: l.storagePermission,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            l.storagePermissionDesc,
+                            style: TextStyle(
+                              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                              fontSize: 13,
+                              height: 1.6,
+                              color: p.muted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _StatusPill(
+                          label: storageLabel,
+                          positive: _storageGranted == true,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      l.storagePermissionNote,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 11.5,
+                        height: 1.7,
+                        color: p.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: <Widget>[
+                        FilledButton.tonalIcon(
+                          onPressed: _storageGranted == true
+                              ? null
+                              : _requestStorage,
+                          icon: const Icon(Icons.lock_open_rounded, size: 18),
+                          label: Text(l.grant),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          onPressed: () => _bridge.openAppSettings(),
+                          icon: const Icon(Icons.settings_outlined, size: 17),
+                          label: Text(l.openSystemSettings),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  icon: Icons.record_voice_over_outlined,
+                  title: l.voiceStorage,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            l.voiceStorageDesc,
+                            style: TextStyle(
+                              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                              fontSize: 13,
+                              height: 1.6,
+                              color: p.muted,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${widget.studio.installed.length} / 4 · '
+                          '${(installedBytes / (1024 * 1024)).toStringAsFixed(0)} MB',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: p.teal,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _openVoices,
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: Text(l.manageVoices),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.teal,
+                          side: BorderSide(
+                            color: p.teal.withValues(alpha: 0.28),
+                          ),
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  icon: Icons.person_outline_rounded,
+                  title: l.account,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            l.accountDesc,
+                            style: TextStyle(
+                              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                              fontSize: 13,
+                              height: 1.6,
+                              color: p.muted,
+                            ),
+                          ),
+                        ),
+                        _StatusPill(label: l.active, positive: true),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _InfoRow(
+                      label: l.registeredEmail,
+                      value: widget.activation.email.isEmpty
+                          ? '—'
+                          : widget.activation.email,
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _signOut,
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: Text(l.signOut),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.gold,
+                          side: BorderSide(
+                            color: p.gold.withValues(alpha: 0.35),
+                          ),
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  icon: Icons.info_outline_rounded,
+                  title: l.aboutApp,
+                  children: <Widget>[
+                    _InfoRow(label: l.version, value: '1.0.0 (1)'),
+                    _InfoRow(label: l.engine, value: 'Nara Mini v1'),
+                    _InfoRow(label: l.license, value: 'Apache-2.0'),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => _bridge.openUrl(adminUrl),
+                        icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                        label: Text(l.connectAdmin),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: p.teal,
+                          foregroundColor: p.onTeal,
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PageHeader extends StatelessWidget {
+  const _PageHeader({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          title,
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            fontSize: 28,
+            fontWeight: FontWeight.w700,
+            color: p.ink,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            fontSize: 13,
+            height: 1.7,
+            color: p.muted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.icon,
+    required this.title,
+    required this.children,
+  });
+
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 19, color: p.gold),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.positive});
+
+  final String label;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final Color color = positive ? p.teal : p.gold;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 12.5,
+                color: p.muted,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: p.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

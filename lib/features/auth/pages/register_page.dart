@@ -1,7 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 
 /// Registration gate: e-mail → admin approval → 6-digit code → app unlocked.
@@ -26,6 +29,12 @@ class _RegisterPageState extends State<RegisterPage> {
 
   void _sync() {
     if (!mounted) return;
+    if (widget.controller.stage == ActivationStage.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      });
+    }
     final String? message =
         widget.controller.error ?? widget.controller.notice;
     if (message != null) {
@@ -50,21 +59,31 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     final ActivationController controller = widget.controller;
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     final bool awaitingCode =
         controller.stage == ActivationStage.awaitingCode;
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 620),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 20, 18, 40),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 40),
               children: <Widget>[
-                const _Header(),
-                const SizedBox(height: 18),
+                _TopBar(l: l),
+                const SizedBox(height: 16),
+                _Header(l: l),
+                const SizedBox(height: 16),
+                _StepIndicator(
+                  l: l,
+                  activeStep: awaitingCode ? 2 : 1,
+                ),
+                const SizedBox(height: 16),
                 if (!awaitingCode)
                   _Card(
-                    title: '၁။ အီးမေးလ် ဖြင့် မှတ်ပုံတင်ပါ',
+                    icon: Icons.alternate_email_rounded,
+                    title: l.stepOneRegister,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
@@ -73,23 +92,32 @@ class _RegisterPageState extends State<RegisterPage> {
                           keyboardType: TextInputType.emailAddress,
                           autocorrect: false,
                           enabled: !controller.busy,
-                          style: kBurmeseBody.copyWith(fontSize: 16),
-                          decoration: const InputDecoration(
-                            labelText: 'အီးမေးလ် (Gmail)',
-                            hintText: 'example@gmail.com',
-                            prefixIcon: Icon(Icons.alternate_email),
-                            border: OutlineInputBorder(),
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 16,
+                            color: p.ink,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: l.emailLabel,
+                            hintText: l.emailHint,
+                            prefixIcon: const Icon(Icons.alternate_email),
+                            border: const OutlineInputBorder(),
                           ),
                           onSubmitted: (_) => _register(),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'အတု/ယာယီ အီးမေးလ် လက်မခံပါ။ လိပ်စာကို MX ဖြင့် စစ်ဆေးပါသည်။',
-                          style: kLabelSmall.copyWith(height: 1.7),
+                          l.emailNote,
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 12,
+                            height: 1.7,
+                            color: p.muted,
+                          ),
                         ),
                         const SizedBox(height: 14),
                         _PrimaryButton(
-                          label: 'မှတ်ပုံတင်မည်',
+                          label: l.registerButton,
                           busy: controller.busy,
                           onPressed: _register,
                         ),
@@ -97,10 +125,11 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                   )
                 else ...<Widget>[
-                  _AdminCard(controller: controller),
+                  _AdminCard(l: l, controller: controller),
                   const SizedBox(height: 14),
                   _Card(
-                    title: '၂။ Admin ပေးသော Code ထည့်ပါ',
+                    icon: Icons.pin_outlined,
+                    title: l.stepTwoCode,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
@@ -110,30 +139,36 @@ class _RegisterPageState extends State<RegisterPage> {
                           maxLength: 6,
                           enabled: !controller.busy,
                           textAlign: TextAlign.center,
-                          style: kBurmeseTitle.copyWith(
-                            color: kInk,
+                          style: TextStyle(
+                            fontFamily: kMyanmarFont,
+                            color: p.ink,
                             fontSize: 30,
                             letterSpacing: 10,
                           ),
                           inputFormatters: <TextInputFormatter>[
                             FilteringTextInputFormatter.digitsOnly,
                           ],
-                          decoration: const InputDecoration(
-                            labelText: 'Code 6 လုံး',
+                          decoration: InputDecoration(
+                            labelText: l.codeLabel,
                             hintText: '••••••',
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                             counterText: '',
                           ),
                           onSubmitted: (_) => _verify(),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'မှတ်ပုံတင်ထားသော အီးမေးလ် — ${controller.email}',
-                          style: kLabelSmall.copyWith(height: 1.7),
+                          '${l.registeredEmail} — ${controller.email}',
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 12,
+                            height: 1.7,
+                            color: p.muted,
+                          ),
                         ),
                         const SizedBox(height: 14),
                         _PrimaryButton(
-                          label: 'အတည်ပြုမည်',
+                          label: l.verifyButton,
                           busy: controller.busy,
                           onPressed: _verify,
                         ),
@@ -142,12 +177,25 @@ class _RegisterPageState extends State<RegisterPage> {
                           onPressed: controller.busy
                               ? null
                               : widget.controller.backToForm,
-                          child: const Text('အီးမေးလ် ပြန်ပြင်မည်'),
+                          child: Text(l.editEmail),
                         ),
                       ],
                     ),
                   ),
                 ],
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(Icons.offline_bolt_outlined,
+                        size: 14, color: p.muted),
+                    const SizedBox(width: 6),
+                    Text(
+                      l.builtWith,
+                      style: TextStyle(fontSize: 10.5, color: p.muted),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -167,31 +215,91 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header();
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.l});
+
+  final L10n l;
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Row(
+      children: <Widget>[
+        if (Navigator.of(context).canPop())
+          IconButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: l.back,
+          )
+        else
+          const SizedBox(width: 48),
+        Expanded(
+          child: Text(
+            l.registerTitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: p.ink,
+            ),
+          ),
+        ),
+        OutlinedButton(
+          onPressed: () => context.appSettings.toggleLanguage(),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: p.teal,
+            side: BorderSide(color: p.teal.withValues(alpha: 0.25)),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: Text(l.isMyanmar ? 'EN' : 'မြန်မာ'),
+        ),
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.l});
+
+  final L10n l;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[kTeal, kTealDeep],
+          colors: <Color>[p.teal, p.tealDeep],
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('နာရာ စကားပြော', style: kBurmeseTitle),
-          const SizedBox(height: 6),
           Text(
-            'အသုံးပြုရန် မှတ်ပုံတင်ရန် လိုအပ်ပါသည်',
-            style: kBurmeseBody.copyWith(
-              color: kGoldSoft,
-              fontSize: 15,
+            l.appName,
+            style: TextStyle(
+              fontFamily: kMyanmarFont,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+              color: p.onTeal,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            l.registerSubtitle,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 13.5,
+              height: 1.7,
+              color: p.gold,
             ),
           ),
         ],
@@ -200,40 +308,136 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _AdminCard extends StatelessWidget {
-  const _AdminCard({required this.controller});
+class _StepIndicator extends StatelessWidget {
+  const _StepIndicator({required this.l, required this.activeStep});
 
+  final L10n l;
+  final int activeStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Row(
+      children: <Widget>[
+        _StepChip(
+          index: 1,
+          label: l.stepRegister,
+          active: activeStep >= 1,
+        ),
+        Expanded(
+          child: Container(
+            height: 1.5,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            color: activeStep >= 2
+                ? p.gold
+                : p.ink.withValues(alpha: 0.10),
+          ),
+        ),
+        _StepChip(
+          index: 2,
+          label: l.stepCode,
+          active: activeStep >= 2,
+        ),
+      ],
+    );
+  }
+}
+
+class _StepChip extends StatelessWidget {
+  const _StepChip({
+    required this.index,
+    required this.label,
+    required this.active,
+  });
+
+  final int index;
+  final String label;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Container(
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? p.gold : p.ink.withValues(alpha: 0.08),
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            '$index',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: active ? p.tealDeep : p.muted,
+            ),
+          ),
+        ),
+        const SizedBox(width: 7),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            fontSize: 11.5,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: active ? p.ink : p.muted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AdminCard extends StatelessWidget {
+  const _AdminCard({required this.l, required this.controller});
+
+  final L10n l;
   final ActivationController controller;
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
-        color: kGoldSoft.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: kGold.withValues(alpha: 0.4)),
+        color: p.goldSoft.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: p.gold.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.vpn_key_outlined, color: kGold, size: 20),
+              Icon(Icons.vpn_key_outlined, color: p.gold, size: 20),
               const SizedBox(width: 8),
-              Text(
-                'Code 6 လုံးကို ရယူရန် Admin ကို ဆက်သွယ်ပါ',
-                style: kBurmeseBody.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  l.awaitingAdmin,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'မှတ်ပုံတင်မှု Bot သို့ ရောက်ရှိပါပြီ။ Admin က အတည်ပြုပြီးလျှင် Code ကို ပေးပို့ပါမည်။',
-            style: kBurmeseBody.copyWith(fontSize: 14, height: 1.8),
+            l.awaitingAdminBody,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 12.5,
+              height: 1.75,
+              color: p.muted,
+            ),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -241,18 +445,19 @@ class _AdminCard extends StatelessWidget {
               final bool opened = await controller.connectAdmin();
               if (!opened && context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('TikTok ကို ဖွင့်မရပါ။ @amkyaw.dev.1 ကို ရှာပါ။'),
-                  ),
+                  SnackBar(content: Text(l.adminHandle)),
                 );
               }
             },
             icon: const Icon(Icons.chat_bubble_outline, size: 18),
-            label: const Text('Connect Admin'),
+            label: Text(l.connectAdmin),
             style: FilledButton.styleFrom(
-              backgroundColor: kTeal,
-              foregroundColor: Colors.white,
+              backgroundColor: p.teal,
+              foregroundColor: p.onTeal,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
             ),
           ),
         ],
@@ -262,29 +467,44 @@ class _AdminCard extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.child});
+  const _Card({
+    required this.icon,
+    required this.title,
+    required this.child,
+  });
 
+  final IconData icon;
   final String title;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: kCard,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: kInk.withValues(alpha: 0.07)),
+        color: p.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: p.ink.withValues(alpha: 0.07)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            title,
-            style: kBurmeseBody.copyWith(
-              fontWeight: FontWeight.w600,
-              fontSize: 16,
-            ),
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 18, color: p.gold),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                  color: p.ink,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           child,
@@ -307,30 +527,33 @@ class _PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return SizedBox(
       height: 50,
       child: FilledButton(
         onPressed: busy ? null : onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: kTeal,
-          foregroundColor: Colors.white,
+          backgroundColor: p.teal,
+          foregroundColor: p.onTeal,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
         ),
         child: busy
-            ? const SizedBox(
+            ? SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.4,
-                  color: Colors.white,
+                  color: p.onTeal,
                 ),
               )
             : Text(
                 label,
-                style: kBurmeseBody.copyWith(
-                  color: Colors.white,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  color: p.onTeal,
                   fontSize: 16,
                   height: 1.2,
                   fontWeight: FontWeight.w600,

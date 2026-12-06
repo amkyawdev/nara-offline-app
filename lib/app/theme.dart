@@ -3,6 +3,8 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'palette.dart';
+
 const Color kInk = Color(0xFF14211F);
 const Color kTeal = Color(0xFF0E3B36);
 const Color kTealDeep = Color(0xFF082A27);
@@ -26,6 +28,7 @@ ThemeData buildNaraTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: kCream,
+    extensions: const <ThemeExtension<dynamic>>[NaraPalette.light],
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(fontFamilyFallback: kFontFallback),
@@ -41,6 +44,41 @@ ThemeData buildNaraTheme() {
       thumbColor: kGold,
       inactiveTrackColor: kGoldSoft,
       overlayColor: kGold.withValues(alpha: 0.12),
+    ),
+  );
+}
+
+ThemeData buildNaraDarkTheme() {
+  const NaraPalette palette = NaraPalette.dark;
+  final ColorScheme scheme = ColorScheme.fromSeed(
+    seedColor: palette.teal,
+    brightness: Brightness.dark,
+  ).copyWith(
+    primary: palette.gold,
+    secondary: palette.teal,
+    surface: palette.card,
+    onSurface: palette.ink,
+  );
+  final ThemeData base = ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: palette.cream,
+    extensions: const <ThemeExtension<dynamic>>[NaraPalette.dark],
+  );
+  return base.copyWith(
+    textTheme: base.textTheme.apply(fontFamilyFallback: kFontFallback),
+    primaryTextTheme:
+        base.primaryTextTheme.apply(fontFamilyFallback: kFontFallback),
+    dividerColor: palette.ink.withValues(alpha: 0.10),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: palette.tealDeep,
+    ),
+    sliderTheme: base.sliderTheme.copyWith(
+      activeTrackColor: palette.gold,
+      thumbColor: palette.gold,
+      inactiveTrackColor: palette.goldSoft,
+      overlayColor: palette.gold.withValues(alpha: 0.16),
     ),
   );
 }

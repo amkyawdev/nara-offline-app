@@ -3,10 +3,11 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nara_tts/app/main_shell.dart';
+import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
-import 'package:nara_tts/features/auth/pages/register_page.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
-import 'package:nara_tts/features/tts/pages/tts_page.dart';
+import 'package:nara_tts/features/onboarding/get_started_page.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -43,10 +44,10 @@ class _AuthGateState extends State<AuthGate> {
       case ActivationStage.checking:
         return const _Splash();
       case ActivationStage.active:
-        return const StudioScreen();
+        return MainShell(activation: _controller);
       case ActivationStage.inactive:
       case ActivationStage.awaitingCode:
-        return RegisterPage(controller: _controller);
+        return GetStartedPage(controller: _controller);
     }
   }
 }
@@ -56,22 +57,26 @@ class _Splash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
     return Scaffold(
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Icon(Icons.graphic_eq, size: 46, color: kTeal),
+            Icon(Icons.graphic_eq_rounded, size: 46, color: p.teal),
             const SizedBox(height: 16),
             Text(
               'နာရာ စကားပြော',
-              style: kBurmeseTitle.copyWith(color: kTeal, fontSize: 24),
+              style: kBurmeseTitle.copyWith(color: p.teal, fontSize: 24),
             ),
             const SizedBox(height: 18),
-            const SizedBox(
+            SizedBox(
               width: 22,
               height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: kGold),
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: p.gold,
+              ),
             ),
           ],
         ),

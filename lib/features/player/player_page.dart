@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
+import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/player/audio_controls.dart';
 
 /// Plays a rendered WAV/MP3 file: play, pause, seek, replay and share.
@@ -35,6 +38,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _start() async {
+    final L10n l = context.l10n;
     try {
       final PlaybackState state = await _engine.playFile(widget.path);
       if (!mounted) return;
@@ -45,7 +49,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _pollPosition();
     } on Object catch (exception) {
       if (!mounted) return;
-      setState(() => _error = 'ဖွင့်၍ မရပါ - $exception');
+      setState(() => _error = '${l.openError} - $exception');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -66,6 +70,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _toggle() async {
+    final L10n l = context.l10n;
     final PlaybackState? current = _state;
     if (current == null) return;
     setState(() => _busy = true);
@@ -77,7 +82,7 @@ class _PlayerPageState extends State<PlayerPage> {
       setState(() => _state = next);
     } on Object catch (exception) {
       if (!mounted) return;
-      setState(() => _error = 'ဖွင့်၍ မရပါ - $exception');
+      setState(() => _error = '${l.openError} - $exception');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -109,11 +114,12 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _share() async {
+    final L10n l = context.l10n;
     try {
       await _engine.shareFile(widget.path);
     } on Object catch (exception) {
       if (!mounted) return;
-      setState(() => _error = 'မျှဝေ၍ မရပါ - $exception');
+      setState(() => _error = '${l.shareError} - $exception');
     }
   }
 
@@ -126,13 +132,15 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: kTeal,
-        foregroundColor: kCream,
+        backgroundColor: p.teal,
+        foregroundColor: p.onTeal,
         title: Text(
-          widget.title ?? 'အသံ ဖွင့်စက်',
-          style: kBurmeseBody.copyWith(color: kCream),
+          widget.title ?? l.playerTitle,
+          style: kBurmeseBody.copyWith(color: p.onTeal),
         ),
       ),
       body: SafeArea(
@@ -146,13 +154,15 @@ class _PlayerPageState extends State<PlayerPage> {
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Text(
                     _error!,
-                    style: kBurmeseBody.copyWith(color: kGold),
+                    style: kBurmeseBody.copyWith(color: p.gold),
                   ),
                 ),
               if (_state == null && _busy)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(child: CircularProgressIndicator()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Center(
+                    child: CircularProgressIndicator(color: p.gold),
+                  ),
                 )
               else
                 AudioControls(

@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
+import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
 
 /// Transport controls for a rendered WAV/MP3 file.
 class AudioControls extends StatelessWidget {
@@ -40,6 +43,8 @@ class AudioControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     final int duration = state?.durationMs ?? 0;
     final bool playing = state?.playing ?? false;
     final bool finished = state?.finished ?? false;
@@ -60,9 +65,15 @@ class AudioControls extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: <Widget>[
-              Text(clock(positionMs), style: kLabelSmall),
+              Text(
+                clock(positionMs),
+                style: kLabelSmall.copyWith(color: p.muted),
+              ),
               const Spacer(),
-              Text(clock(duration), style: kLabelSmall),
+              Text(
+                clock(duration),
+                style: kLabelSmall.copyWith(color: p.muted),
+              ),
             ],
           ),
         ),
@@ -73,7 +84,7 @@ class AudioControls extends StatelessWidget {
             IconButton(
               onPressed: duration == 0 || busy ? null : onRestart,
               icon: const Icon(Icons.replay),
-              tooltip: 'ပြန်ဖွင့်',
+              tooltip: l.replay,
             ),
             const SizedBox(width: 12),
             SizedBox(
@@ -84,15 +95,15 @@ class AudioControls extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   shape: const CircleBorder(),
                   padding: EdgeInsets.zero,
-                  backgroundColor: kTeal,
+                  backgroundColor: p.teal,
                 ),
                 child: busy
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: kCream,
+                          color: p.onTeal,
                         ),
                       )
                     : Icon(
@@ -102,7 +113,7 @@ class AudioControls extends StatelessWidget {
                                 ? Icons.replay
                                 : Icons.play_arrow,
                         size: 34,
-                        color: kCream,
+                        color: p.onTeal,
                       ),
               ),
             ),
@@ -110,7 +121,7 @@ class AudioControls extends StatelessWidget {
             IconButton(
               onPressed: duration == 0 || busy ? null : onShare,
               icon: const Icon(Icons.ios_share),
-              tooltip: 'မျှဝေ',
+              tooltip: l.share,
             ),
           ],
         ),
@@ -120,7 +131,7 @@ class AudioControls extends StatelessWidget {
             child: Text(
               state!.path!.split('/').last,
               textAlign: TextAlign.center,
-              style: kLabelSmall.copyWith(color: kMuted),
+              style: kLabelSmall.copyWith(color: p.muted),
             ),
           ),
       ],

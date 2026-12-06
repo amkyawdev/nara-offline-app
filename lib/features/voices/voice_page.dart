@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/core/storage/voice_store.dart';
-import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/shared/models/voices.dart';
 
 /// Download, select and delete the four Nara voices.
@@ -48,14 +51,19 @@ class _VoicesScreenState extends State<VoicesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: kCream,
-        foregroundColor: kInk,
+        backgroundColor: p.cream,
+        foregroundColor: p.ink,
         elevation: 0,
-        title: const Text(
-          'အသံများ',
-          style: TextStyle(fontFamily: kMyanmarFont, fontSize: 20),
+        title: Text(
+          l.voicesPageTitle,
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            fontSize: 20,
+          ),
         ),
       ),
       body: ListView(
@@ -64,17 +72,16 @@ class _VoicesScreenState extends State<VoicesScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: kGoldSoft.withValues(alpha: 0.45),
+              color: p.goldSoft.withValues(alpha: 0.45),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Text(
-              'အသံတစ်ခုလျှင် ၁၈၆ MB ခန့် ရှိပါသည်။ တစ်ကြိမ် ဒေါင်းလုပ်ပြီးပါက '
-              'အင်တာနက် မလိုဘဲ အသံထွက်နိုင်ပါသည်။',
+            child: Text(
+              l.voicesIntro,
               style: TextStyle(
-                fontFamily: kMyanmarFont,
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 14,
                 height: 1.8,
-                color: kTealDeep,
+                color: p.tealDeep,
               ),
             ),
           ),
@@ -100,26 +107,29 @@ class _VoicesScreenState extends State<VoicesScreen> {
   }
 
   Future<void> _confirmDelete(NaraVoice voice) async {
+    final L10n l = context.l10n;
     final bool? yes = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text(
-          'အသံဖိုင် ဖျက်မည်',
-          style: TextStyle(fontFamily: kMyanmarFont),
+        title: Text(
+          l.deleteVoiceTitle,
+          style: TextStyle(fontFamily: l.isMyanmar ? kMyanmarFont : null),
         ),
         content: Text(
-          '${voice.name} အသံဖိုင်ကို ဖျက်မည်လား။ ပြန်လည် အသုံးပြုရန် '
-          'ပြန်ဒေါင်းလုပ်ရပါမည်။',
-          style: const TextStyle(fontFamily: kMyanmarFont, height: 1.8),
+          '${voice.name} — ${l.deleteVoiceBody}',
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            height: 1.8,
+          ),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('မဖျက်တော့ပါ'),
+            child: Text(l.keepVoice),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('ဖျက်မည်'),
+            child: Text(l.delete),
           ),
         ],
       ),
@@ -157,19 +167,21 @@ class _VoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
     final bool ready = installed != null;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
       decoration: BoxDecoration(
-        color: kCard,
+        color: p.card,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: isCurrent ? kGold : kInk.withValues(alpha: 0.07),
+          color: isCurrent ? p.gold : p.ink.withValues(alpha: 0.07),
           width: isCurrent ? 1.6 : 1,
         ),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: kInk.withValues(alpha: 0.04),
+            color: p.ink.withValues(alpha: 0.04),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -186,15 +198,15 @@ class _VoiceCard extends StatelessWidget {
                 height: 46,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: kTeal.withValues(alpha: 0.08),
+                  color: p.teal.withValues(alpha: 0.08),
                   shape: BoxShape.circle,
                 ),
                 child: Text(
                   voice.myanmarName.substring(0, 1),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: kMyanmarFont,
                     fontSize: 22,
-                    color: kTeal,
+                    color: p.teal,
                   ),
                 ),
               ),
@@ -207,19 +219,19 @@ class _VoiceCard extends StatelessWidget {
                       children: <Widget>[
                         Text(
                           voice.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
-                            color: kInk,
+                            color: p.ink,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           voice.myanmarName,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: kMyanmarFont,
                             fontSize: 15,
-                            color: kMuted,
+                            color: p.muted,
                           ),
                         ),
                       ],
@@ -227,18 +239,18 @@ class _VoiceCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       voice.tagline,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: kMyanmarFont,
                         fontSize: 13.5,
                         height: 1.6,
-                        color: kMuted,
+                        color: p.muted,
                       ),
                     ),
                   ],
                 ),
               ),
               if (isCurrent)
-                const Icon(Icons.check_circle_rounded, color: kGold),
+                Icon(Icons.check_circle_rounded, color: p.gold),
             ],
           ),
           const SizedBox(height: 12),
@@ -248,22 +260,22 @@ class _VoiceCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: progress == 0 ? null : progress,
                 minHeight: 8,
-                backgroundColor: kGoldSoft,
+                backgroundColor: p.goldSoft,
               ),
             ),
             const SizedBox(height: 8),
             Row(
               children: <Widget>[
                 Text(
-                  'ဒေါင်းလုပ်နေသည်… ${(progress * 100).toStringAsFixed(0)}%',
-                  style: const TextStyle(
-                    fontFamily: kMyanmarFont,
+                  '${l.downloading} ${(progress * 100).toStringAsFixed(0)}%',
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
                     fontSize: 13,
-                    color: kMuted,
+                    color: p.muted,
                   ),
                 ),
                 const Spacer(),
-                TextButton(onPressed: onCancel, child: const Text('ရပ်မည်')),
+                TextButton(onPressed: onCancel, child: Text(l.stopDownload)),
               ],
             ),
           ] else if (ready)
@@ -271,17 +283,17 @@ class _VoiceCard extends StatelessWidget {
               children: <Widget>[
                 Text(
                   '${(installed!.bytes / (1024 * 1024)).toStringAsFixed(0)} MB',
-                  style: const TextStyle(fontSize: 12.5, color: kMuted),
+                  style: TextStyle(fontSize: 12.5, color: p.muted),
                 ),
                 const Spacer(),
                 if (!isCurrent)
                   TextButton(
                     onPressed: busy ? null : onSelect,
-                    child: const Text('ရွေးမည်'),
+                    child: Text(l.select),
                   ),
                 IconButton(
                   onPressed: busy ? null : onDelete,
-                  tooltip: 'ဖျက်မည်',
+                  tooltip: l.delete,
                   icon: const Icon(Icons.delete_outline_rounded, size: 20),
                 ),
               ],
@@ -289,18 +301,18 @@ class _VoiceCard extends StatelessWidget {
           else
             Row(
               children: <Widget>[
-                const Text(
+                Text(
                   '၁၈၆ MB',
-                  style: TextStyle(fontSize: 12.5, color: kMuted),
+                  style: TextStyle(fontSize: 12.5, color: p.muted),
                 ),
                 const Spacer(),
                 FilledButton.icon(
                   onPressed: busy ? null : onDownload,
                   icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('ဒေါင်းလုပ်'),
+                  label: Text(l.download),
                   style: FilledButton.styleFrom(
-                    backgroundColor: kTeal,
-                    foregroundColor: Colors.white,
+                    backgroundColor: p.teal,
+                    foregroundColor: p.onTeal,
                   ),
                 ),
               ],

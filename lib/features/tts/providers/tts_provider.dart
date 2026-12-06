@@ -55,8 +55,8 @@ class StudioController extends ChangeNotifier {
   bool get canSpeak => hasVoice && text.trim().isNotEmpty && !busy;
 
   Future<void> initialise() async {
-    _subscription ??= engine.events.listen(_onEngineEvent);
     try {
+      _subscription ??= engine.events.listen(_onEngineEvent);
       final String lexicon =
           await rootBundle.loadString('assets/data/lexicon_exceptions.tsv');
       final String mined =

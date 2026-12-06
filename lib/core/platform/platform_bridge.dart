@@ -69,4 +69,62 @@ class PlatformBridge {
       return false;
     }
   }
+
+  Future<Map<String, String>> settings() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('settingsGet');
+      if (raw == null) return <String, String>{};
+      return raw.map(
+        (Object? key, Object? value) =>
+            MapEntry<String, String>('$key', '$value'),
+      );
+    } on PlatformException {
+      return <String, String>{};
+    } on MissingPluginException {
+      return <String, String>{};
+    }
+  }
+
+  Future<void> saveSettings(Map<String, String> values) async {
+    try {
+      await _channel.invokeMethod<bool>('settingsSet', values);
+    } on PlatformException {
+      // Settings stay in memory when the host cannot persist them.
+    } on MissingPluginException {
+      // Same fallback for tests and desktop builds.
+    }
+  }
+
+  Future<bool> storagePermissionGranted() async {
+    try {
+      return await _channel.invokeMethod<bool>('storagePermissionStatus') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> requestStoragePermission() async {
+    try {
+      return await _channel.invokeMethod<bool>('requestStoragePermission') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> openAppSettings() async {
+    try {
+      return await _channel.invokeMethod<bool>('openAppSettings') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 }

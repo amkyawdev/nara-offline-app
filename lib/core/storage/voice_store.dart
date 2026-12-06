@@ -59,9 +59,9 @@ class VoiceStore {
     final List<InstalledVoice> found = <InstalledVoice>[];
     for (final NaraVoice voice in naraVoices) {
       final String dir = await directoryFor(voice);
-      final bool complete = await File('$dir/encoder.onnx').exists() &&
-          await File('$dir/decoder.onnx').exists() &&
-          await File('$dir/voice.json').exists();
+      final bool complete = File('$dir/encoder.onnx').existsSync() &&
+          File('$dir/decoder.onnx').existsSync() &&
+          File('$dir/voice.json').existsSync();
       if (!complete) continue;
       found.add(InstalledVoice(
         voice: voice,

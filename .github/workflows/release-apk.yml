@@ -12,6 +12,7 @@ on:
       - 'lib/**'
       - 'android/**'
       - 'assets/**'
+      - 'test/**'
       - 'pubspec.yaml'
       - '.github/workflows/release-apk.yml'
 
@@ -42,6 +43,9 @@ jobs:
           echo "base=${base:-https://nara.amkyaw-dev.workers.dev}" >> "$GITHUB_OUTPUT"
 
       - run: flutter pub get
+
+      - name: Run widget tests
+        run: flutter test
 
       - name: Build release APK
         run: |
