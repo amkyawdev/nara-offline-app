@@ -196,10 +196,18 @@ class _RecapPageState extends State<RecapPage> {
             children: <Widget>[
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: c.busy ? null : c.pickVideo,
-                  icon: const Icon(Icons.movie_outlined, size: 18),
+                  onPressed: c.busy || c.pickingVideo ? null : c.pickVideo,
+                  icon: c.pickingVideo
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.movie_outlined, size: 18),
                   label: Text(
-                    c.videoName ?? l.importVideo,
+                    c.pickingVideo
+                        ? '${l.importVideo}…'
+                        : (c.videoName ?? l.importVideo),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -216,6 +224,7 @@ class _RecapPageState extends State<RecapPage> {
                 const SizedBox(width: 4),
                 IconButton.filledTonal(
                   onPressed: () => _openVideo(
+                    filePath: c.videoPath,
                     contentUri: c.videoUri,
                     title: c.videoName ?? l.importVideo,
                   ),
@@ -225,6 +234,21 @@ class _RecapPageState extends State<RecapPage> {
               ],
             ],
           ),
+          if (c.videoUri != null) ...<Widget>[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _openVideo(
+                  filePath: c.videoPath,
+                  contentUri: c.videoUri,
+                  title: c.videoName ?? l.importVideo,
+                ),
+                icon: const Icon(Icons.smart_display_rounded, size: 18),
+                label: Text(l.watchVideo),
+              ),
+            ),
+          ],
         ],
       ),
     );

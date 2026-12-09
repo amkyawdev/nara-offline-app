@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
@@ -14,6 +16,7 @@ import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Small host bridge for things the offline engine does not cover:
@@ -270,23 +273,56 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 return true
             }
             val uri = data.data!!
-            try {
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            val name = displayName(uri) ?: "video"
+            val main = Handler(Looper.getMainLooper())
+            Thread {
+                try {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    val dir = File(context.filesDir, "recap_inputs").apply { mkdirs() }
+                    // Keep only the most recent few inputs.
+                    dir.listFiles()
+                        ?.sortedByDescending { it.lastModified() }
+                        ?.drop(3)
+                        ?.forEach { runCatching { it.delete() } }
+                    val extension = name.substringAfterLast('.', "mp4")
+                        .takeIf { it.length in 2..5 } ?: "mp4"
+                    val target = File(
+                        dir,
+                        "input-${System.currentTimeMillis()}.$extension",
                     )
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { output ->
+                            input.copyTo(output, 1 shl 20)
+                        }
+                    } ?: throw IllegalStateException("cannot open the video")
+                    main.post {
+                        result.success(
+                            mapOf(
+                                "name" to name,
+                                "size" to target.length(),
+                                "uri" to uri.toString(),
+                                "path" to target.absolutePath,
+                            ),
+                        )
+                    }
+                } catch (error: Exception) {
+                    // Fall back to the content URI; Media3 can often read it.
+                    main.post {
+                        result.success(
+                            mapOf(
+                                "name" to name,
+                                "size" to sizeOf(uri),
+                                "uri" to uri.toString(),
+                            ),
+                        )
+                    }
                 }
-                result.success(
-                    mapOf(
-                        "name" to (displayName(uri) ?: "video"),
-                        "size" to sizeOf(uri),
-                        "uri" to uri.toString(),
-                    ),
-                )
-            } catch (error: Exception) {
-                result.error("read_failed", error.message, null)
-            }
+            }.start()
             return true
         }
         if (requestCode != FILE_REQUEST_CODE) return false

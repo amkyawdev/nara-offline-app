@@ -628,10 +628,11 @@ class StudioController extends ChangeNotifier {
     try {
       final List<String> saved = <String>[];
       if (wav != null) {
+        final bool isWav = wav.toLowerCase().endsWith('.wav');
         saved.add(await engine.saveToDownloads(
           path: wav,
           displayName: wav.split('/').last,
-          mimeType: 'audio/wav',
+          mimeType: isWav ? 'audio/wav' : 'audio/mpeg',
         ));
       }
       if (mp3 != null) {

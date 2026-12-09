@@ -262,7 +262,7 @@ class RecapRenderer(private val context: Context) {
         val selected = request.effects.toSet()
         if ("film_look" in selected) {
             effects.add(HslAdjustment.Builder().adjustSaturation(-12f).adjustLightness(-4f).build())
-            effects.add(Contrast(1.10f))
+            effects.add(Contrast(0.10f))
         }
         if ("cinematic_colours" in selected) {
             effects.add(HslAdjustment.Builder().adjustSaturation(18f).adjustHue(-6f).build())
@@ -275,7 +275,7 @@ class RecapRenderer(private val context: Context) {
             )
         }
         if ("grade_slider" in selected) {
-            effects.add(Contrast(1.08f))
+            effects.add(Contrast(0.08f))
             effects.add(HslAdjustment.Builder().adjustSaturation(12f).build())
         }
         if ("day_dial" in selected) {
@@ -291,7 +291,7 @@ class RecapRenderer(private val context: Context) {
             )
         }
         if ("impact_frame" in selected) {
-            effects.add(Contrast(1.45f))
+            effects.add(Contrast(0.45f))
         }
         if ("kinetic_hook" in selected) {
             effects.add(ScaleAndRotateTransformation.Builder().setScale(1.06f, 1.06f).build())

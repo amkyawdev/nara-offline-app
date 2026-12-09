@@ -40,12 +40,14 @@ class RecapController extends ChangeNotifier {
 
   bool loading = true;
   bool busy = false;
+  bool pickingVideo = false;
   String? error;
   String? notice;
 
   String? videoName;
   int videoSize = 0;
   String? videoUri;
+  String? videoPath;
   int videoDurationMs = 0;
   int videoWidth = 0;
   int videoHeight = 0;
@@ -162,14 +164,22 @@ class RecapController extends ChangeNotifier {
   }
 
   Future<void> pickVideo() async {
+    if (pickingVideo) return;
+    pickingVideo = true;
+    notifyListeners();
     final PickedVideoFile? file = await _bridge.pickVideoFile();
-    if (file == null) return;
+    if (file == null) {
+      pickingVideo = false;
+      notifyListeners();
+      return;
+    }
     videoName = file.name;
     videoSize = file.size;
-    videoUri = file.uri;
+    videoPath = file.path;
+    videoUri = file.path != null ? Uri.file(file.path!).toString() : file.uri;
     error = null;
     notifyListeners();
-    final String? uri = file.uri;
+    final String? uri = videoUri;
     if (uri != null) {
       try {
         final VideoInfo info = await engine.videoInfo(uri);
@@ -183,6 +193,8 @@ class RecapController extends ChangeNotifier {
         // Metadata is optional; rendering still works from the SRT times.
       }
     }
+    pickingVideo = false;
+    notifyListeners();
   }
 
   Future<void> importSrt() async {
@@ -485,19 +497,21 @@ class RecapController extends ChangeNotifier {
       script = '';
       return;
     }
-    final List<SrtCue> source = videoDurationMs > 0
-        ? cues
-            .where((SrtCue cue) => cue.startMs < videoDurationMs)
-            .map((SrtCue cue) => cue.endMs <= videoDurationMs
-                ? cue
-                : SrtCue(
-                    index: cue.index,
-                    startMs: cue.startMs,
-                    endMs: videoDurationMs,
-                    text: cue.text,
-                  ))
-            .toList(growable: false)
-        : cues;
+    final List<SrtCue> source = (videoDurationMs > 0
+            ? cues
+                .where((SrtCue cue) => cue.startMs < videoDurationMs)
+                .map((SrtCue cue) => cue.endMs <= videoDurationMs
+                    ? cue
+                    : SrtCue(
+                        index: cue.index,
+                        startMs: cue.startMs,
+                        endMs: videoDurationMs,
+                        text: cue.text,
+                      ))
+                .toList(growable: false)
+            : cues)
+        .where((SrtCue cue) => cue.endMs > cue.startMs + 50)
+        .toList(growable: false);
     if (source.isEmpty) {
       selectedCues = const <SrtCue>[];
       script = '';
