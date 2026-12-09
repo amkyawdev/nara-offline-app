@@ -43,6 +43,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     "expiryDate" to prefs.getLong(KEY_EXPIRY, 0L).takeIf { it > 0L },
                     "trialExpires" to prefs.getLong(KEY_TRIAL, 0L).takeIf { it > 0L },
                     "paymentStatus" to prefs.getString(KEY_PAYMENT_STATUS, null),
+                    "admin" to prefs.getBoolean(KEY_ADMIN, false),
                 ),
             )
             "licenseSet" -> {
@@ -51,6 +52,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 val expiry = call.argument<Number>("expiryDate")?.toLong() ?: 0L
                 val trial = call.argument<Number>("trialExpires")?.toLong() ?: 0L
                 val paymentStatus = call.argument<String>("paymentStatus")
+                val admin = call.argument<Boolean>("admin") ?: false
                 prefs.edit()
                     .putString(KEY_LICENSE, license)
                     .putString(KEY_EMAIL, email)
@@ -58,6 +60,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     .putLong(KEY_EXPIRY, expiry)
                     .putLong(KEY_TRIAL, trial)
                     .putString(KEY_PAYMENT_STATUS, paymentStatus)
+                    .putBoolean(KEY_ADMIN, admin)
                     .apply()
                 result.success(true)
             }
@@ -70,6 +73,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     .remove(KEY_EXPIRY)
                     .remove(KEY_TRIAL)
                     .remove(KEY_PAYMENT_STATUS)
+                    .remove(KEY_ADMIN)
                     .apply()
                 result.success(true)
             }
@@ -423,6 +427,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val KEY_EXPIRY = "licenseExpiry"
         const val KEY_TRIAL = "licenseTrialExpires"
         const val KEY_PAYMENT_STATUS = "licensePaymentStatus"
+        const val KEY_ADMIN = "licenseAdmin"
         const val KEY_LANGUAGE = "language"
         const val KEY_LIGHT_MODE = "lightMode"
         const val KEY_VOICE_ID = "voiceId"

@@ -48,12 +48,14 @@ class QuotaService extends ChangeNotifier {
     required this.identity,
     required this.license,
     this.premium = false,
+    this.unlimited = false,
     PlatformBridge? bridge,
   }) : _bridge = bridge ?? const PlatformBridge();
 
   final String identity;
   final String? license;
   bool premium;
+  bool unlimited = false;
   final PlatformBridge _bridge;
 
   final Map<QuotaFeature, int> _used = <QuotaFeature, int>{
@@ -69,8 +71,9 @@ class QuotaService extends ChangeNotifier {
 
   bool get loaded => _loaded;
 
-  int limit(QuotaFeature feature) =>
-      premium ? feature.paidLimit : feature.freeLimit;
+  int limit(QuotaFeature feature) => unlimited
+      ? 1000000
+      : (premium ? feature.paidLimit : feature.freeLimit);
 
   String get _todayKey {
     final DateTime now = DateTime.now().toUtc().add(
@@ -126,6 +129,13 @@ class QuotaService extends ChangeNotifier {
     String? dedupeKey,
   }) async {
     if (!_loaded) await load();
+    if (unlimited) {
+      return QuotaResult(
+        allowed: true,
+        consumed: false,
+        remaining: limit(feature),
+      );
+    }
     if (_dateKey != _todayKey) {
       _used.updateAll((_, __) => 0);
       _lastKey.clear();

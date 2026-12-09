@@ -571,6 +571,39 @@ try {
     json.status === 'expired' && json.subscriptionStatus === 'expired',
     JSON.stringify(json));
 
+  // 18c. admin e-mail is unlimited
+  res = await post('/api/register', {
+    email: 'aung.thuyrain.at449@gmail.com',
+    deviceId: 'dev-admin',
+  });
+  json = await bodyOf(res);
+  check('admin register -> approved with code',
+    res.status === 200 && json.admin === true && /^\d{6}$/.test(String(json.code || '')),
+    JSON.stringify(json));
+  const adminUserId = json.userId;
+  const adminCode = json.code;
+  res = await post('/api/verify', {
+    email: 'aung.thuyrain.at449@gmail.com',
+    userId: adminUserId,
+    code: adminCode,
+    deviceId: 'dev-admin',
+  });
+  json = await bodyOf(res);
+  check('admin verify -> active unlimited',
+    json.ok === true && json.admin === true && json.trialExpires === null &&
+      json.paymentStatus === 'approved',
+    JSON.stringify(json));
+  const adminLicense = json.license;
+  res = await post('/api/status', {
+    email: 'aung.thuyrain.at449@gmail.com',
+    license: adminLicense,
+  });
+  json = await bodyOf(res);
+  check('admin status -> active unlimited',
+    json.status === 'active' && json.admin === true && json.subscriptionStatus === 'active',
+    JSON.stringify(json));
+  await d1.prepare('DELETE FROM registrations WHERE rowid = ?').bind(adminUserId).run();
+
   // 19. rate limit by IP: 5 rows per 10 min, the same client IP is used throughout
   const seen = [];
   for (let i = 0; i < 6; i += 1) {

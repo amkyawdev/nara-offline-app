@@ -53,6 +53,7 @@ class ActivationController extends ChangeNotifier {
   bool _trialExpired = false;
   int? _amount;
   String? _paymentToken;
+  bool _isAdmin = false;
 
   ActivationStage get stage => _stage;
   bool get busy => _busy;
@@ -72,12 +73,14 @@ class ActivationController extends ChangeNotifier {
   bool get trialExpired => _trialExpired;
   int? get amount => _amount;
   String? get paymentToken => _paymentToken;
+  bool get isAdmin => _isAdmin;
 
   bool get isPaymentApproved => _paymentStatus == 'approved';
 
   /// True when the free trial or paid subscription has ended and the user
   /// must pay before using the app again.
   bool get paymentLocked {
+    if (_isAdmin) return false;
     final int now = DateTime.now().millisecondsSinceEpoch;
     if (_subscriptionStatus == 'expired') return true;
     if (_expiryDate != null && _expiryDate! <= now) return true;
@@ -125,6 +128,18 @@ class ActivationController extends ChangeNotifier {
         stored.approved &&
         stored.license.trim().isNotEmpty &&
         stored.email.trim().isNotEmpty) {
+      if (stored.isAdmin) {
+        _email = stored.email;
+        _license = stored.license;
+        _isAdmin = true;
+        _paymentStatus = 'approved';
+        _trialExpired = false;
+        _stage = ActivationStage.active;
+        _deviceLocked = false;
+        unawaited(_checkRevoked(stored));
+        notifyListeners();
+        return;
+      }
       final int now = DateTime.now().millisecondsSinceEpoch;
       final int? storedExpiry = stored.expiryDate;
       final int? storedTrial = stored.trialExpires;
@@ -227,7 +242,8 @@ class ActivationController extends ChangeNotifier {
     _daysLeft = result.daysLeft ?? _daysLeft;
     _subscriptionStatus = result.subscriptionStatus;
     _paymentStatus = result.paymentStatus;
-    if (result.paymentStatus == 'approved') {
+    _isAdmin = result.admin;
+    if (result.admin || result.paymentStatus == 'approved') {
       _trialExpired = false;
       _stage = ActivationStage.active;
       _error = null;
@@ -245,6 +261,7 @@ class ActivationController extends ChangeNotifier {
         expiryDate: result.expiryDate ?? stored.expiryDate,
         trialExpires: result.trialExpires ?? stored.trialExpires,
         paymentStatus: result.paymentStatus ?? stored.paymentStatus,
+        isAdmin: result.admin || stored.isAdmin,
       );
     }
     if (_daysLeft != null && _daysLeft! <= 3) {
@@ -347,6 +364,7 @@ class ActivationController extends ChangeNotifier {
         expiryDate: result.expiryDate,
         trialExpires: result.trialExpires,
         paymentStatus: result.paymentStatus,
+        isAdmin: result.admin,
       );
       _license = result.license!;
       _userId = result.userId ?? _userId;
@@ -359,6 +377,7 @@ class ActivationController extends ChangeNotifier {
       _trialExpired = result.trialExpired;
       _amount = result.amount;
       _paymentToken = result.paymentToken;
+      _isAdmin = result.admin;
       if (_daysLeft != null && _daysLeft! <= 3) {
         _expiryWarning =
             'သက်တမ်း $_daysLeft ရက်အတွင်း ကုန်ဆုံးပါမည်။ Admin ကို ဆက်သွယ်ပါ။';
@@ -394,6 +413,7 @@ class ActivationController extends ChangeNotifier {
     _trialExpired = false;
     _amount = null;
     _paymentToken = null;
+    _isAdmin = false;
     notifyListeners();
   }
 

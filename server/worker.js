@@ -33,6 +33,7 @@ const MAX_CODE_MINUTES = 24 * 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DAYS = 3;
+const ADMIN_EMAILS = new Set(['aungthuyrainat449@gmail.com']);
 const EXPIRY_WARNING_DAYS = 3;
 
 // Subscription plans. Expiry is calculated from the approval time, not the
@@ -387,6 +388,23 @@ async function handleRegister(request, env) {
     'SELECT rowid AS user_id, id, status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
   ).bind(norm).first();
 
+  if (existing && isAdminEmail(email)) {
+    const code = sixDigits();
+    const now = Date.now();
+    const expiresAt = now + DEFAULT_CODE_MINUTES * 60 * 1000;
+    await db.prepare(
+      "UPDATE registrations SET status='approved', code=?, code_expires_at=?, attempts=0, payment_status='approved', subscription_status='active', trial_expires=NULL, updated_at=? WHERE id=?",
+    ).bind(code, expiresAt, now, existing.id).run();
+    return json({
+      ok: true,
+      status: 'approved',
+      requestId: existing.id,
+      userId: existing.user_id,
+      code,
+      admin: true,
+      message: 'Admin account — unlimited access.',
+    });
+  }
   if (existing) {
     if (existing.status === 'blocked') {
       return json({
@@ -438,7 +456,7 @@ async function handleRegister(request, env) {
 
   // One activation per device: uninstalling and registering a new e-mail on
   // the same phone must go through the admin reset.
-  if (deviceId) {
+  if (deviceId && !isAdminEmail(email)) {
     const deviceRow = await db.prepare(
       "SELECT rowid AS user_id, id, email, status FROM registrations WHERE device_id = ? AND status IN ('used', 'approved', 'pending', 'locked') ORDER BY created_at DESC LIMIT 1",
     ).bind(deviceId).first();
@@ -494,6 +512,7 @@ async function handleRegister(request, env) {
       requestId: id,
       userId,
       code: auto.code,
+      admin: isAdminEmail(email),
       notified: sent.ok,
       message: 'မှတ်ပုံတင်မှုကို အလိုအလျောက် လက်ခံပြီးပါပြီ။',
     });
@@ -557,8 +576,10 @@ async function handleVerify(request, env) {
   if (row.status === 'used' && row.license) {
     // A code/license is bound to the first phone that activated it.
     if (row.license_device_id && safeEqual(String(row.license_device_id), deviceId)) {
+      const admin = isAdminEmail(row.email);
       const trialExpires = row.trial_expires ? Number(row.trial_expires) : null;
       if (
+        !admin &&
         trialExpires !== null &&
         trialExpires <= Date.now() &&
         row.payment_status !== 'approved'
@@ -578,9 +599,12 @@ async function handleVerify(request, env) {
         email: row.email,
         userId: row.user_id,
         license: row.license,
-        trialExpires,
-        paymentStatus: row.payment_status || 'none',
+        trialExpires: admin ? null : trialExpires,
+        paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+        admin,
         ...subscriptionFields(row),
+        paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+        subscriptionStatus: admin ? 'active' : row.subscription_status,
         message: 'ဤစက်တွင် အသုံးပြုနိုင်ပါပြီ။',
       });
     }
@@ -631,9 +655,12 @@ async function handleVerify(request, env) {
 
   const license = randomHex(24);
   const now = Date.now();
-  const trialExpires = row.trial_expires
-    ? Number(row.trial_expires)
-    : now + TRIAL_DAYS * DAY_MS;
+  const admin = isAdminEmail(row.email);
+  const trialExpires = admin
+    ? null
+    : row.trial_expires
+      ? Number(row.trial_expires)
+      : now + TRIAL_DAYS * DAY_MS;
   await db.prepare(
     "UPDATE registrations SET status = 'used', used_at = ?, license = ?, license_device_id = ?, device_id = ?, trial_expires = ?, updated_at = ? WHERE id = ?",
   ).bind(now, license, deviceId, deviceId, trialExpires, now, row.id).run();
@@ -650,9 +677,12 @@ async function handleVerify(request, env) {
     email: row.email,
     userId: row.user_id,
     license,
-    trialExpires: trialExpires,
-    paymentStatus: row.payment_status || 'none',
+    trialExpires,
+    paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+    admin,
     ...subscriptionFields(row),
+    paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+    subscriptionStatus: admin ? 'active' : row.subscription_status,
     message: 'အတည်ပြုပြီးပါပြီ။ ဤဖုန်းတစ်လုံးအတွက်သာ အသုံးပြုနိုင်ပါသည်။',
   });
 }
@@ -691,13 +721,16 @@ async function handleStatus(request, env) {
   }
 
   const now = Date.now();
+  const admin = isAdminEmail(row.email);
   const expiryDate = row.expiry_date ? Number(row.expiry_date) : null;
   const trialExpires = row.trial_expires ? Number(row.trial_expires) : null;
   const trialExpired =
+    !admin &&
     trialExpires !== null &&
     trialExpires <= now &&
     (row.payment_status || 'none') !== 'approved';
-  const expired = (expiryDate !== null && expiryDate <= now) || trialExpired;
+  const expired =
+    !admin && ((expiryDate !== null && expiryDate <= now) || trialExpired);
   if (expired && row.subscription_status !== 'expired') {
     await db.prepare(
       "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
@@ -709,18 +742,23 @@ async function handleStatus(request, env) {
 
   return json({
     ok: true,
-    status: expired ? 'expired' : (row.status === 'used' ? 'active' : row.status),
+    status: admin
+      ? 'active'
+      : (expired ? 'expired' : (row.status === 'used' ? 'active' : row.status)),
     email: row.email,
     userId: row.user_id,
-    plan: row.plan || null,
+    plan: row.plan || (admin ? 'admin' : null),
     amount: row.amount == null ? 0 : Number(row.amount),
     paymentToken: row.payment_token || null,
-    trialExpires,
+    trialExpires: admin ? null : trialExpires,
     trialExpired,
     expiryDate,
     daysLeft,
-    subscriptionStatus: expired ? 'expired' : (row.subscription_status || 'none'),
-    paymentStatus: row.payment_status || 'none',
+    admin,
+    subscriptionStatus: admin
+      ? 'active'
+      : (expired ? 'expired' : (row.subscription_status || 'none')),
+    paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
   });
 }
 
@@ -1610,6 +1648,7 @@ async function expireSubscriptions(env) {
         AND subscription_status = 'active'`,
   ).bind(now).all();
   for (const row of expired.results || []) {
+    if (isAdminEmail(row.email)) continue;
     await db.prepare(
       "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
     ).bind(now, row.id).run();
@@ -1651,6 +1690,7 @@ async function expireSubscriptions(env) {
         AND (notified_expiry IS NULL OR notified_expiry = 0)`,
   ).bind(now, now + EXPIRY_WARNING_DAYS * DAY_MS).all();
   for (const row of warning.results || []) {
+    if (isAdminEmail(row.email)) continue;
     if (row.telegram_chat_id) {
       await sendMessage(
         env,
@@ -1693,6 +1733,7 @@ async function expireSubscriptions(env) {
         AND (subscription_status IS NULL OR subscription_status != 'expired')`,
   ).bind(now).all();
   for (const row of trials.results || []) {
+    if (isAdminEmail(row.email)) continue;
     await db.prepare(
       "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
     ).bind(now, row.id).run();
@@ -2237,6 +2278,10 @@ async function lookupMailDomain(domain) {
   } catch (_) {
     return false;
   }
+}
+
+function isAdminEmail(email) {
+  return ADMIN_EMAILS.has(normaliseEmail(email));
 }
 
 function normaliseEmail(email) {

@@ -29,6 +29,7 @@ class ApiResult {
     this.trialExpired = false,
     this.amount,
     this.paymentToken,
+    this.admin = false,
   });
 
   final bool ok;
@@ -51,6 +52,7 @@ class ApiResult {
   final bool trialExpired;
   final int? amount;
   final String? paymentToken;
+  final bool admin;
 
   bool get expired =>
       status == 'expired' || subscriptionStatus == 'expired' || trialExpired;
@@ -80,6 +82,7 @@ class ApiResult {
       paymentToken: map['paymentToken'] == null
           ? null
           : '${map['paymentToken']}',
+      admin: map['admin'] == true,
     );
   }
 

@@ -12,6 +12,7 @@ class StoredLicense {
     this.expiryDate,
     this.trialExpires,
     this.paymentStatus,
+    this.isAdmin = false,
   });
 
   final String license;
@@ -20,6 +21,7 @@ class StoredLicense {
   final int? expiryDate;
   final int? trialExpires;
   final String? paymentStatus;
+  final bool isAdmin;
 }
 
 class PickedTextFile {
@@ -87,6 +89,7 @@ class PlatformBridge {
         expiryDate: (raw?['expiryDate'] as num?)?.toInt(),
         trialExpires: (raw?['trialExpires'] as num?)?.toInt(),
         paymentStatus: raw?['paymentStatus'] as String?,
+        isAdmin: raw?['admin'] == true,
       );
     } on PlatformException {
       return null;
@@ -101,6 +104,7 @@ class PlatformBridge {
     int? expiryDate,
     int? trialExpires,
     String? paymentStatus,
+    bool isAdmin = false,
   }) async {
     await _channel.invokeMethod<bool>('licenseSet', <String, Object?>{
       'license': license,
@@ -108,6 +112,7 @@ class PlatformBridge {
       if (expiryDate != null) 'expiryDate': expiryDate,
       if (trialExpires != null) 'trialExpires': trialExpires,
       if (paymentStatus != null) 'paymentStatus': paymentStatus,
+      'admin': isAdmin,
     });
   }
 
