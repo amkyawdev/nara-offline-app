@@ -55,9 +55,12 @@ void main() {
     await settings.load();
     final StudioController studio = StudioController();
     final QuotaService quota = QuotaService(identity: 'test', license: 'test');
-    final RecapController recap =
-        RecapController(studio: studio, quota: quota);
     final ActivationController activation = ActivationController();
+    final RecapController recap = RecapController(
+      studio: studio,
+      quota: quota,
+      activation: activation,
+    );
 
     await tester.pumpWidget(
       AppSettingsScope(

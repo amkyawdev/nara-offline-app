@@ -45,6 +45,11 @@ Noto Serif Myanmar and Padauk are included under the SIL Open Font License 1.1;
 the license texts are in `assets/fonts/OFL-*.txt`. Akkhayar Space is included
 for the Zero ONNX subtitle look.
 
+The offline Burmese ASR model is
+[thura2/freococo-myanmar-asr-onnx](https://huggingface.co/thura2/freococo-myanmar-asr-onnx),
+an ONNX export of freococo/myanmar_asr, licensed under Apache-2.0. The model is
+downloaded on request at runtime and is not redistributed inside this app.
+
 Media3 (androidx.media3) is licensed under the Apache License, Version 2.0.
 
 

@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 
-enum QuotaFeature { tts, clone, recap }
+enum QuotaFeature { tts, clone, recap, subtitleExtract }
 
 extension QuotaFeatureInfo on QuotaFeature {
   String get storageKey => name;
@@ -16,6 +16,7 @@ extension QuotaFeatureInfo on QuotaFeature {
         QuotaFeature.tts => 4,
         QuotaFeature.clone => 3,
         QuotaFeature.recap => 1,
+        QuotaFeature.subtitleExtract => 5,
       };
 }
 
@@ -50,6 +51,7 @@ class QuotaService extends ChangeNotifier {
     QuotaFeature.tts: 0,
     QuotaFeature.clone: 0,
     QuotaFeature.recap: 0,
+    QuotaFeature.subtitleExtract: 0,
   };
   final Map<QuotaFeature, String?> _lastKey = <QuotaFeature, String?>{};
 
@@ -123,6 +125,15 @@ class QuotaService extends ChangeNotifier {
       consumed: true,
       remaining: remaining(feature),
     );
+  }
+
+  /// Return one use after a failed operation (for example, a video with no
+  /// embedded subtitle track).
+  Future<void> refund(QuotaFeature feature) async {
+    _used[feature] = (used(feature) - 1).clamp(0, 1 << 30);
+    _lastKey[feature] = null;
+    await _persist();
+    notifyListeners();
   }
 
   Future<void> reset() async {

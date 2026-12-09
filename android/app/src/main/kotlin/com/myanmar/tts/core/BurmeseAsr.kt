@@ -1,0 +1,336 @@
+package com.myanmar.tts.core
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.content.Context
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import org.json.JSONObject
+import java.io.File
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import kotlin.math.min
+
+/**
+ * On-device Burmese ASR with the freococo Myanmar ONNX model.
+ *
+ * The graph takes 16 kHz mono float samples and returns one CTC id per frame;
+ * the log-mel front end is part of the graph. Audio is decoded from the video
+ * with MediaCodec, downmixed, resampled and transcribed in 30-second chunks.
+ */
+class BurmeseAsr(private val context: Context) {
+
+    fun transcribe(
+        videoUri: String,
+        modelDir: String,
+        onProgress: (Int, String) -> Unit,
+    ): List<Map<String, Any?>> {
+        val samples = decodeAudio(videoUri, onProgress)
+        if (samples.size < 8000) return emptyList()
+        onProgress(30, "Loading ASR model")
+
+        val vocab = loadVocab(File(modelDir, "vocab.json"))
+        val env = OrtEnvironment.getEnvironment()
+        val options = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(min(Runtime.getRuntime().availableProcessors(), 4))
+            setInterOpNumThreads(1)
+        }
+        val session = env.createSession(File(modelDir, "freococo.onnx").absolutePath, options)
+        val cues = mutableListOf<Map<String, Any?>>()
+        val chunkSize = 16_000 * 30
+        var offset = 0
+        try {
+            while (offset < samples.size) {
+                val end = min(samples.size, offset + chunkSize)
+                val part = samples.copyOfRange(offset, end)
+                val ids = runModel(env, session, part)
+                if (ids.isNotEmpty()) {
+                    val frameSec = (part.size / 16_000.0) / ids.size
+                    cues.addAll(decodeCues(ids, vocab, frameSec, offset * 1000L / 16_000))
+                }
+                offset = end
+                val percent = 30 + (offset.toLong() * 60 / samples.size).toInt()
+                onProgress(percent.coerceIn(30, 90), "Transcribing")
+            }
+        } finally {
+            runCatching { session.close() }
+        }
+        onProgress(95, "Building subtitles")
+        return cues
+    }
+
+    private fun runModel(
+        env: OrtEnvironment,
+        session: OrtSession,
+        samples: FloatArray,
+    ): LongArray {
+        val tensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(samples),
+            longArrayOf(1, samples.size.toLong()),
+        )
+        return try {
+            session.run(mapOf("audio" to tensor)).use { result ->
+                var output: OnnxTensor? = null
+                for (entry in result) {
+                    if (entry.value is OnnxTensor) {
+                        output = entry.value as OnnxTensor
+                        break
+                    }
+                }
+                val tensorOut = output ?: return LongArray(0)
+                val buffer = tensorOut.longBuffer
+                val ids = LongArray(buffer.remaining())
+                buffer.get(ids)
+                ids
+            }
+        } finally {
+            runCatching { tensor.close() }
+        }
+    }
+
+    private fun decodeCues(
+        ids: LongArray,
+        vocab: Array<String?>,
+        frameSec: Double,
+        offsetMs: Long,
+    ): List<Map<String, Any?>> {
+        data class Token(val text: String, val frame: Int)
+
+        val tokens = mutableListOf<Token>()
+        var previous = -1L
+        for (index in ids.indices) {
+            val id = ids[index]
+            if (id != 0L && id != previous) {
+                val text = vocab.getOrNull(id.toInt())?.trim()
+                if (!text.isNullOrEmpty()) tokens.add(Token(text, index))
+            }
+            previous = id
+        }
+        if (tokens.isEmpty()) return emptyList()
+
+        val cues = mutableListOf<Map<String, Any?>>()
+        var startFrame = -1
+        var endFrame = -1
+        val text = StringBuilder()
+
+        fun flush() {
+            if (startFrame >= 0 && text.isNotBlank()) {
+                val startMs = offsetMs + (startFrame * frameSec * 1000).toLong()
+                val endMs = offsetMs +
+                    ((endFrame + 1) * frameSec * 1000).toLong().coerceAtLeast(
+                        (startFrame * frameSec * 1000).toLong() + 300,
+                    )
+                cues.add(
+                    mapOf(
+                        "startMs" to startMs,
+                        "endMs" to endMs,
+                        "text" to text.toString().trim(),
+                    ),
+                )
+            }
+            startFrame = -1
+            endFrame = -1
+            text.setLength(0)
+        }
+
+        for (token in tokens) {
+            if (startFrame < 0) {
+                startFrame = token.frame
+                text.append(token.text)
+            } else {
+                val gap = (token.frame - endFrame) * frameSec
+                val span = (token.frame - startFrame) * frameSec
+                val sentenceEnd =
+                    token.text.contains("။") || token.text.contains("၊")
+                if (gap > 0.7 || span > 5.0 || sentenceEnd) {
+                    flush()
+                    startFrame = token.frame
+                    text.append(token.text)
+                } else {
+                    if (text.isNotEmpty()) text.append(' ')
+                    text.append(token.text)
+                }
+            }
+            endFrame = token.frame
+        }
+        flush()
+        return cues
+    }
+
+    private fun loadVocab(file: File): Array<String?> {
+        val json = JSONObject(file.readText())
+        var maxId = 0
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val id = json.optInt(keys.next(), -1)
+            if (id > maxId) maxId = id
+        }
+        val vocab = arrayOfNulls<String>(maxId + 1)
+        val names = json.keys()
+        while (names.hasNext()) {
+            val key = names.next()
+            val id = json.optInt(key, -1)
+            if (id in vocab.indices) vocab[id] = key
+        }
+        return vocab
+    }
+
+    private fun decodeAudio(
+        videoUri: String,
+        onProgress: (Int, String) -> Unit,
+    ): FloatArray {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            if (videoUri.startsWith("content://")) {
+                extractor.setDataSource(context, Uri.parse(videoUri), null)
+            } else {
+                extractor.setDataSource(videoUri.removePrefix("file://"))
+            }
+            var trackIndex = -1
+            var format: MediaFormat? = null
+            for (index in 0 until extractor.trackCount) {
+                val candidate = extractor.getTrackFormat(index)
+                val mime = candidate.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) {
+                    trackIndex = index
+                    format = candidate
+                    break
+                }
+            }
+            if (trackIndex < 0 || format == null) return FloatArray(0)
+            extractor.selectTrack(trackIndex)
+
+            val mime = format.getString(MediaFormat.KEY_MIME)
+                ?: return FloatArray(0)
+            var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                format.getLong(MediaFormat.KEY_DURATION)
+            } else {
+                0L
+            }
+            val decoder = MediaCodec.createDecoderByType(mime)
+            codec = decoder
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+
+            val chunks = mutableListOf<FloatArray>()
+            var totalSamples = 0
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            while (!outputDone) {
+                if (!inputDone) {
+                    val inputIndex = decoder.dequeueInputBuffer(10_000)
+                    if (inputIndex >= 0) {
+                        val input = decoder.getInputBuffer(inputIndex)
+                        if (input != null) {
+                            input.clear()
+                            val size = extractor.readSampleData(input, 0)
+                            if (size < 0) {
+                                decoder.queueInputBuffer(
+                                    inputIndex,
+                                    0,
+                                    0,
+                                    0,
+                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                                )
+                                inputDone = true
+                            } else {
+                                decoder.queueInputBuffer(
+                                    inputIndex,
+                                    0,
+                                    size,
+                                    extractor.sampleTime,
+                                    0,
+                                )
+                                extractor.advance()
+                            }
+                        }
+                    }
+                }
+                val outputIndex = decoder.dequeueOutputBuffer(info, 10_000)
+                when {
+                    outputIndex >= 0 -> {
+                        val output = decoder.getOutputBuffer(outputIndex)
+                        if (output != null && info.size > 0) {
+                            output.position(info.offset)
+                            output.limit(info.offset + info.size)
+                            val outFormat = decoder.outputFormat
+                            if (outFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                                sampleRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            }
+                            if (outFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                channels = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            }
+                            val encoding =
+                                if (outFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                                    outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                                } else {
+                                    AudioFormat.ENCODING_PCM_16BIT
+                                }
+                            val floats = if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                val buffer = output.order(ByteOrder.nativeOrder()).asFloatBuffer()
+                                FloatArray(buffer.remaining()).also { buffer.get(it) }
+                            } else {
+                                val buffer = output.order(ByteOrder.nativeOrder()).asShortBuffer()
+                                FloatArray(buffer.remaining()) { buffer.get(it) / 32768f }
+                            }
+                            val mono = downmix(floats, channels)
+                            if (mono.isNotEmpty()) {
+                                chunks.add(mono)
+                                totalSamples += mono.size
+                            }
+                            if (durationUs > 0) {
+                                val percent = (info.presentationTimeUs * 30 / durationUs)
+                                    .toInt()
+                                    .coerceIn(0, 30)
+                                onProgress(percent, "Decoding audio")
+                            }
+                        }
+                        decoder.releaseOutputBuffer(outputIndex, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            outputDone = true
+                        }
+                    }
+                    outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val outFormat = decoder.outputFormat
+                        sampleRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        channels = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    }
+                }
+            }
+
+            val merged = FloatArray(totalSamples)
+            var at = 0
+            for (chunk in chunks) {
+                System.arraycopy(chunk, 0, merged, at, chunk.size)
+                at += chunk.size
+            }
+            return Resampler.resample(merged, sampleRate, 16_000)
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            extractor.release()
+        }
+    }
+
+    private fun downmix(samples: FloatArray, channels: Int): FloatArray {
+        if (channels <= 1) return samples
+        val frames = samples.size / channels
+        val mono = FloatArray(frames)
+        for (frame in 0 until frames) {
+            var sum = 0f
+            val base = frame * channels
+            for (channel in 0 until channels) sum += samples[base + channel]
+            mono[frame] = sum / channels
+        }
+        return mono
+    }
+}

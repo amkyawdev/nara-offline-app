@@ -2,8 +2,10 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:record/record.dart';
 
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
@@ -49,6 +51,10 @@ class CloneController extends ChangeNotifier {
   List<double>? _destTone;
   final Map<String, List<double>> _sourceTones = <String, List<double>>{};
   RenderResult? output;
+  AudioRecorder? _recorder;
+  Timer? _recordTimer;
+  bool recording = false;
+  int recordSeconds = 0;
 
   bool get canEnroll => modelsReady && referencePath != null && !busy;
   bool get canGenerate =>
@@ -133,6 +139,68 @@ class CloneController extends ChangeNotifier {
       downloading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> startRecording() async {
+    if (recording || busy) return;
+    _recorder ??= AudioRecorder();
+    if (!await _recorder!.hasPermission()) {
+      error = 'မိုက်ခရိုဖုန် ခွင့်ပြုချက် လိုအပ်ပါသည်။';
+      notifyListeners();
+      return;
+    }
+    try {
+      final String dir = await engine.filesDir();
+      final Directory refs = Directory('$dir/clone_refs');
+      await refs.create(recursive: true);
+      final String path =
+          '${refs.path}/record-${DateTime.now().millisecondsSinceEpoch}.wav';
+      await _recorder!.start(
+        const RecordConfig(
+          encoder: AudioEncoder.wav,
+          sampleRate: 24000,
+          numChannels: 1,
+          bitRate: 256000,
+        ),
+        path: path,
+      );
+      recording = true;
+      recordSeconds = 0;
+      error = null;
+      notice = null;
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+        recordSeconds++;
+        if (recordSeconds >= 30) {
+          stopRecording();
+        } else {
+          notifyListeners();
+        }
+      });
+      notifyListeners();
+    } on Object catch (exception) {
+      recording = false;
+      error = 'အသံ ဖမ်းယူ၍ မရပါ - $exception';
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopRecording() async {
+    if (!recording) return;
+    _recordTimer?.cancel();
+    _recordTimer = null;
+    recording = false;
+    try {
+      final String? path = await _recorder?.stop();
+      if (path != null && path.isNotEmpty) {
+        referencePath = path;
+        referenceName = 'Recorded reference (${recordSeconds}s)';
+        notice = 'Reference အသံ ဖမ်းယူပြီးပါပြီ (${recordSeconds}s)';
+      }
+    } on Object catch (exception) {
+      error = 'အသံ သိမ်း၍ မရပါ - $exception';
+    }
+    notifyListeners();
   }
 
   Future<void> pickReference() async {
@@ -322,6 +390,8 @@ class CloneController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _recordTimer?.cancel();
+    _recorder?.dispose();
     _subscription?.cancel();
     super.dispose();
   }

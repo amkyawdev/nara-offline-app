@@ -210,6 +210,25 @@ class _ClonePageState extends State<ClonePage> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: c.busy
+                  ? null
+                  : (c.recording ? c.stopRecording : c.startRecording),
+              icon: Icon(
+                c.recording ? Icons.stop_circle_rounded : Icons.mic_rounded,
+                size: 18,
+                color: c.recording ? p.gold : null,
+              ),
+              label: Text(
+                c.recording
+                    ? '${l.recordingReference} ${c.recordSeconds}s · ${l.stopRecording}'
+                    : l.recordReference,
+              ),
+            ),
+          ),
         ],
       ),
     );

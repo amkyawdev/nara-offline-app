@@ -13,6 +13,8 @@ import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/utils/srt_parser.dart';
+import 'package:nara_tts/core/utils/subtitle_codec.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
@@ -21,6 +23,7 @@ class RecapController extends ChangeNotifier {
   RecapController({
     required this.studio,
     required this.quota,
+    required this.activation,
     NaraEngine? engine,
     PlatformBridge? bridge,
   })  : engine = engine ?? NaraEngine(),
@@ -28,6 +31,7 @@ class RecapController extends ChangeNotifier {
 
   final StudioController studio;
   final QuotaService quota;
+  final ActivationController activation;
   final NaraEngine engine;
   final PlatformBridge _bridge;
   StreamSubscription<EngineEvent>? _subscription;
@@ -43,6 +47,7 @@ class RecapController extends ChangeNotifier {
   int videoDurationMs = 0;
   int videoWidth = 0;
   int videoHeight = 0;
+  bool videoHasAudio = true;
   String? srtName;
   List<SrtCue> cues = const <SrtCue>[];
   List<SrtCue> selectedCues = const <SrtCue>[];
@@ -58,9 +63,22 @@ class RecapController extends ChangeNotifier {
   String title = '';
   String watermark = 'ZERO ONNX';
   bool narrationEnabled = true;
+  String subtitlePosition = 'bottom';
+  String subtitleAlign = 'center';
+  double subtitleSize = 0.052;
+  int subtitleMaxLines = 2;
+  double backgroundOpacity = 0.55;
+  int textColor = 0xFFFFFFFF;
+  int backgroundColor = 0xFF000000;
+  int outlineColor = 0xFF000000;
+  SubtitleFormat subtitleFormat = SubtitleFormat.srt;
 
   double renderProgress = 0;
   String renderStage = '';
+  bool asrReady = false;
+  bool asrDownloading = false;
+  double asrProgress = 0;
+  String asrStage = '';
   RecapRenderResult? output;
   String? srtPath;
   String? jobPath;
@@ -107,6 +125,8 @@ class RecapController extends ChangeNotifier {
       if (prompts.isNotEmpty) {
         selectPrompt(prompts.first.id);
       }
+      final AsrStatus status = await engine.asrStatus();
+      asrReady = status.ready;
       _subscription ??= engine.events.listen(_onEvent);
     } on Object catch (exception) {
       error = 'Recap catalog ဖတ်၍ မရပါ - $exception';
@@ -121,6 +141,18 @@ class RecapController extends ChangeNotifier {
       final int percent = (event.index ?? 0).clamp(0, 100);
       renderProgress = percent / 100;
       renderStage = event.message ?? '';
+      notifyListeners();
+    } else if (event.type == 'asrDownload') {
+      asrDownloading = true;
+      final int total = event.bytesTotal ?? 0;
+      final int done = event.done ?? 0;
+      asrProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0;
+      asrStage = event.file ?? '';
+      notifyListeners();
+    } else if (event.type == 'asrProgress') {
+      final int percent = (event.index ?? 0).clamp(0, 100);
+      asrProgress = percent / 100;
+      asrStage = event.message ?? '';
       notifyListeners();
     }
   }
@@ -140,6 +172,7 @@ class RecapController extends ChangeNotifier {
         videoDurationMs = info.durationMs;
         videoWidth = info.width;
         videoHeight = info.height;
+        videoHasAudio = info.hasAudio;
         if (cues.isNotEmpty) _selectCues();
         notifyListeners();
       } on Object {
@@ -173,6 +206,18 @@ class RecapController extends ChangeNotifier {
       return;
     }
     if (busy) return;
+    if (activation.paymentStatus != 'approved') {
+      error = 'ဤစနစ်ကို payment approved ဖြစ်သူများသာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။';
+      notifyListeners();
+      return;
+    }
+    final QuotaResult allowed =
+        await quota.consume(QuotaFeature.subtitleExtract);
+    if (!allowed.allowed) {
+      error = 'ယနေ့ စာတန်းထိုး ဆွဲထုတ်ခွင့် ၅ ကြိမ် ပြည့်ပါပြီ။ မနက်ဖန် ပြန်ကြိုးစားပါ။';
+      notifyListeners();
+      return;
+    }
     busy = true;
     error = null;
     notice = null;
@@ -180,6 +225,7 @@ class RecapController extends ChangeNotifier {
     try {
       final List<EmbeddedSubtitle> found = await engine.extractSubtitles(uri);
       if (found.isEmpty) {
+        await quota.refund(QuotaFeature.subtitleExtract);
         error = 'ဗီဒီယိုထဲမှာ စာတန်းထိုး မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
         return;
       }
@@ -197,9 +243,80 @@ class RecapController extends ChangeNotifier {
       _selectCues();
       notice = '${cues.length} cues found in the video';
     } on Object catch (exception) {
+      await quota.refund(QuotaFeature.subtitleExtract);
       error = 'စာတန်းထိုး ယူ၍ မရပါ - $exception';
     } finally {
       busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> transcribeAudio() async {
+    final String? uri = videoUri;
+    if (uri == null) {
+      error = 'ဗီဒီယို ဖိုင် အရင်ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
+    if (busy) return;
+    if (activation.paymentStatus != 'approved') {
+      error = 'ဤစနစ်ကို payment approved ဖြစ်သူများသာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။';
+      notifyListeners();
+      return;
+    }
+    final QuotaResult allowed =
+        await quota.consume(QuotaFeature.subtitleExtract);
+    if (!allowed.allowed) {
+      error = 'ယနေ့ စာတန်းထိုး ဆွဲထုတ်ခွင့် ၅ ကြိမ် ပြည့်ပါပြီ။ မနက်ဖန် ပြန်ကြိုးစားပါ။';
+      notifyListeners();
+      return;
+    }
+    busy = true;
+    error = null;
+    notice = null;
+    asrProgress = 0;
+    asrStage = 'Preparing';
+    notifyListeners();
+    try {
+      if (!asrReady) {
+        asrDownloading = true;
+        asrStage = 'Downloading ASR model';
+        notifyListeners();
+        final AsrStatus status = await engine.downloadAsrModels();
+        asrReady = status.ready;
+        asrDownloading = false;
+        if (!asrReady) {
+          await quota.refund(QuotaFeature.subtitleExtract);
+          error = 'ASR မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
+          return;
+        }
+      }
+      final List<EmbeddedSubtitle> found = await engine.transcribeVideo(uri);
+      if (found.isEmpty) {
+        await quota.refund(QuotaFeature.subtitleExtract);
+        error = 'ဗီဒီယိုထဲမှာ စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+        return;
+      }
+      cues = found
+          .asMap()
+          .entries
+          .map((MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
+                index: entry.key + 1,
+                startMs: entry.value.startMs,
+                endMs: entry.value.endMs,
+                text: entry.value.text,
+              ))
+          .toList(growable: false);
+      srtName = 'ASR transcription';
+      _selectCues();
+      notice = '${cues.length} cues transcribed on-device';
+    } on Object catch (exception) {
+      await quota.refund(QuotaFeature.subtitleExtract);
+      error = 'စကားသံ မှ စာတန်းထိုး ထုတ်၍ မရပါ - $exception';
+    } finally {
+      busy = false;
+      asrDownloading = false;
+      asrStage = '';
       notifyListeners();
     }
   }
@@ -271,6 +388,46 @@ class RecapController extends ChangeNotifier {
 
   void setNarration(bool value) {
     narrationEnabled = value;
+    notifyListeners();
+  }
+
+  void setSubtitlePosition(String value) {
+    subtitlePosition = value;
+    notifyListeners();
+  }
+
+  void setSubtitleAlign(String value) {
+    subtitleAlign = value;
+    notifyListeners();
+  }
+
+  void setSubtitleSize(double value) {
+    subtitleSize = value.clamp(0.03, 0.10);
+    notifyListeners();
+  }
+
+  void setSubtitleMaxLines(int value) {
+    subtitleMaxLines = value.clamp(1, 3);
+    notifyListeners();
+  }
+
+  void setBackgroundOpacity(double value) {
+    backgroundOpacity = value.clamp(0.0, 1.0);
+    notifyListeners();
+  }
+
+  void setTextColor(int value) {
+    textColor = value;
+    notifyListeners();
+  }
+
+  void setBackgroundColor(int value) {
+    backgroundColor = value;
+    notifyListeners();
+  }
+
+  void setSubtitleFormat(SubtitleFormat value) {
+    subtitleFormat = value;
     notifyListeners();
   }
 
@@ -421,13 +578,20 @@ class RecapController extends ChangeNotifier {
         narrationPath: narrationPath,
         narrationMs: narrationMs,
         fontAsset: font.asset,
-        subtitleScale: 1.0,
-        textColor: 0xFFFFFFFF,
-        backgroundColor: 0x8C000000,
-        outlineColor: 0xFF000000,
+        subtitlePosition: subtitlePosition,
+        subtitleAlign: subtitleAlign,
+        subtitleSize: subtitleSize,
+        subtitleMaxLines: subtitleMaxLines,
+        backgroundOpacity: backgroundOpacity,
+        textColor: textColor,
+        backgroundColor: backgroundColor,
+        outlineColor: outlineColor,
+        sourceWidth: videoWidth,
+        sourceHeight: videoHeight,
+        sourceHasAudio: videoHasAudio,
         effects: selectedEffectIds.toList(growable: false),
       );
-      srtPath = _writeRecapSrt(
+      srtPath = _writeRecapSubtitle(
         dir: dir,
         stamp: stamp,
         seconds: totalMs / 1000,
@@ -461,7 +625,7 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _writeRecapSrt({
+  String _writeRecapSubtitle({
     required String dir,
     required int stamp,
     required double seconds,
@@ -471,23 +635,27 @@ class RecapController extends ChangeNotifier {
       (int sum, SrtCue cue) => sum + cue.text.length,
     );
     final int totalMs = (seconds * 1000).round().clamp(1, 1 << 30);
-    final StringBuffer buffer = StringBuffer();
+    final List<SrtCue> timed = <SrtCue>[];
+    var index = 1;
     var cursor = 0;
-    for (var i = 0; i < selectedCues.length; i++) {
-      final SrtCue cue = selectedCues[i];
+    for (final SrtCue cue in selectedCues) {
       final int duration =
           (totalMs * cue.text.length / totalChars).round().clamp(1, totalMs);
       final int end = (cursor + duration).clamp(cursor + 1, totalMs);
-      buffer
-        ..writeln(i + 1)
-        ..writeln('${formatSrtTime(cursor)} --> ${formatSrtTime(end)}')
-        ..writeln(cue.text)
-        ..writeln();
+      timed.add(SrtCue(
+        index: index++,
+        startMs: cursor,
+        endMs: end,
+        text: cue.text,
+      ));
       cursor = end;
     }
-    final File file = File('$dir/exports/recap-$stamp.srt');
+    final File file =
+        File('$dir/exports/recap-$stamp.${subtitleFormat.extension}');
     file.parent.createSync(recursive: true);
-    file.writeAsStringSync(buffer.toString());
+    file.writeAsStringSync(
+      encodeSubtitle(timed, subtitleFormat, title: title),
+    );
     return file.path;
   }
 
@@ -513,6 +681,7 @@ class RecapController extends ChangeNotifier {
       'effects': selectedEffectIds.toList(growable: false),
       'narration': narrationPath != null,
       'narrationMs': narrationMs,
+      'subtitleFormat': subtitleFormat.name,
       'segments': selectedCues
           .map((SrtCue cue) => <String, Object?>{
                 'startMs': cue.startMs,
@@ -551,8 +720,8 @@ class RecapController extends ChangeNotifier {
     if (srt != null) {
       saved.add(await engine.saveToDownloads(
         path: srt,
-        displayName: 'zero-recap-$stamp.srt',
-        mimeType: 'application/x-subrip',
+        displayName: 'zero-recap-$stamp.${subtitleFormat.extension}',
+        mimeType: subtitleFormat.mimeType,
       ));
     }
     final String? job = jobPath;

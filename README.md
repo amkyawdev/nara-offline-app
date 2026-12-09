@@ -33,6 +33,7 @@ allowance is:
 - **TTS generation:** 4
 - **Voice Clone:** 3
 - **Recap:** 1
+- **Embedded subtitles / on-device ASR:** 5 per day, payment-approved accounts only
 
 A new admin approval code issues a new license and resets the free allowance.
 
@@ -52,15 +53,28 @@ A new admin approval code issues a new license and resets the free allowance.
 - Timbre only: pronunciation and accent stay with Nara
 
 ### Offline Recap
-- Import a local video and an SRT file, or extract the video's embedded subtitles
+- Import a local video and an SRT file, extract the video's embedded subtitles,
+  or transcribe the audio **on-device** with the Burmese ASR model
 - Select evenly spaced cues for the target recap length
 - Render an MP4 on the phone: cuts, burned subtitles, title and watermark
 - Add Nara narration mixed under the selected segments
 - Zero ONNX **Prompt Gallery** (10 presets with demo previews) and **Effects & Motion**
+- Subtitle editor: position, alignment, size, max lines, text colour, background
+  colour and opacity, plus four fonts
+- In-app video player for the source clip, prompt demos and the rendered MP4
 - Four subtitle fonts, 720 × 1280 or 1080 × 1920 output
-- Also exports the recap SRT and a versioned pipeline-job JSON
+- Export subtitles as SRT, ASS or VTT, plus a versioned pipeline-job JSON
 - Source video is not modified; everything runs offline after the voice is installed
 - **Watermark editing is unlocked only after the payment is approved**
+
+### Offline Burmese ASR
+- `freococo` Myanmar ASR ONNX (about 78 MB) downloads once and runs on the phone
+- The video's audio is decoded with MediaCodec, resampled to 16 kHz and decoded
+  with CTC into syllable timings
+- **Embedded subtitle extraction and ASR are payment-only and limited to 5
+  runs per day**; free Get Started accounts cannot use them
+- tx3g/ASS/VTT/SRT embedded tracks are read from the video; the sidecar is
+  exported as SRT, ASS or VTT
 
 ### Account and device lock
 - Account page from Get Started and Settings: email, USER_ID, plan, expiry,

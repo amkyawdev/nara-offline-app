@@ -78,16 +78,19 @@ class VideoInfo {
     required this.durationMs,
     required this.width,
     required this.height,
+    required this.hasAudio,
   });
 
   final int durationMs;
   final int width;
   final int height;
+  final bool hasAudio;
 
   factory VideoInfo.fromMap(Map<Object?, Object?> map) => VideoInfo(
         durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
         width: (map['width'] as num?)?.toInt() ?? 0,
         height: (map['height'] as num?)?.toInt() ?? 0,
+        hasAudio: map['hasAudio'] == true,
       );
 }
 
@@ -108,6 +111,16 @@ class EmbeddedSubtitle {
         endMs: (map['endMs'] as num?)?.toInt() ?? 0,
         text: '${map['text'] ?? ''}',
       );
+}
+
+/// Whether the on-device Burmese ASR model is installed.
+class AsrStatus {
+  const AsrStatus({required this.ready});
+
+  final bool ready;
+
+  factory AsrStatus.fromMap(Map<Object?, Object?> map) =>
+      AsrStatus(ready: map['ready'] == true);
 }
 
 /// Playback / synthesis state pushed from the native engine.
@@ -417,10 +430,17 @@ class NaraEngine {
     String? narrationPath,
     int narrationMs = 0,
     String? fontAsset,
-    double subtitleScale = 1.0,
+    String subtitlePosition = 'bottom',
+    String subtitleAlign = 'center',
+    double subtitleSize = 0.052,
+    int subtitleMaxLines = 2,
+    double backgroundOpacity = 0.55,
     int textColor = 0xFFFFFFFF,
-    int backgroundColor = 0x00000000,
+    int backgroundColor = 0xFF000000,
     int outlineColor = 0xFF000000,
+    int sourceWidth = 0,
+    int sourceHeight = 0,
+    bool sourceHasAudio = true,
     List<String> effects = const <String>[],
   }) async {
     final Map<Object?, Object?>? raw =
@@ -437,10 +457,17 @@ class NaraEngine {
         'narrationPath': narrationPath,
         'narrationMs': narrationMs,
         'fontAsset': fontAsset,
-        'subtitleScale': subtitleScale,
+        'subtitlePosition': subtitlePosition,
+        'subtitleAlign': subtitleAlign,
+        'subtitleSize': subtitleSize,
+        'subtitleMaxLines': subtitleMaxLines,
+        'backgroundOpacity': backgroundOpacity,
         'textColor': textColor,
         'backgroundColor': backgroundColor,
         'outlineColor': outlineColor,
+        'sourceWidth': sourceWidth,
+        'sourceHeight': sourceHeight,
+        'sourceHasAudio': sourceHasAudio,
         'effects': effects,
       },
     );
@@ -454,6 +481,30 @@ class NaraEngine {
   }
 
   Future<void> cancelRecap() => _channel.invokeMethod<void>('cancelRecap');
+
+  Future<AsrStatus> asrStatus() async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>('asrStatus');
+    return AsrStatus.fromMap(raw ?? const <Object?, Object?>{});
+  }
+
+  Future<AsrStatus> downloadAsrModels() async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>('downloadAsrModels');
+    return AsrStatus.fromMap(raw ?? const <Object?, Object?>{});
+  }
+
+  /// Transcribe the video's audio track on-device (Burmese ASR).
+  Future<List<EmbeddedSubtitle>> transcribeVideo(String videoUri) async {
+    final List<Object?>? raw = await _channel.invokeListMethod<Object?>(
+      'transcribeVideo',
+      <String, Object?>{'videoUri': videoUri},
+    );
+    return (raw ?? const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
+        .map(EmbeddedSubtitle.fromMap)
+        .toList(growable: false);
+  }
 
   /// Start playing a rendered WAV/MP3 file from the beginning.
   Future<PlaybackState> playFile(String path) async => PlaybackState.fromMap(

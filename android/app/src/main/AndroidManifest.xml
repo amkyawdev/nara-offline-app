@@ -2,6 +2,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Voice packs are downloaded once from the model repository. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Voice Clone can record a 5–10 second reference on the phone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- Optional: read audio files from shared storage (Settings -> Storage). -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <uses-permission

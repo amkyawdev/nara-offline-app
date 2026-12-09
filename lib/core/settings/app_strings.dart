@@ -314,6 +314,9 @@ class L10n {
   String get downloadCloneModels => t('Clone မော်ဒယ် ဒေါင်းလုပ်မည်', 'Download clone models');
   String get cloneModelsReady => t('Clone မော်ဒယ်များ အဆင်သင့်', 'Clone models ready');
   String get pickReference => t('Reference WAV ရွေးမည်', 'Pick reference WAV');
+  String get recordReference => t('အသံ ဖမ်းယူမည်', 'Record reference');
+  String get stopRecording => t('ဖမ်းယူမှု ရပ်မည်', 'Stop recording');
+  String get recordingReference => t('ဖမ်းယူနေသည်', 'Recording');
   String get referenceSelected => t('ရွေးထားသော Reference', 'Selected reference');
   String get enrollVoice => t('အသံ မှတ်သားမည်', 'Enroll voice');
   String get enrolling => t('အသံ မှတ်သားနေသည်…', 'Enrolling…');
@@ -346,6 +349,18 @@ class L10n {
   String get importSrt => t('SRT တင်မည်', 'Import SRT');
   String get extractSubtitles =>
       t('ဗီဒီယိုမှ စာတန်းထိုး ယူမည်', 'Extract from video');
+  String get extractRemaining =>
+      t('ယနေ့ ကျန်ရှိ ဆွဲထုတ်ခွင့်', 'Extractions left today');
+  String get transcribeAudio =>
+      t('စကားသံမှ စာတန်းထိုး ထုတ်မည်', 'Transcribe audio (offline)');
+  String get downloadAsrModel =>
+      t('ASR မော်ဒယ် ဒေါင်းလုပ် (၇၈ MB)', 'Download ASR model (78 MB)');
+  String get asrModelNote => t(
+        'မြန်မာ စကားသံမှ စာတန်းထိုးထုတ်သည့် ONNX မော်ဒယ် — ပထမအကြိမ် ၇၈ MB ဒေါင်းလုပ်ရပါမည်။',
+        'Burmese speech-to-subtitle ONNX model — the first run downloads about 78 MB.',
+      );
+  String get asrTranscribing =>
+      t('စကားသံမှ စာတန်းထိုး ထုတ်နေသည်…', 'Transcribing audio…');
   String get noSrt => t('SRT ဖိုင် တင်ထားခြင်း မရှိပါ', 'No SRT imported yet');
   String get recapTarget => t('Recap အရှည် (စက္ကန့်)', 'Recap length (seconds)');
   String get recapScript => t('Recap စာသား', 'Recap script');
@@ -364,6 +379,29 @@ class L10n {
   String get effectsMotion => t('Effects & Motion', 'Effects & Motion');
   String get styleOptions => t('စတိုင် ရွေးချယ်မှု', 'Style');
   String get subtitleFont => t('စာတန်းထိုး ဖောင့်', 'Subtitle font');
+  String get subtitleStyle => t('စာတန်းထိုး စတိုင်', 'Subtitle style');
+  String get subtitlePosition => t('အနေအထား', 'Position');
+  String get subtitleAlign => t('ညီညာမှု', 'Alignment');
+  String get subtitleSize => t('အရွယ်အစား', 'Size');
+  String get subtitleMaxLines => t('အများဆုံး လိုင်း', 'Max lines');
+  String get subtitleFormat => t('စာတန်းထိုး ဖိုင် အမျိုးအစား', 'Subtitle file format');
+  String get formatSrt => 'SRT';
+  String get formatAss => 'ASS';
+  String get formatVtt => 'VTT';
+  String get textColor => t('စာသား အရောင်', 'Text colour');
+  String get backgroundColor => t('နောက်ခံ အရောင်', 'Background');
+  String get backgroundOpacity => t('နောက်ခံ အလင်း/အမှောင်', 'Background opacity');
+  String get positionBottom => t('အောက်ခြေ', 'Bottom');
+  String get positionMiddle => t('အလယ်', 'Middle');
+  String get positionTop => t('ထိပ်', 'Top');
+  String get alignLeft => t('ဘယ်', 'Left');
+  String get alignCenter => t('အလယ်', 'Center');
+  String get alignRight => t('ညာ', 'Right');
+  String get colourWhite => t('အဖြူ', 'White');
+  String get colourYellow => t('အဝါ', 'Yellow');
+  String get colourBlack => t('အမည်း', 'Black');
+  String get colourPurple => t('ခရမ်း', 'Purple');
+  String get colourTransparent => t('အကြည်', 'Transparent');
   String get outputSize => t('ထွက်ရှိ ဗီဒီယို အရွယ်', 'Output size');
   String get recapTitleLabel => t('ခေါင်းစဉ်', 'Title');
   String get watermarkLabel => t('Watermark', 'Watermark');

@@ -136,6 +136,7 @@ class _StudioScreenState extends State<StudioScreen> {
                       _Header(
                         controller: controller,
                         onManageVoices: _openVoices,
+                        onExport: _exportWithQuota,
                       ),
                       const SizedBox(height: 16),
                       if (!controller.hasVoice)
@@ -199,10 +200,15 @@ class _OpeningView extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.controller, required this.onManageVoices});
+  const _Header({
+    required this.controller,
+    required this.onManageVoices,
+    required this.onExport,
+  });
 
   final StudioController controller;
   final VoidCallback onManageVoices;
+  final VoidCallback onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -240,6 +246,12 @@ class _Header extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              IconButton(
+                onPressed:
+                    controller.planned.isEmpty || controller.busy ? null : onExport,
+                tooltip: l.exportBoth,
+                icon: Icon(Icons.download_rounded, color: p.onTeal),
+              ),
               IconButton(
                 onPressed: onManageVoices,
                 tooltip: l.manageVoicesTooltip,

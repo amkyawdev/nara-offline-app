@@ -6,19 +6,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.TextPaint
-import android.text.style.BackgroundColorSpan
-import android.text.style.ForegroundColorSpan
-import android.text.style.MetricAffectingSpan
-import android.text.style.StyleSpan
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
@@ -31,8 +26,6 @@ import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.StaticOverlaySettings
-import androidx.media3.effect.TextOverlay
-import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -45,11 +38,16 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.min
 
 /**
  * Renders the offline recap MP4 with Media3 Transformer: cuts the selected
  * segments, burns subtitles/title/watermark, mixes the Nara narration and
  * applies the chosen colour/motion effects. No network access.
+ *
+ * Subtitles are drawn into a full-frame bitmap overlay so the layout, size,
+ * colour and background can be controlled precisely; the bitmap is scaled by
+ * the final Presentation effect, matching the Media3 demo effect order.
  */
 @OptIn(UnstableApi::class)
 class RecapRenderer(private val context: Context) {
@@ -67,10 +65,17 @@ class RecapRenderer(private val context: Context) {
         val narrationPath: String?,
         val narrationMs: Long,
         val fontAsset: String?,
-        val subtitleScale: Float,
-        val textColor: Int,
-        val backgroundColor: Int,
-        val outlineColor: Int,
+        val subtitlePosition: String = "bottom",
+        val subtitleAlign: String = "center",
+        val subtitleSize: Float = 0.052f,
+        val subtitleMaxLines: Int = 2,
+        val backgroundOpacity: Float = 0.55f,
+        val textColor: Int = Color.WHITE,
+        val backgroundColor: Int = Color.BLACK,
+        val outlineColor: Int = Color.BLACK,
+        val sourceWidth: Int = 0,
+        val sourceHeight: Int = 0,
+        val sourceHasAudio: Boolean = true,
         val effects: List<String>,
         val onProgress: (Int, String) -> Unit,
     )
@@ -89,7 +94,15 @@ class RecapRenderer(private val context: Context) {
         require(request.segments.isNotEmpty()) { "no recap segments" }
         val totalMs = request.segments.sumOf { (it.endMs - it.startMs).coerceAtLeast(1) }
         val font = loadFont(request.fontAsset)
-        val overlays = buildSharedOverlays(request, font)
+        val sourceW = if (request.sourceWidth > 0) request.sourceWidth else request.width
+        val sourceH = if (request.sourceHeight > 0) request.sourceHeight else request.height
+        val outScale = min(
+            request.width.toFloat() / sourceW,
+            request.height.toFloat() / sourceH,
+        ).coerceAtLeast(0.01f)
+        val overlayW = min(sourceW, 720).coerceAtLeast(1)
+        val overlayH = (sourceH.toLong() * overlayW / sourceW).toInt().coerceAtLeast(1)
+        val k = overlayW.toFloat() / sourceW
 
         val videoItems = request.segments.mapIndexed { index, segment ->
             val mediaItem = MediaItem.Builder()
@@ -107,12 +120,28 @@ class RecapRenderer(private val context: Context) {
                 .setEffects(
                     Effects(
                         emptyList<AudioProcessor>(),
-                        buildEffects(request, segment, index, font, overlays),
+                        buildEffects(
+                            request = request,
+                            segment = segment,
+                            index = index,
+                            font = font,
+                            overlayW = overlayW,
+                            overlayH = overlayH,
+                            k = k,
+                            outScale = outScale,
+                        ),
                     ),
                 )
                 .build()
         }
-        val sequences = mutableListOf(EditedMediaItemSequence.Builder(videoItems).build())
+        val sequences = mutableListOf<EditedMediaItemSequence>()
+        sequences.add(
+            if (request.narrationPath != null || !request.sourceHasAudio) {
+                EditedMediaItemSequence.withVideoFrom(videoItems)
+            } else {
+                EditedMediaItemSequence.withAudioAndVideoFrom(videoItems)
+            },
+        )
         if (request.narrationPath != null) {
             val narration = EditedMediaItem.Builder(
                 MediaItem.Builder()
@@ -126,7 +155,8 @@ class RecapRenderer(private val context: Context) {
             )
                 .setRemoveVideo(true)
                 .build()
-            val audio = EditedMediaItemSequence.Builder(narration)
+            val audio = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+            audio.addItem(narration)
             val gap = totalMs - request.narrationMs
             if (gap > 0) audio.addGap(gap * 1000)
             sequences.add(audio.build())
@@ -158,7 +188,11 @@ class RecapRenderer(private val context: Context) {
                             exportResult: ExportResult,
                             exportException: ExportException,
                         ) {
-                            failure = exportException
+                            failure = IOException(
+                                "Media3 ${exportException.getErrorCodeName()}: " +
+                                    (exportException.message ?: "export failed"),
+                                exportException,
+                            )
                             latch.countDown()
                         }
                     })
@@ -219,7 +253,10 @@ class RecapRenderer(private val context: Context) {
         segment: Segment,
         index: Int,
         font: Typeface?,
-        shared: List<TextureOverlay>,
+        overlayW: Int,
+        overlayH: Int,
+        k: Float,
+        outScale: Float,
     ): List<Effect> {
         val effects = mutableListOf<Effect>()
         val selected = request.effects.toSet()
@@ -256,6 +293,27 @@ class RecapRenderer(private val context: Context) {
         if ("impact_frame" in selected) {
             effects.add(Contrast(1.45f))
         }
+        if ("kinetic_hook" in selected) {
+            effects.add(ScaleAndRotateTransformation.Builder().setScale(1.06f, 1.06f).build())
+        }
+
+        val overlay = buildOverlayBitmap(
+            request = request,
+            segment = segment,
+            index = index,
+            font = font,
+            overlayW = overlayW,
+            overlayH = overlayH,
+            k = k,
+            outScale = outScale,
+        )
+        if (overlay != null) {
+            effects.add(
+                OverlayEffect(
+                    listOf(BitmapOverlay.createStaticBitmapOverlay(overlay, fullFrameSettings())),
+                ),
+            )
+        }
         effects.add(
             Presentation.createForWidthAndHeight(
                 request.width,
@@ -263,219 +321,274 @@ class RecapRenderer(private val context: Context) {
                 Presentation.LAYOUT_SCALE_TO_FIT,
             ),
         )
-        if ("kinetic_hook" in selected) {
-            effects.add(ScaleAndRotateTransformation.Builder().setScale(1.06f, 1.06f).build())
-        }
-
-        val overlays = mutableListOf<TextureOverlay>()
-        overlays.addAll(shared)
-        if (segment.text.isNotBlank()) {
-            val giant = "giant_captions" in selected
-            overlays.add(
-                textOverlay(
-                    text = segment.text,
-                    font = font,
-                    sizePx = request.width * (if (giant) 0.085f else 0.052f) *
-                        request.subtitleScale,
-                    color = request.textColor,
-                    backgroundColor = request.backgroundColor,
-                    outlineColor = request.outlineColor,
-                    anchorX = 0f,
-                    anchorY = if (giant) -0.55f else -0.82f,
-                    maxWidthPx = request.width * 0.92f,
-                    bold = true,
-                ),
-            )
-        }
-        if (index == 0 && request.title.isNotBlank()) {
-            overlays.add(
-                textOverlay(
-                    text = request.title,
-                    font = font,
-                    sizePx = request.width * 0.066f,
-                    color = request.textColor,
-                    backgroundColor = request.backgroundColor,
-                    outlineColor = request.outlineColor,
-                    anchorX = 0f,
-                    anchorY = 0.72f,
-                    maxWidthPx = request.width * 0.9f,
-                    bold = true,
-                ),
-            )
-        }
-        if ("prompt_bar" in selected) {
-            overlays.add(
-                textOverlay(
-                    text = "ZERO RECAP",
-                    font = font,
-                    sizePx = request.width * 0.032f,
-                    color = request.textColor,
-                    backgroundColor = request.backgroundColor,
-                    outlineColor = request.outlineColor,
-                    anchorX = 0f,
-                    anchorY = 0.9f,
-                    maxWidthPx = request.width * 0.9f,
-                    bold = true,
-                ),
-            )
-        }
-        if ("comment_cta" in selected) {
-            overlays.add(
-                textOverlay(
-                    text = "Follow for more recaps",
-                    font = font,
-                    sizePx = request.width * 0.034f,
-                    color = request.textColor,
-                    backgroundColor = request.backgroundColor,
-                    outlineColor = request.outlineColor,
-                    anchorX = 0f,
-                    anchorY = -0.62f,
-                    maxWidthPx = request.width * 0.9f,
-                    bold = true,
-                ),
-            )
-        }
-        if (overlays.isNotEmpty()) effects.add(OverlayEffect(overlays))
         return effects
     }
 
-    private fun buildSharedOverlays(request: Request, font: Typeface?): List<TextureOverlay> {
-        val overlays = mutableListOf<TextureOverlay>()
+    private fun buildOverlayBitmap(
+        request: Request,
+        segment: Segment,
+        index: Int,
+        font: Typeface?,
+        overlayW: Int,
+        overlayH: Int,
+        k: Float,
+        outScale: Float,
+    ): Bitmap? {
         val selected = request.effects.toSet()
-        if (request.watermark.isNotBlank()) {
-            overlays.add(
-                textOverlay(
-                    text = request.watermark,
-                    font = font,
-                    sizePx = request.width * 0.026f,
-                    color = Color.argb(220, 255, 255, 255),
-                    backgroundColor = Color.TRANSPARENT,
-                    outlineColor = Color.argb(180, 0, 0, 0),
-                    anchorX = 0.82f,
-                    anchorY = 0.92f,
-                    maxWidthPx = request.width * 0.5f,
-                    bold = false,
-                ),
-            )
-        }
+        var drawn = false
+        val bitmap = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val margin = overlayW * 0.06f
+
         if ("playing_grid" in selected) {
-            overlays.add(
-                BitmapOverlay.createStaticBitmapOverlay(
-                    gridBitmap(request.width, request.height),
-                    fullFrameSettings(),
-                ),
-            )
+            drawGrid(canvas, overlayW, overlayH)
+            drawn = true
         }
         if ("video_overlay" in selected) {
-            overlays.add(
-                BitmapOverlay.createStaticBitmapOverlay(
-                    vignetteBitmap(request.width, request.height),
-                    fullFrameSettings(),
-                ),
-            )
+            drawVignette(canvas, overlayW, overlayH)
+            drawn = true
         }
         if ("particle_effects" in selected) {
-            overlays.add(
-                BitmapOverlay.createStaticBitmapOverlay(
-                    particleBitmap(request.width, request.height),
-                    fullFrameSettings(),
+            drawParticles(canvas, overlayW, overlayH)
+            drawn = true
+        }
+        if (request.watermark.isNotBlank()) {
+            drawTextBlock(
+                canvas = canvas,
+                text = request.watermark,
+                typeface = font,
+                textPx = overlayTextPx(request.width * 0.026f, k, outScale),
+                color = Color.argb(220, 255, 255, 255),
+                outlineColor = Color.argb(180, 0, 0, 0),
+                backgroundColor = Color.TRANSPARENT,
+                backgroundOpacity = 0f,
+                align = "right",
+                position = "top",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.5f,
+                maxLines = 1,
+                bold = false,
+            )
+            drawn = true
+        }
+        if (index == 0 && request.title.isNotBlank()) {
+            drawTextBlock(
+                canvas = canvas,
+                text = request.title,
+                typeface = font,
+                textPx = overlayTextPx(request.width * 0.066f, k, outScale),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = 0.35f,
+                align = "center",
+                position = "top",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.9f,
+                maxLines = 2,
+                bold = true,
+            )
+            drawn = true
+        }
+        if ("prompt_bar" in selected) {
+            drawTextBlock(
+                canvas = canvas,
+                text = "ZERO RECAP",
+                typeface = font,
+                textPx = overlayTextPx(request.width * 0.032f, k, outScale),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = 0.45f,
+                align = "center",
+                position = "top",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.9f,
+                maxLines = 1,
+                bold = true,
+            )
+            drawn = true
+        }
+        if ("comment_cta" in selected) {
+            drawTextBlock(
+                canvas = canvas,
+                text = "Follow for more recaps",
+                typeface = font,
+                textPx = overlayTextPx(request.width * 0.034f, k, outScale),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = 0.45f,
+                align = "center",
+                position = "middle",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.9f,
+                maxLines = 1,
+                bold = true,
+            )
+            drawn = true
+        }
+        if (segment.text.isNotBlank()) {
+            val giant = "giant_captions" in selected
+            drawTextBlock(
+                canvas = canvas,
+                text = segment.text,
+                typeface = font,
+                textPx = overlayTextPx(
+                    request.width * request.subtitleSize * (if (giant) 1.6f else 1f),
+                    k,
+                    outScale,
                 ),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = request.backgroundOpacity,
+                align = request.subtitleAlign,
+                position = if (giant) "middle" else request.subtitlePosition,
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.92f,
+                maxLines = request.subtitleMaxLines,
+                bold = true,
             )
+            drawn = true
         }
-        return overlays
+        return if (drawn) bitmap else {
+            bitmap.recycle()
+            null
+        }
     }
 
-    private fun textOverlay(
+    private fun overlayTextPx(desiredOutputPx: Float, k: Float, outScale: Float): Float =
+        (desiredOutputPx * k / outScale).coerceAtLeast(8f)
+
+    private fun drawTextBlock(
+        canvas: Canvas,
         text: String,
-        font: Typeface?,
-        sizePx: Float,
+        typeface: Typeface?,
+        textPx: Float,
         color: Int,
-        backgroundColor: Int,
         outlineColor: Int,
-        anchorX: Float,
-        anchorY: Float,
-        maxWidthPx: Float,
+        backgroundColor: Int,
+        backgroundOpacity: Float,
+        align: String,
+        position: String,
+        overlayW: Int,
+        overlayH: Int,
+        margin: Float,
+        maxWidth: Float,
+        maxLines: Int,
         bold: Boolean,
-    ): TextOverlay {
-        val wrapped = wrap(text, maxWidthPx, sizePx)
-        val spannable = SpannableString(wrapped)
-        if (font != null) spannable.setSpan(TypefaceCompat(font), 0, wrapped.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (bold) spannable.setSpan(StyleSpan(Typeface.BOLD), 0, wrapped.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        spannable.setSpan(ForegroundColorSpan(color), 0, wrapped.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (Color.alpha(backgroundColor) > 0) {
-            spannable.setSpan(
-                BackgroundColorSpan(backgroundColor),
-                0,
-                wrapped.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+    ) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            textSize = textPx
+            this.color = color
+            isFakeBoldText = bold
+        }
+        val lines = wrapText(text, fill, maxWidth, maxLines)
+        if (lines.isEmpty()) return
+        val lineHeight = textPx * 1.22f
+        val blockWidth = lines.maxOf { fill.measureText(it) }.coerceAtMost(maxWidth)
+        val blockHeight = lineHeight * lines.size
+        val x = when (align) {
+            "left" -> margin
+            "right" -> (overlayW - margin - blockWidth).coerceAtLeast(margin)
+            else -> ((overlayW - blockWidth) / 2f).coerceAtLeast(margin)
+        }
+        val topY = when (position) {
+            "top" -> overlayH * 0.06f
+            "middle" -> (overlayH - blockHeight) / 2f
+            else -> (overlayH * 0.92f - blockHeight).coerceAtLeast(overlayH * 0.4f)
+        }
+
+        if (backgroundOpacity > 0f && Color.alpha(backgroundColor) > 0) {
+            val padX = textPx * 0.35f
+            val padY = textPx * 0.18f
+            val rect = RectF(
+                x - padX,
+                topY - padY,
+                x + blockWidth + padX,
+                topY + blockHeight + padY,
             )
+            val alpha = (Color.alpha(backgroundColor) * backgroundOpacity).toInt()
+                .coerceIn(0, 255)
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.argb(
+                    alpha,
+                    Color.red(backgroundColor),
+                    Color.green(backgroundColor),
+                    Color.blue(backgroundColor),
+                )
+            }
+            canvas.drawRoundRect(rect, textPx * 0.22f, textPx * 0.22f, bg)
         }
-        spannable.setSpan(
-            ShadowSpan(outlineColor, sizePx * 0.06f),
-            0,
-            wrapped.length,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-        val scale = (sizePx / TextOverlay.TEXT_SIZE_PIXELS).coerceAtLeast(0.05f)
-        val settings = StaticOverlaySettings.Builder()
-            .setScale(scale, scale)
-            .setBackgroundFrameAnchor(anchorX, anchorY)
-            .setOverlayFrameAnchor(0f, 0f)
-            .build()
-        return TextOverlay.createStaticTextOverlay(spannable, settings)
+
+        val stroke = Paint(fill).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (textPx * 0.06f).coerceAtLeast(1f)
+            this.color = outlineColor
+        }
+        val baselineOffset = -fill.fontMetrics.top
+        for ((index, line) in lines.withIndex()) {
+            val baseline = topY + baselineOffset + index * lineHeight
+            canvas.drawText(line, x, baseline, stroke)
+            canvas.drawText(line, x, baseline, fill)
+        }
     }
 
-    private fun fullFrameSettings(): StaticOverlaySettings =
-        StaticOverlaySettings.Builder()
-            .setScale(1f, 1f)
-            .setBackgroundFrameAnchor(0f, 0f)
-            .setOverlayFrameAnchor(0f, 0f)
-            .build()
-
-    private fun wrap(text: String, maxWidthPx: Float, sizePx: Float): String {
-        val maxChars = (maxWidthPx / (sizePx * 0.56f)).toInt().coerceIn(8, 80)
+    private fun wrapText(
+        text: String,
+        paint: Paint,
+        maxWidth: Float,
+        maxLines: Int,
+    ): List<String> {
         val clean = text.replace('\n', ' ').trim()
-        if (clean.length <= maxChars) return clean
-        val words = clean.split(' ')
-        if (words.size > 1) {
-            val lines = mutableListOf<String>()
-            val line = StringBuilder()
-            for (word in words) {
-                if (line.isEmpty()) {
-                    line.append(word)
-                } else if (line.length + 1 + word.length <= maxChars) {
-                    line.append(' ').append(word)
-                } else {
-                    lines.add(line.toString())
-                    line.setLength(0)
-                    line.append(word)
+        if (clean.isEmpty()) return emptyList()
+        val lines = mutableListOf<String>()
+        val current = StringBuilder()
+        var lastSpace = -1
+        var truncated = false
+        for (ch in clean) {
+            current.append(ch)
+            if (ch == ' ') lastSpace = current.length - 1
+            if (paint.measureText(current.toString()) > maxWidth && current.length > 1) {
+                val breakAt = if (lastSpace > 0) lastSpace else current.length - 1
+                val line = current.substring(0, breakAt).trim()
+                if (line.isNotEmpty()) lines.add(line)
+                val rest = current.substring(breakAt).trim()
+                current.setLength(0)
+                current.append(rest)
+                lastSpace = -1
+                if (lines.size >= maxLines) {
+                    truncated = true
+                    break
                 }
-                if (lines.size == 2) break
-            }
-            if (line.isNotEmpty() && lines.size < 2) lines.add(line.toString())
-            return lines.joinToString("\n")
-        }
-        val first = clean.take(maxChars)
-        val second = clean.drop(maxChars).take(maxChars - 1)
-        return if (second.isEmpty()) first else "$first\n$second…"
-    }
-
-    private fun loadFont(asset: String?): Typeface? {
-        if (asset.isNullOrBlank()) return null
-        return try {
-            Typeface.createFromAsset(context.assets, "flutter_assets/$asset")
-        } catch (error: Exception) {
-            try {
-                Typeface.createFromAsset(context.assets, asset)
-            } catch (error: Exception) {
-                null
             }
         }
+        if (lines.size < maxLines && current.isNotEmpty()) {
+            lines.add(current.toString().trim())
+        } else if (current.isNotEmpty()) {
+            truncated = true
+        }
+        if (lines.isEmpty()) return listOf(clean.take(1))
+        if (truncated) {
+            val last = lines[lines.lastIndex]
+            lines[lines.lastIndex] = if (last.length > 1) "${last.dropLast(1)}…" else last
+        }
+        return lines.take(maxLines)
     }
 
-    private fun gridBitmap(width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+    private fun drawGrid(canvas: Canvas, width: Int, height: Int) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(64, 255, 255, 255)
             strokeWidth = (width * 0.002f).coerceAtLeast(1f)
@@ -486,12 +599,9 @@ class RecapRenderer(private val context: Context) {
             canvas.drawLine(x, 0f, x, height.toFloat(), paint)
             canvas.drawLine(0f, y, width.toFloat(), y, paint)
         }
-        return bitmap
     }
 
-    private fun vignetteBitmap(width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+    private fun drawVignette(canvas: Canvas, width: Int, height: Int) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 width / 2f,
@@ -503,12 +613,9 @@ class RecapRenderer(private val context: Context) {
             )
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        return bitmap
     }
 
-    private fun particleBitmap(width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+    private fun drawParticles(canvas: Canvas, width: Int, height: Int) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255) }
         val random = java.util.Random(7L)
         val radius = (width * 0.004f).coerceAtLeast(1.5f)
@@ -517,26 +624,25 @@ class RecapRenderer(private val context: Context) {
             val y = random.nextFloat() * height
             canvas.drawCircle(x, y, radius * (0.5f + random.nextFloat()), paint)
         }
-        return bitmap
     }
 
-    private class TypefaceCompat(private val typeface: Typeface) : MetricAffectingSpan() {
-        override fun updateDrawState(tp: TextPaint) {
-            tp.typeface = typeface
-        }
+    private fun fullFrameSettings(): StaticOverlaySettings =
+        StaticOverlaySettings.Builder()
+            .setScale(1f, 1f)
+            .setBackgroundFrameAnchor(0f, 0f)
+            .setOverlayFrameAnchor(0f, 0f)
+            .build()
 
-        override fun updateMeasureState(tp: TextPaint) {
-            tp.typeface = typeface
-        }
-    }
-
-    private class ShadowSpan(private val color: Int, private val radius: Float) : MetricAffectingSpan() {
-        override fun updateDrawState(tp: TextPaint) {
-            tp.setShadowLayer(radius, 0f, 0f, color)
-        }
-
-        override fun updateMeasureState(tp: TextPaint) {
-            tp.setShadowLayer(radius, 0f, 0f, color)
+    private fun loadFont(asset: String?): Typeface? {
+        if (asset.isNullOrBlank()) return null
+        return try {
+            Typeface.createFromAsset(context.assets, "flutter_assets/$asset")
+        } catch (error: Exception) {
+            try {
+                Typeface.createFromAsset(context.assets, asset)
+            } catch (error: Exception) {
+                null
+            }
         }
     }
 }

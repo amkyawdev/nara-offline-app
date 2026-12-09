@@ -22,16 +22,17 @@ import java.util.concurrent.atomic.AtomicLong
 class CloneModelStore(
     val dir: File,
     private val repo: String = DEFAULT_REPO,
+    private val files: List<FileSpec> = FILES,
 ) {
 
-    fun isReady(): Boolean = FILES.all { spec ->
+    fun isReady(): Boolean = files.all { spec ->
         val file = File(dir, spec.name)
         file.isFile && file.length() == spec.bytes
     }
 
     fun ensure(onProgress: (file: String, done: Long, total: Long) -> Unit = { _, _, _ -> }) {
         dir.mkdirs()
-        for (spec in FILES) {
+        for (spec in files) {
             val target = File(dir, spec.name)
             if (target.isFile && target.length() == spec.bytes) continue
             download(spec, target, onProgress)

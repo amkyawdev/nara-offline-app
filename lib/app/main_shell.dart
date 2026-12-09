@@ -36,6 +36,7 @@ class _MainShellState extends State<MainShell> {
   late final RecapController _recap = RecapController(
     studio: _studio,
     quota: _quota,
+    activation: widget.activation,
   );
   int _index = 0;
 

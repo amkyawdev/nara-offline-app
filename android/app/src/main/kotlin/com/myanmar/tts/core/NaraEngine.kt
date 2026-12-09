@@ -75,6 +75,23 @@ class NaraEngine(private val context: Context) :
 
     private val cloneStore = CloneStore(File(context.filesDir, "clones"))
     private val cloneModelStore = CloneModelStore(File(context.filesDir, "clone_models"))
+    private val asrModelStore = CloneModelStore(
+        File(context.filesDir, "asr_models"),
+        "thura2/freococo-myanmar-asr-onnx",
+        listOf(
+            CloneModelStore.FileSpec(
+                "freococo.onnx",
+                78_115_082L,
+                "07f445eb6fd7b558e3d59accd8bdbd579f4af13ef15cd2efb8d271eca0209a3c",
+            ),
+            CloneModelStore.FileSpec(
+                "vocab.json",
+                60_989L,
+                "5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e",
+            ),
+        ),
+    )
+    private val asr = BurmeseAsr(context)
     private val recapRenderer = RecapRenderer(context)
     @Volatile private var toneColorEngine: ToneColorEngine? = null
 
@@ -378,6 +395,38 @@ class NaraEngine(private val context: Context) :
                 val path = call.argument<String>("path")
                 async(result) { directoryBytes(File(path ?: return@async null)) }
             }
+            "asrStatus" -> result.success(mapOf("ready" to asrModelStore.isReady()))
+            "downloadAsrModels" -> async(result) {
+                asrModelStore.ensure { file, done, total ->
+                    emit(
+                        mapOf(
+                            "type" to "asrDownload",
+                            "file" to file,
+                            "done" to done,
+                            "total" to total,
+                        ),
+                    )
+                }
+                mapOf("ready" to asrModelStore.isReady())
+            }
+            "transcribeVideo" -> {
+                val uri = call.argument<String>("videoUri")
+                if (uri == null) {
+                    result.error("nara_error", "Missing videoUri", null)
+                    return
+                }
+                async(result) {
+                    asr.transcribe(uri, asrModelStore.dir.absolutePath) { percent, stage ->
+                        emit(
+                            mapOf(
+                                "type" to "asrProgress",
+                                "index" to percent,
+                                "message" to stage,
+                            ),
+                        )
+                    }
+                }
+            }
             "renderRecap" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                 async(result) { renderRecapImpl(args) }
@@ -575,6 +624,9 @@ class NaraEngine(private val context: Context) :
                 "height" to (retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
                 )?.toIntOrNull() ?: 0),
+                "hasAudio" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO
+                ) == "yes"),
             )
         } finally {
             retriever.release()
@@ -604,12 +656,19 @@ class NaraEngine(private val context: Context) :
             narrationPath = args["narrationPath"] as? String,
             narrationMs = (args["narrationMs"] as? Number)?.toLong() ?: 0L,
             fontAsset = args["fontAsset"] as? String,
-            subtitleScale = (args["subtitleScale"] as? Number)?.toFloat() ?: 1f,
+            subtitlePosition = args["subtitlePosition"] as? String ?: "bottom",
+            subtitleAlign = args["subtitleAlign"] as? String ?: "center",
+            subtitleSize = (args["subtitleSize"] as? Number)?.toFloat() ?: 0.052f,
+            subtitleMaxLines = (args["subtitleMaxLines"] as? Number)?.toInt() ?: 2,
+            backgroundOpacity = (args["backgroundOpacity"] as? Number)?.toFloat() ?: 0.55f,
             textColor = (args["textColor"] as? Number)?.toInt() ?: android.graphics.Color.WHITE,
             backgroundColor = (args["backgroundColor"] as? Number)?.toInt()
-                ?: android.graphics.Color.TRANSPARENT,
+                ?: android.graphics.Color.BLACK,
             outlineColor = (args["outlineColor"] as? Number)?.toInt()
                 ?: android.graphics.Color.BLACK,
+            sourceWidth = (args["sourceWidth"] as? Number)?.toInt() ?: 0,
+            sourceHeight = (args["sourceHeight"] as? Number)?.toInt() ?: 0,
+            sourceHasAudio = args["sourceHasAudio"] as? Boolean ?: true,
             effects = (args["effects"] as? List<*>)?.mapNotNull { it as? String }
                 ?: emptyList(),
             onProgress = { percent, stage ->
