@@ -28,6 +28,7 @@ class ActivationController extends ChangeNotifier {
         _bridge = bridge ?? const PlatformBridge();
 
   static const String adminUrl = 'https://www.tiktok.com/@amkyaw.dev.1';
+  static const String botUrl = 'https://t.me/TTS_App_Accepbot';
 
   final ActivationApi _api;
   final PlatformBridge _bridge;
@@ -47,6 +48,10 @@ class ActivationController extends ChangeNotifier {
   String? _paymentStatus;
   String? _expiryWarning;
   bool _deviceLocked = false;
+  int? _trialExpires;
+  bool _trialExpired = false;
+  int? _amount;
+  String? _paymentToken;
 
   ActivationStage get stage => _stage;
   bool get busy => _busy;
@@ -62,6 +67,33 @@ class ActivationController extends ChangeNotifier {
   String? get paymentStatus => _paymentStatus;
 
   bool get deviceLocked => _deviceLocked;
+  int? get trialExpires => _trialExpires;
+  bool get trialExpired => _trialExpired;
+  int? get amount => _amount;
+  String? get paymentToken => _paymentToken;
+
+  bool get isPaymentApproved => _paymentStatus == 'approved';
+
+  /// True when the free trial or paid subscription has ended and the user
+  /// must pay before using the app again.
+  bool get paymentLocked {
+    if (_paymentStatus == 'approved') return false;
+    if (_trialExpired) return true;
+    final int? trial = _trialExpires;
+    if (trial != null && trial <= DateTime.now().millisecondsSinceEpoch) {
+      return true;
+    }
+    return _subscriptionStatus == 'expired';
+  }
+
+  int? get trialDaysLeft {
+    final int? value = _trialExpires;
+    if (value == null) return null;
+    return ((value - DateTime.now().millisecondsSinceEpoch) /
+            Duration.millisecondsPerDay)
+        .ceil()
+        .clamp(0, 9999);
+  }
 
   String get planLabel => switch (_plan) {
         '1m' => '၁ လ (ရက် ၃၀)',
@@ -91,17 +123,38 @@ class ActivationController extends ChangeNotifier {
         stored.approved &&
         stored.license.trim().isNotEmpty &&
         stored.email.trim().isNotEmpty) {
+      final int now = DateTime.now().millisecondsSinceEpoch;
       final int? storedExpiry = stored.expiryDate;
-      if (storedExpiry != null && storedExpiry <= DateTime.now().millisecondsSinceEpoch) {
-        await _bridge.clearLicense();
-        _license = null;
+      final int? storedTrial = stored.trialExpires;
+      final bool paid = stored.paymentStatus == 'approved';
+      if (!paid && storedTrial != null && storedTrial <= now) {
+        _email = stored.email;
+        _license = stored.license;
+        _trialExpires = storedTrial;
+        _paymentStatus = stored.paymentStatus;
+        _trialExpired = true;
+        _stage = ActivationStage.inactive;
+        _error = '၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ '
+            'ဆက်လက်အသုံးပြုရန် Payment လုပ်ပါ။';
+        unawaited(_checkRevoked(stored));
+        notifyListeners();
+        return;
+      }
+      if (storedExpiry != null && storedExpiry <= now) {
+        _email = stored.email;
+        _license = stored.license;
+        _expiryDate = storedExpiry;
+        _paymentStatus = stored.paymentStatus;
         _stage = ActivationStage.inactive;
         _error = 'သက်တမ်း ကုန်ဆုံးပါပြီ။ Admin ကို ဆက်သွယ်ပြီး သက်တမ်း တိုးပါ။';
+        unawaited(_checkRevoked(stored));
         notifyListeners();
         return;
       }
       _email = stored.email;
       _license = stored.license;
+      _trialExpires = storedTrial;
+      _paymentStatus = stored.paymentStatus;
       _expiryDate = storedExpiry;
       _daysLeft = storedExpiry == null
           ? null
@@ -145,10 +198,11 @@ class ActivationController extends ChangeNotifier {
     );
     if (!result.ok) return;
     if (result.expired) {
-      await _bridge.clearLicense();
-      _license = null;
       _stage = ActivationStage.inactive;
-      _error = 'သက်တမ်း ကုန်ဆုံးပါပြီ။ Admin ကို ဆက်သွယ်ပြီး သက်တမ်း တိုးပါ။';
+      _trialExpired = result.trialExpired;
+      _error = result.trialExpired
+          ? '၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ Payment လုပ်ပါ။'
+          : 'သက်တမ်း ကုန်ဆုံးပါပြီ။ Admin ကို ဆက်သွယ်ပြီး သက်တမ်း တိုးပါ။';
       notifyListeners();
       return;
     }
@@ -170,11 +224,23 @@ class ActivationController extends ChangeNotifier {
     _daysLeft = result.daysLeft ?? _daysLeft;
     _subscriptionStatus = result.subscriptionStatus;
     _paymentStatus = result.paymentStatus;
-    if (result.expiryDate != null) {
+    if (result.paymentStatus == 'approved') {
+      _trialExpired = false;
+      _stage = ActivationStage.active;
+      _error = null;
+    }
+    _trialExpires = result.trialExpires ?? _trialExpires;
+    _amount = result.amount ?? _amount;
+    _paymentToken = result.paymentToken ?? _paymentToken;
+    if (result.expiryDate != null ||
+        result.trialExpires != null ||
+        result.paymentStatus != null) {
       await _bridge.saveLicense(
         license: stored.license,
         email: stored.email,
-        expiryDate: result.expiryDate,
+        expiryDate: result.expiryDate ?? stored.expiryDate,
+        trialExpires: result.trialExpires ?? stored.trialExpires,
+        paymentStatus: result.paymentStatus ?? stored.paymentStatus,
       );
     }
     if (_daysLeft != null && _daysLeft! <= 3) {
@@ -217,6 +283,12 @@ class ActivationController extends ChangeNotifier {
     );
     _busy = false;
     _email = trimmed;
+    if (result.ok && result.code != null) {
+      _userId = result.userId;
+      _notice = result.message;
+      await verify(result.code!);
+      return;
+    }
     if (result.ok) {
       _userId = result.userId;
       _stage = ActivationStage.awaitingCode;
@@ -269,6 +341,8 @@ class ActivationController extends ChangeNotifier {
         license: result.license!,
         email: result.email ?? _email,
         expiryDate: result.expiryDate,
+        trialExpires: result.trialExpires,
+        paymentStatus: result.paymentStatus,
       );
       _license = result.license!;
       _userId = result.userId ?? _userId;
@@ -277,6 +351,10 @@ class ActivationController extends ChangeNotifier {
       _daysLeft = result.daysLeft;
       _subscriptionStatus = result.subscriptionStatus;
       _paymentStatus = result.paymentStatus;
+      _trialExpires = result.trialExpires;
+      _trialExpired = result.trialExpired;
+      _amount = result.amount;
+      _paymentToken = result.paymentToken;
       if (_daysLeft != null && _daysLeft! <= 3) {
         _expiryWarning =
             'သက်တမ်း $_daysLeft ရက်အတွင်း ကုန်ဆုံးပါမည်။ Admin ကို ဆက်သွယ်ပါ။';
@@ -291,6 +369,7 @@ class ActivationController extends ChangeNotifier {
   }
 
   Future<bool> connectAdmin() => _bridge.openUrl(adminUrl);
+  Future<bool> openBot() => _bridge.openUrl(botUrl);
 
   Future<void> signOut() async {
     await _bridge.clearLicense();
@@ -306,6 +385,10 @@ class ActivationController extends ChangeNotifier {
     _paymentStatus = null;
     _expiryWarning = null;
     _deviceLocked = false;
+    _trialExpires = null;
+    _trialExpired = false;
+    _amount = null;
+    _paymentToken = null;
     notifyListeners();
   }
 

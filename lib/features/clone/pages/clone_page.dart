@@ -6,11 +6,18 @@ import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/clone/providers/clone_controller.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/payment/payment_page.dart';
 
 class ClonePage extends StatefulWidget {
-  const ClonePage({super.key, required this.controller});
+  const ClonePage({
+    super.key,
+    required this.controller,
+    required this.activation,
+  });
 
   final CloneController controller;
+  final ActivationController activation;
 
   @override
   State<ClonePage> createState() => _ClonePageState();
@@ -94,6 +101,15 @@ class _ClonePageState extends State<ClonePage> {
               ),
             ),
           ),
+          if (remaining == 0)
+            TextButton(
+              onPressed: () => showPaymentDialog(
+                context,
+                widget.activation,
+                message: l.quotaExhaustedBody,
+              ),
+              child: Text(l.paymentNow),
+            ),
         ],
       ),
     );

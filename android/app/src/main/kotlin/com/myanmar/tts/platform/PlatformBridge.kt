@@ -41,17 +41,23 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     "email" to prefs.getString(KEY_EMAIL, null),
                     "approved" to prefs.getBoolean(KEY_APPROVED, false),
                     "expiryDate" to prefs.getLong(KEY_EXPIRY, 0L).takeIf { it > 0L },
+                    "trialExpires" to prefs.getLong(KEY_TRIAL, 0L).takeIf { it > 0L },
+                    "paymentStatus" to prefs.getString(KEY_PAYMENT_STATUS, null),
                 ),
             )
             "licenseSet" -> {
                 val license = call.argument<String>("license")
                 val email = call.argument<String>("email")
                 val expiry = call.argument<Number>("expiryDate")?.toLong() ?: 0L
+                val trial = call.argument<Number>("trialExpires")?.toLong() ?: 0L
+                val paymentStatus = call.argument<String>("paymentStatus")
                 prefs.edit()
                     .putString(KEY_LICENSE, license)
                     .putString(KEY_EMAIL, email)
                     .putBoolean(KEY_APPROVED, license != null && !license.isNullOrBlank())
                     .putLong(KEY_EXPIRY, expiry)
+                    .putLong(KEY_TRIAL, trial)
+                    .putString(KEY_PAYMENT_STATUS, paymentStatus)
                     .apply()
                 result.success(true)
             }
@@ -62,6 +68,8 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     .remove(KEY_EMAIL)
                     .remove(KEY_APPROVED)
                     .remove(KEY_EXPIRY)
+                    .remove(KEY_TRIAL)
+                    .remove(KEY_PAYMENT_STATUS)
                     .apply()
                 result.success(true)
             }
@@ -413,6 +421,8 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val KEY_EMAIL = "email"
         const val KEY_APPROVED = "approved"
         const val KEY_EXPIRY = "licenseExpiry"
+        const val KEY_TRIAL = "licenseTrialExpires"
+        const val KEY_PAYMENT_STATUS = "licensePaymentStatus"
         const val KEY_LANGUAGE = "language"
         const val KEY_LIGHT_MODE = "lightMode"
         const val KEY_VOICE_ID = "voiceId"

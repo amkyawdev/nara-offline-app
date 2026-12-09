@@ -13,9 +13,16 @@ extension QuotaFeatureInfo on QuotaFeature {
   String get storageKey => name;
 
   int get freeLimit => switch (this) {
-        QuotaFeature.tts => 4,
-        QuotaFeature.clone => 3,
-        QuotaFeature.recap => 1,
+        QuotaFeature.tts => 10,
+        QuotaFeature.clone => 10,
+        QuotaFeature.recap => 5,
+        QuotaFeature.subtitleExtract => 5,
+      };
+
+  int get paidLimit => switch (this) {
+        QuotaFeature.tts => 10,
+        QuotaFeature.clone => 10,
+        QuotaFeature.recap => 15,
         QuotaFeature.subtitleExtract => 5,
       };
 }
@@ -56,12 +63,22 @@ class QuotaService extends ChangeNotifier {
     QuotaFeature.subtitleExtract: 0,
   };
   final Map<QuotaFeature, String?> _lastKey = <QuotaFeature, String?>{};
+  String? _dateKey;
 
   bool _loaded = false;
 
   bool get loaded => _loaded;
 
-  int limit(QuotaFeature feature) => feature.freeLimit;
+  int limit(QuotaFeature feature) =>
+      premium ? feature.paidLimit : feature.freeLimit;
+
+  String get _todayKey {
+    final DateTime now = DateTime.now().toUtc().add(
+          const Duration(hours: 6, minutes: 30),
+        );
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${now.year}-${two(now.month)}-${two(now.day)}';
+  }
 
   int used(QuotaFeature feature) => _used[feature] ?? 0;
 
@@ -77,7 +94,12 @@ class QuotaService extends ChangeNotifier {
         final Map<String, dynamic> data =
             jsonDecode(raw) as Map<String, dynamic>;
         final String? storedLicense = data['license'] as String?;
-        if (license != null && storedLicense != null && storedLicense != license) {
+        final String? storedDate = data['date'] as String?;
+        _dateKey = _todayKey;
+        if (storedDate != _todayKey) {
+          _used.updateAll((_, __) => 0);
+          _lastKey.clear();
+        } else if (license != null && storedLicense != null && storedLicense != license) {
           // A fresh admin approval code issues a new license and resets the
           // free allowance for this account.
           _used.updateAll((_, __) => 0);
@@ -104,12 +126,11 @@ class QuotaService extends ChangeNotifier {
     String? dedupeKey,
   }) async {
     if (!_loaded) await load();
-    if (premium && feature != QuotaFeature.subtitleExtract) {
-      return QuotaResult(
-        allowed: true,
-        consumed: false,
-        remaining: limit(feature),
-      );
+    if (_dateKey != _todayKey) {
+      _used.updateAll((_, __) => 0);
+      _lastKey.clear();
+      _dateKey = _todayKey;
+      await _persist();
     }
     if (dedupeKey != null && _lastKey[feature] == dedupeKey) {
       return QuotaResult(
@@ -155,6 +176,7 @@ class QuotaService extends ChangeNotifier {
   Future<void> _persist() async {
     final Map<String, dynamic> data = <String, dynamic>{
       'license': license,
+      'date': _todayKey,
       for (final QuotaFeature feature in QuotaFeature.values)
         feature.storageKey: used(feature),
       for (final QuotaFeature feature in QuotaFeature.values)

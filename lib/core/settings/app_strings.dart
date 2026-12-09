@@ -44,8 +44,12 @@ class L10n {
   String get googleSignInFailed =>
       t('Google Sign-In မအောင်မြင်ပါ', 'Google Sign-In failed');
   String get googleSignInNeedsAndroidClient => t(
-        'Google Sign-In အတွက် Android OAuth client (package com.myanmar.tts + SHA-1) လိုအပ်ပါသည်။',
-        'Google Sign-In needs an Android OAuth client for com.myanmar.tts with the app SHA-1.',
+        'Google Sign-In အတွက် Android OAuth client လိုအပ်ပါသည်။\n'
+        'Package: com.myanmar.tts\n'
+        'SHA-1: 6D:27:82:21:F9:4D:62:DD:36:E5:76:E5:B1:03:6A:9E:82:41:BA:8A',
+        'Google Sign-In needs an Android OAuth client.\n'
+        'Package: com.myanmar.tts\n'
+        'SHA-1: 6D:27:82:21:F9:4D:62:DD:36:E5:76:E5:B1:03:6A:9E:82:41:BA:8A',
       );
   String get alreadyHaveCode =>
       t('Code ရှိပြီးသားလား။ မှတ်ပုံတင်ရန် နှိပ်ပါ', 'Already have a code? Register here.');
@@ -438,6 +442,31 @@ class L10n {
         'TTS 4 · Voice Clone 3 · Recap 1',
       );
   String get paymentTitle => t('ငွေပေးချေမှု', 'Payment');
+  String get paymentPage => t('ငွေပေးချေမှု စာမျက်နှာ', 'Payment page');
+  String get paymentPlans => t('အစီအစဉ်များ', 'Plans');
+  String get currentPlan => t('လက်ရှိ အစီအစဉ်', 'Current plan');
+  String get paymentAmount => t('ငွေပမာဏ', 'Amount');
+  String get paymentToken => t('Payment token', 'Payment token');
+  String get paymentBot => t('Telegram Bot ဖွင့်မည်', 'Open Telegram bot');
+  String get copyUserId => t('USER_ID ကူးယူမည်', 'Copy USER_ID');
+  String get userIdCopied => t('USER_ID ကူးယူပြီး', 'USER_ID copied');
+  String get paymentPageHint => t(
+        'Bot မှာ /pay USER_ID ပို့ပြီး အစီအစဉ်၊ ငွေလွှဲသူနာမည်၊ ပြေစာပုံနှင့် နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။ Admin က စစ်ဆေးပြီး Approve လုပ်ပါမည်။',
+        'Send /pay USER_ID to the bot, choose a plan, then send the payer name, receipt photo and the last 6 digits. The admin checks and approves.',
+      );
+  String get paymentRequired =>
+      t('ငွေပေးချေမှု လိုအပ်ပါသည်', 'Payment required');
+  String get trialEnded => t(
+        '၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ',
+        'Your 3-day free trial has ended',
+      );
+  String get paymentNow => t('ငွေပေးချေမည်', 'Make payment');
+  String get trialDays => t('ကျန် အခမဲ့ ရက်', 'Free trial days left');
+  String get adminSetsAmount => t(
+        'ငွေပမာဏကို Admin က သတ်မှတ်ပါမည်',
+        'The admin sets the amount',
+      );
+  String get paymentAccountName => t('အကောင့်အမည်', 'Account name');
   String get paymentName => 'U Aung Myo Kyaw';
   String get paymentKpay => '09677740154';
   String get paymentNote =>

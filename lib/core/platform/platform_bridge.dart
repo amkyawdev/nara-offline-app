@@ -10,12 +10,16 @@ class StoredLicense {
     required this.email,
     required this.approved,
     this.expiryDate,
+    this.trialExpires,
+    this.paymentStatus,
   });
 
   final String license;
   final String email;
   final bool approved;
   final int? expiryDate;
+  final int? trialExpires;
+  final String? paymentStatus;
 }
 
 class PickedTextFile {
@@ -81,6 +85,8 @@ class PlatformBridge {
         email: (raw?['email'] as String?) ?? '',
         approved: raw?['approved'] == true,
         expiryDate: (raw?['expiryDate'] as num?)?.toInt(),
+        trialExpires: (raw?['trialExpires'] as num?)?.toInt(),
+        paymentStatus: raw?['paymentStatus'] as String?,
       );
     } on PlatformException {
       return null;
@@ -93,11 +99,15 @@ class PlatformBridge {
     required String license,
     required String email,
     int? expiryDate,
+    int? trialExpires,
+    String? paymentStatus,
   }) async {
     await _channel.invokeMethod<bool>('licenseSet', <String, Object?>{
       'license': license,
       'email': email,
       if (expiryDate != null) 'expiryDate': expiryDate,
+      if (trialExpires != null) 'trialExpires': trialExpires,
+      if (paymentStatus != null) 'paymentStatus': paymentStatus,
     });
   }
 

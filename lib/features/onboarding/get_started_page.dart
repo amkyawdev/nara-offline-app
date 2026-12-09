@@ -7,6 +7,7 @@ import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/pages/account_page.dart';
 import 'package:nara_tts/features/auth/pages/register_page.dart';
 import 'package:nara_tts/features/auth/services/google_auth_service.dart';
+import 'package:nara_tts/features/payment/payment_lock.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 
 /// First-run landing page. It introduces the app and opens the registration
@@ -52,7 +53,9 @@ class GetStartedPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final NaraPalette palette = context.palette;
     final L10n l = context.l10n;
-    return Scaffold(
+    return PaymentLock(
+      activation: controller,
+      child: Scaffold(
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -144,6 +147,7 @@ class GetStartedPage extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

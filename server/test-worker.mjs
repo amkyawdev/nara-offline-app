@@ -112,7 +112,9 @@ try {
   tgCalls.length = 0;
   res = await post('/api/register', { email: 'Miniflare.Test.2026@gmail.com', deviceId: 'dev-1' });
   json = await bodyOf(res);
-  check('gmail register -> pending', res.status === 200 && json.status === 'pending', JSON.stringify(json));
+  check('gmail register -> auto-approved with code',
+    res.status === 200 && json.status === 'approved' && /^\d{6}$/.test(String(json.code || '')),
+    JSON.stringify(json));
   const requestId = json.requestId;
   const userId = json.userId;
   check('register returns a numeric USER_ID', Number.isInteger(userId), String(userId));
@@ -134,8 +136,8 @@ try {
   tgCalls.length = 0;
   res = await post('/api/register', { email: 'miniflare.test.2026@gmail.com', deviceId: 'dev-1' });
   json = await bodyOf(res);
-  check('duplicate register reuses the pending row',
-    json.status === 'pending' && json.reused === true && tgCalls.length === 0, JSON.stringify(json));
+  check('duplicate register reuses the approved row',
+    json.status === 'approved' && json.reused === true && tgCalls.length === 0, JSON.stringify(json));
 
   // 8. verify before approval
   res = await post('/api/verify', {
@@ -145,7 +147,8 @@ try {
     deviceId: 'dev-1',
   });
   json = await bodyOf(res);
-  check('verify before approval -> pending', res.status === 409 && json.status === 'pending', json.error);
+  check('wrong code is rejected before activation',
+    res.status === 401 && json.error === 'wrong_code', json.error);
 
   // 9. webhook rejects a wrong path secret
   res = await post('/tg/wrong-secret', {});
@@ -217,6 +220,28 @@ try {
   check('same code rejected on a second phone',
     res.status === 409 && json.error === 'device_mismatch', json.error);
 
+  // 13b2. 3-day free trial expires and blocks re-entry
+  await d1.prepare(
+    'UPDATE registrations SET trial_expires = ? WHERE rowid = ?',
+  ).bind(Date.now() - 1000, userId).run();
+  res = await post('/api/status', { email: 'miniflare.test.2026@gmail.com' });
+  json = await bodyOf(res);
+  check('expired free trial reports expired',
+    json.status === 'expired' && json.trialExpired === true,
+    JSON.stringify(json));
+  res = await post('/api/verify', {
+    email: 'miniflare.test.2026@gmail.com',
+    userId,
+    code,
+    deviceId: 'dev-1',
+  });
+  json = await bodyOf(res);
+  check('expired free trial cannot re-enter',
+    res.status === 403 && json.error === 'trial_expired', json.error);
+  await d1.prepare(
+    'UPDATE registrations SET trial_expires = ?, subscription_status = ? WHERE rowid = ?',
+  ).bind(Date.now() + 3 * 86400000, 'none', userId).run();
+
   // 13c. device lock: a new e-mail on an already-used phone is rejected
   res = await post('/api/register', { email: 'another.person.2026@outlook.com', deviceId: 'dev-1' });
   json = await bodyOf(res);
@@ -253,7 +278,8 @@ try {
   json = await bodyOf(res);
   const secondId = json.requestId;
   const secondUserId = json.userId;
-  check('second registration -> pending', json.status === 'pending', JSON.stringify(json));
+  check('second registration -> auto-approved',
+    json.status === 'approved' && /^\d{6}$/.test(String(json.code || '')), JSON.stringify(json));
 
   res = await post(`/tg/${SECRET}`, {
     callback_query: {

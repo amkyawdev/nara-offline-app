@@ -8,6 +8,7 @@ import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
+import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 
@@ -158,9 +159,7 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              c.quota.premium
-                  ? '${l.quotaTitle} — ${l.premiumUnlimited}'
-                  : '${l.quotaTitle} — ${l.recap}: $remaining / ${c.quota.limit(QuotaFeature.recap)}',
+              '${l.quotaTitle} — ${l.recap}: $remaining / ${c.quota.limit(QuotaFeature.recap)}',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 12.5,
@@ -858,12 +857,21 @@ class _RecapPageState extends State<RecapPage> {
             FilledButton.icon(
               onPressed: c.selectedCount == 0 ||
                       c.videoUri == null ||
-                      (!c.quota.premium &&
-                          c.quota.remaining(QuotaFeature.recap) == 0)
+                      c.quota.remaining(QuotaFeature.recap) == 0
                   ? null
                   : c.generate,
               icon: const Icon(Icons.movie_filter_rounded, size: 18),
               label: Text(l.renderRecap),
+            ),
+          if (c.quota.remaining(QuotaFeature.recap) == 0)
+            TextButton.icon(
+              onPressed: () => showPaymentDialog(
+                context,
+                widget.activation,
+                message: l.quotaExhaustedBody,
+              ),
+              icon: const Icon(Icons.payment_rounded, size: 18),
+              label: Text(l.paymentNow),
             ),
           if (c.output != null) ...<Widget>[
             const SizedBox(height: 12),

@@ -6,6 +6,7 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/pages/register_page.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/payment/payment_page.dart';
 
 /// Account, license and device-lock status for the signed-in user.
 class AccountPage extends StatelessWidget {
@@ -170,6 +171,15 @@ class AccountPage extends StatelessWidget {
                     onPressed: () => controller.restore(),
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: Text(l.refresh),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PaymentPage(activation: controller),
+                      ),
+                    ),
+                    icon: const Icon(Icons.payment_rounded, size: 18),
+                    label: Text(l.paymentPage),
                   ),
                   OutlinedButton.icon(
                     onPressed: controller.connectAdmin,

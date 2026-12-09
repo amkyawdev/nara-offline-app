@@ -4,6 +4,7 @@ import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/features/about/about_page.dart';
+import 'package:nara_tts/features/payment/payment_lock.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/clone/pages/clone_page.dart';
 import 'package:nara_tts/features/clone/providers/clone_controller.dart';
@@ -63,19 +64,29 @@ class _MainShellState extends State<MainShell> {
     final NaraPalette p = context.palette;
     final l10n = context.l10n;
     return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: <Widget>[
-          StudioScreen(controller: _studio, quota: _quota),
-          ClonePage(controller: _clone),
+      body: PaymentLock(
+        activation: widget.activation,
+        child: IndexedStack(
+          index: _index,
+          children: <Widget>[
+          StudioScreen(
+            controller: _studio,
+            quota: _quota,
+            activation: widget.activation,
+          ),
+          ClonePage(
+            controller: _clone,
+            activation: widget.activation,
+          ),
           RecapPage(controller: _recap, activation: widget.activation),
           SettingsPage(
             activation: widget.activation,
             studio: _studio,
             quota: _quota,
           ),
-          const AboutPage(),
-        ],
+            const AboutPage(),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,

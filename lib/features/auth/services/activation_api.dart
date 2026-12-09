@@ -24,6 +24,11 @@ class ApiResult {
     this.daysLeft,
     this.subscriptionStatus,
     this.paymentStatus,
+    this.code,
+    this.trialExpires,
+    this.trialExpired = false,
+    this.amount,
+    this.paymentToken,
   });
 
   final bool ok;
@@ -41,9 +46,14 @@ class ApiResult {
   final int? daysLeft;
   final String? subscriptionStatus;
   final String? paymentStatus;
+  final String? code;
+  final int? trialExpires;
+  final bool trialExpired;
+  final int? amount;
+  final String? paymentToken;
 
   bool get expired =>
-      status == 'expired' || subscriptionStatus == 'expired';
+      status == 'expired' || subscriptionStatus == 'expired' || trialExpired;
 
   factory ApiResult.fromMap(Map<String, Object?> map, {required bool ok}) {
     final Object? rawUserId = map['userId'];
@@ -63,6 +73,13 @@ class ApiResult {
           : '${map['subscriptionStatus']}',
       paymentStatus:
           map['paymentStatus'] == null ? null : '${map['paymentStatus']}',
+      code: map['code'] == null ? null : '${map['code']}',
+      trialExpires: (map['trialExpires'] as num?)?.toInt(),
+      trialExpired: map['trialExpired'] == true,
+      amount: (map['amount'] as num?)?.toInt(),
+      paymentToken: map['paymentToken'] == null
+          ? null
+          : '${map['paymentToken']}',
     );
   }
 

@@ -32,6 +32,7 @@ const DEFAULT_CODE_MINUTES = 30;
 const MAX_CODE_MINUTES = 24 * 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const TRIAL_DAYS = 3;
 const EXPIRY_WARNING_DAYS = 3;
 
 // Subscription plans. Expiry is calculated from the approval time, not the
@@ -140,6 +141,8 @@ const SCHEMA = [
      payment_screenshot TEXT,
      payment_requested_at INTEGER,
      payment_approved_at INTEGER,
+     payment_token TEXT,
+     trial_expires INTEGER,
      start_date INTEGER,
      expiry_date INTEGER,
      subscription_status TEXT NOT NULL DEFAULT 'none',
@@ -477,6 +480,24 @@ async function handleRegister(request, env) {
   await logEvent(env, 'register', { userId, email, actor: 'app', detail: id });
 
   const sent = await notifyAdmin(env, id, email, request, userId);
+  // Free registrations are accepted automatically; the 3-day trial starts
+  // when the app verifies the issued code.
+  const auto = await approveRegistration(
+    env,
+    { id, user_id: userId, email, status: 'pending' },
+    { actor: 'auto' },
+  );
+  if (auto.ok) {
+    return json({
+      ok: true,
+      status: 'approved',
+      requestId: id,
+      userId,
+      code: auto.code,
+      notified: sent.ok,
+      message: 'မှတ်ပုံတင်မှုကို အလိုအလျောက် လက်ခံပြီးပါပြီ။',
+    });
+  }
   return json({
     ok: true,
     status: 'pending',
@@ -536,12 +557,29 @@ async function handleVerify(request, env) {
   if (row.status === 'used' && row.license) {
     // A code/license is bound to the first phone that activated it.
     if (row.license_device_id && safeEqual(String(row.license_device_id), deviceId)) {
+      const trialExpires = row.trial_expires ? Number(row.trial_expires) : null;
+      if (
+        trialExpires !== null &&
+        trialExpires <= Date.now() &&
+        row.payment_status !== 'approved'
+      ) {
+        return json(
+          {
+            error: 'trial_expired',
+            status: 'expired',
+            message: '၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ Payment လုပ်ပြီး Admin ကို ဆက်သွယ်ပါ။',
+          },
+          403,
+        );
+      }
       return json({
         ok: true,
         status: 'active',
         email: row.email,
         userId: row.user_id,
         license: row.license,
+        trialExpires,
+        paymentStatus: row.payment_status || 'none',
         ...subscriptionFields(row),
         message: 'ဤစက်တွင် အသုံးပြုနိုင်ပါပြီ။',
       });
@@ -593,9 +631,12 @@ async function handleVerify(request, env) {
 
   const license = randomHex(24);
   const now = Date.now();
+  const trialExpires = row.trial_expires
+    ? Number(row.trial_expires)
+    : now + TRIAL_DAYS * DAY_MS;
   await db.prepare(
-    "UPDATE registrations SET status = 'used', used_at = ?, license = ?, license_device_id = ?, device_id = ?, updated_at = ? WHERE id = ?",
-  ).bind(now, license, deviceId, deviceId, now, row.id).run();
+    "UPDATE registrations SET status = 'used', used_at = ?, license = ?, license_device_id = ?, device_id = ?, trial_expires = ?, updated_at = ? WHERE id = ?",
+  ).bind(now, license, deviceId, deviceId, trialExpires, now, row.id).run();
   await logEvent(env, 'activate', {
     userId: row.user_id,
     email: row.email,
@@ -609,6 +650,8 @@ async function handleVerify(request, env) {
     email: row.email,
     userId: row.user_id,
     license,
+    trialExpires: trialExpires,
+    paymentStatus: row.payment_status || 'none',
     ...subscriptionFields(row),
     message: 'အတည်ပြုပြီးပါပြီ။ ဤဖုန်းတစ်လုံးအတွက်သာ အသုံးပြုနိုင်ပါသည်။',
   });
@@ -626,11 +669,11 @@ async function handleStatus(request, env) {
   let row = null;
   if (license) {
     row = await db.prepare(
-      'SELECT rowid AS user_id, id, status, email, license, plan, expiry_date, subscription_status, payment_status, created_at FROM registrations WHERE license = ? AND email_norm = ? ORDER BY created_at DESC LIMIT 1',
+      'SELECT rowid AS user_id, id, status, email, license, plan, amount, payment_token, expiry_date, trial_expires, subscription_status, payment_status, created_at FROM registrations WHERE license = ? AND email_norm = ? ORDER BY created_at DESC LIMIT 1',
     ).bind(license, normaliseEmail(email)).first();
     if (!row) {
       const byEmail = await db.prepare(
-        'SELECT rowid AS user_id, id, status, email, license, plan, expiry_date, subscription_status, payment_status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+        'SELECT rowid AS user_id, id, status, email, license, plan, amount, payment_token, expiry_date, trial_expires, subscription_status, payment_status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
       ).bind(normaliseEmail(email)).first();
       if (!byEmail) return json({ ok: true, status: 'unknown' });
       return json({
@@ -642,15 +685,20 @@ async function handleStatus(request, env) {
     }
   } else {
     row = await db.prepare(
-      'SELECT rowid AS user_id, id, status, email, license, plan, expiry_date, subscription_status, payment_status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+      'SELECT rowid AS user_id, id, status, email, license, plan, amount, payment_token, expiry_date, trial_expires, subscription_status, payment_status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
     ).bind(normaliseEmail(email)).first();
     if (!row) return json({ ok: true, status: 'unknown' });
   }
 
   const now = Date.now();
   const expiryDate = row.expiry_date ? Number(row.expiry_date) : null;
-  const expired = expiryDate !== null && expiryDate <= now;
-  if (expired && row.subscription_status === 'active') {
+  const trialExpires = row.trial_expires ? Number(row.trial_expires) : null;
+  const trialExpired =
+    trialExpires !== null &&
+    trialExpires <= now &&
+    (row.payment_status || 'none') !== 'approved';
+  const expired = (expiryDate !== null && expiryDate <= now) || trialExpired;
+  if (expired && row.subscription_status !== 'expired') {
     await db.prepare(
       "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
     ).bind(now, row.id).run();
@@ -665,6 +713,10 @@ async function handleStatus(request, env) {
     email: row.email,
     userId: row.user_id,
     plan: row.plan || null,
+    amount: row.amount == null ? 0 : Number(row.amount),
+    paymentToken: row.payment_token || null,
+    trialExpires,
+    trialExpired,
     expiryDate,
     daysLeft,
     subscriptionStatus: expired ? 'expired' : (row.subscription_status || 'none'),
@@ -1177,6 +1229,8 @@ function paymentApprovedAdminText(row, plan, result) {
     `📧 <code>${escapeHtml(row.email)}</code>`,
     `👤 USER_ID: <code>${row.user_id}</code>`,
     `📦 Plan: <b>${escapeHtml(planLabel(plan))}</b>`,
+    `💰 Amount: <b>${result.amount ?? 0}</b> MMK`,
+    `🔖 Token: <code>${escapeHtml(result.paymentToken || '—')}</code>`,
     `📅 သက်တမ်းကုန်: <b>${formatDate(result.expiry)}</b> (MMT)`,
   ];
   if (result.code) lines.push(`🔑 Code: <code>${result.code}</code>`);
@@ -1363,19 +1417,21 @@ async function approvePayment(env, row, plan, { amount = 0, actor = 'admin' } = 
   const now = Date.now();
   const base = Math.max(now, Number(row.expiry_date || 0));
   const expiry = base + spec.days * DAY_MS;
+  const paymentToken = `pay_${randomHex(8)}`;
   await dbOf(env).prepare(
     `UPDATE registrations SET
        plan = ?,
        amount = ?,
        payment_status = 'approved',
        payment_approved_at = ?,
+       payment_token = ?,
        start_date = ?,
        expiry_date = ?,
        subscription_status = 'active',
        notified_expiry = 0,
        updated_at = ?
      WHERE id = ?`,
-  ).bind(plan, Number(amount) || 0, now, now, expiry, now, row.id).run();
+  ).bind(plan, Number(amount) || 0, now, paymentToken, now, expiry, now, row.id).run();
 
   let code = null;
   if (row.status !== 'used') {
@@ -1395,7 +1451,7 @@ async function approvePayment(env, row, plan, { amount = 0, actor = 'admin' } = 
     actor,
     detail: `${plan} · ${formatDate(expiry)}${code ? ' · code issued' : ''}`,
   });
-  return { ok: true, code, expiry, plan };
+  return { ok: true, code, expiry, plan, amount: Number(amount) || 0, paymentToken };
 }
 
 async function rejectPayment(env, row, { actor = 'admin' } = {}) {
@@ -1505,6 +1561,8 @@ async function adminExpiry(env, chatId, ident) {
       `👤 USER_ID: <code>${row.user_id}</code>`,
       `📧 <code>${escapeHtml(row.email)}</code>`,
       `📦 Plan: <b>${escapeHtml(planLabel(row.plan))}</b>`,
+      `💰 Amount: <b>${row.amount == null ? '—' : row.amount}</b> MMK`,
+      `🔖 Payment token: <code>${escapeHtml(row.payment_token || '—')}</code>`,
       `💳 Payment: ${row.payment_status || 'none'}`,
       `📅 Expiry: <b>${row.expiry_date ? formatDate(row.expiry_date) : '—'}</b>`,
       `⏳ Days left: <b>${left === null ? '—' : left}</b>`,
@@ -1532,7 +1590,8 @@ async function paymentsText(env) {
     return (
       `${index + 1}. 👤 #${row.user_id} · ${escapeHtml(row.email)}\n` +
       `   ${escapeHtml(planLabel(row.plan))} · ${escapeHtml(row.payment_username || '—')} · ` +
-      `****${escapeHtml(row.payment_last6 || '')} · ${when}\n` +
+      `****${escapeHtml(row.payment_last6 || '')} · ${when} · ` +
+      `💰 ${row.amount == null ? '—' : row.amount}\n` +
       `   <code>/payapprove ${row.user_id} ${row.plan || '1m'} [amount]</code>`
     );
   });
@@ -1559,6 +1618,19 @@ async function expireSubscriptions(env) {
         env,
         row.telegram_chat_id,
         '⏳ သက်တမ်း ကုန်ဆုံးပါပြီ။ ဆက်လက်အသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+      );
+    }
+    const adminChat = String(env.ADMIN_CHAT_ID || '');
+    if (adminChat) {
+      await sendMessage(
+        env,
+        adminChat,
+        '⏳ <b>သက်တမ်း ကုန်ဆုံးသွားပါပြီ</b>\n' +
+          `📧 <code>${escapeHtml(row.email)}</code>\n` +
+          `👤 USER_ID: <code>${row.user_id}</code>\n` +
+          `📦 Plan: <b>${escapeHtml(row.plan || '—')}</b>\n` +
+          `📅 Expiry: ${formatDate(row.expiry_date)}\n` +
+          'ဆက်လက်အသုံးပြုရန် /payapprove ဖြင့် သက်တမ်းတိုးပါ။',
       );
     }
     await logEvent(env, 'subscription_expired', {
@@ -1588,6 +1660,19 @@ async function expireSubscriptions(env) {
           'ဆက်လက်အသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
       );
     }
+    const adminChat = String(env.ADMIN_CHAT_ID || '');
+    if (adminChat) {
+      await sendMessage(
+        env,
+        adminChat,
+        '⚠️ <b>သက်တမ်း ကုန်ခါနီး</b>\n' +
+          `📧 <code>${escapeHtml(row.email)}</code>\n` +
+          `👤 USER_ID: <code>${row.user_id}</code>\n` +
+          `📦 Plan: <b>${escapeHtml(row.plan || '—')}</b>\n` +
+          `📅 Expiry: ${formatDate(row.expiry_date)}\n` +
+          `⏳ ${daysLeft(row.expiry_date)} ရက် ကျန်ပါသည်။`,
+      );
+    }
     await db.prepare(
       'UPDATE registrations SET notified_expiry = 1, updated_at = ? WHERE id = ?',
     ).bind(now, row.id).run();
@@ -1599,6 +1684,43 @@ async function expireSubscriptions(env) {
     });
   }
 
+  const trials = await db.prepare(
+    `SELECT rowid AS user_id, id, email, telegram_chat_id, trial_expires
+       FROM registrations
+      WHERE trial_expires IS NOT NULL
+        AND trial_expires <= ?
+        AND (payment_status IS NULL OR payment_status != 'approved')
+        AND (subscription_status IS NULL OR subscription_status != 'expired')`,
+  ).bind(now).all();
+  for (const row of trials.results || []) {
+    await db.prepare(
+      "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
+    ).bind(now, row.id).run();
+    if (row.telegram_chat_id) {
+      await sendMessage(
+        env,
+        row.telegram_chat_id,
+        '⏳ ၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ ဆက်လက်အသုံးပြုရန် Payment လုပ်ပါ။',
+      );
+    }
+    const adminChat = String(env.ADMIN_CHAT_ID || '');
+    if (adminChat) {
+      await sendMessage(
+        env,
+        adminChat,
+        '⏳ <b>Free trial ကုန်ဆုံး</b>\n' +
+          `📧 <code>${escapeHtml(row.email)}</code>\n` +
+          `👤 USER_ID: <code>${row.user_id}</code>\n` +
+          'Payment မလုပ်ရသေးပါ။',
+      );
+    }
+    await logEvent(env, 'trial_expired', {
+      userId: row.user_id,
+      email: row.email,
+      actor: 'cron',
+    });
+  }
+
   const admin = String(env.ADMIN_CHAT_ID || '');
   if (admin && ((expired.results || []).length || (warning.results || []).length)) {
     await sendMessage(
@@ -1606,6 +1728,7 @@ async function expireSubscriptions(env) {
       admin,
       `📊 Subscription cron\n` +
         `⏳ Expired: ${(expired.results || []).length}\n` +
+        `🎁 Trial expired: ${(trials.results || []).length}\n` +
         `⚠️ 3-day warnings: ${(warning.results || []).length}`,
     );
   }
@@ -2050,6 +2173,8 @@ async function ensureSchema(env) {
   await ensureColumn(db, 'registrations', 'payment_screenshot', 'TEXT');
   await ensureColumn(db, 'registrations', 'payment_requested_at', 'INTEGER');
   await ensureColumn(db, 'registrations', 'payment_approved_at', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'payment_token', 'TEXT');
+  await ensureColumn(db, 'registrations', 'trial_expires', 'INTEGER');
   await ensureColumn(db, 'registrations', 'start_date', 'INTEGER');
   await ensureColumn(db, 'registrations', 'expiry_date', 'INTEGER');
   await ensureColumn(db, 'registrations', 'subscription_status', "TEXT NOT NULL DEFAULT 'none'");

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
@@ -17,10 +19,12 @@ class StudioScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.quota,
+    required this.activation,
   });
 
   final StudioController controller;
   final QuotaService quota;
+  final ActivationController activation;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -80,29 +84,10 @@ class _StudioScreenState extends State<StudioScreen> {
     if (result.allowed) return true;
     if (!mounted) return false;
     final L10n l = context.l10n;
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: Text(
-          l.quotaExhaustedTitle,
-          style: TextStyle(
-            fontFamily: l.isMyanmar ? kMyanmarFont : null,
-          ),
-        ),
-        content: Text(
-          '${l.quotaExhaustedBody}\n\n${l.contactAdminForMore}',
-          style: TextStyle(
-            fontFamily: l.isMyanmar ? kMyanmarFont : null,
-            height: 1.7,
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l.close),
-          ),
-        ],
-      ),
+    await showPaymentDialog(
+      context,
+      widget.activation,
+      message: '${l.quotaExhaustedBody}\n\n${l.contactAdminForMore}',
     );
     return false;
   }
@@ -156,12 +141,9 @@ class _StudioScreenState extends State<StudioScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          widget.quota.premium
-                              ? '${context.l10n.quotaTitle}: '
-                                  '${context.l10n.premiumUnlimited}'
-                              : '${context.l10n.quotaTitle}: '
-                                  '${widget.quota.remaining(QuotaFeature.tts)} / '
-                                  '${widget.quota.limit(QuotaFeature.tts)}',
+                          '${context.l10n.quotaTitle}: '
+                          '${widget.quota.remaining(QuotaFeature.tts)} / '
+                          '${widget.quota.limit(QuotaFeature.tts)}',
                           style: TextStyle(
                             fontSize: 11.5,
                             color: context.palette.muted,
