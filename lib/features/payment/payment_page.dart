@@ -248,7 +248,8 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool paid = activation.isPaymentApproved;
+    final bool paid =
+        activation.isPaymentApproved && !activation.paymentLocked;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(

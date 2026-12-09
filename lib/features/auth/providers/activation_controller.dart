@@ -48,6 +48,7 @@ class ActivationController extends ChangeNotifier {
   String? _paymentStatus;
   String? _expiryWarning;
   bool _deviceLocked = false;
+  Timer? _expiryTimer;
   int? _trialExpires;
   bool _trialExpired = false;
   int? _amount;
@@ -77,13 +78,14 @@ class ActivationController extends ChangeNotifier {
   /// True when the free trial or paid subscription has ended and the user
   /// must pay before using the app again.
   bool get paymentLocked {
-    if (_paymentStatus == 'approved') return false;
+    final int now = DateTime.now().millisecondsSinceEpoch;
+    if (_subscriptionStatus == 'expired') return true;
+    if (_expiryDate != null && _expiryDate! <= now) return true;
     if (_trialExpired) return true;
     final int? trial = _trialExpires;
-    if (trial != null && trial <= DateTime.now().millisecondsSinceEpoch) {
-      return true;
-    }
-    return _subscriptionStatus == 'expired';
+    return _paymentStatus != 'approved' &&
+        trial != null &&
+        trial <= now;
   }
 
   int? get trialDaysLeft {
@@ -164,6 +166,7 @@ class ActivationController extends ChangeNotifier {
               .clamp(0, 9999);
       _stage = ActivationStage.active;
       _deviceLocked = false;
+      _scheduleExpiryCheck();
       unawaited(_checkRevoked(stored));
     } else {
       await _bridge.clearLicense();
@@ -232,6 +235,7 @@ class ActivationController extends ChangeNotifier {
     _trialExpires = result.trialExpires ?? _trialExpires;
     _amount = result.amount ?? _amount;
     _paymentToken = result.paymentToken ?? _paymentToken;
+    _scheduleExpiryCheck();
     if (result.expiryDate != null ||
         result.trialExpires != null ||
         result.paymentStatus != null) {
@@ -361,6 +365,7 @@ class ActivationController extends ChangeNotifier {
       }
       _stage = ActivationStage.active;
       _deviceLocked = false;
+      _scheduleExpiryCheck();
       _notice = result.message ?? 'အတည်ပြုပြီးပါပြီ။';
     } else {
       _error = result.message ?? 'Code မှားနေပါသည်။';
@@ -390,6 +395,27 @@ class ActivationController extends ChangeNotifier {
     _amount = null;
     _paymentToken = null;
     notifyListeners();
+  }
+
+  void _scheduleExpiryCheck() {
+    _expiryTimer?.cancel();
+    final int now = DateTime.now().millisecondsSinceEpoch;
+    final List<int> times = <int>[
+      if (_trialExpires != null && _trialExpires! > now) _trialExpires!,
+      if (_expiryDate != null && _expiryDate! > now) _expiryDate!,
+    ];
+    if (times.isEmpty) return;
+    final int next = times.reduce((int a, int b) => a < b ? a : b);
+    _expiryTimer = Timer(
+      Duration(milliseconds: (next - now) + 1000),
+      () => restore(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _expiryTimer?.cancel();
+    super.dispose();
   }
 
   bool _looksLikeEmail(String value) {
