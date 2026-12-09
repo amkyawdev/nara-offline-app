@@ -1,16 +1,23 @@
 package com.myanmar.tts.core
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Downloads the OpenVoice V2 tone-color graphs used for offline cloning.
  *
- * Files are pinned by size and SHA-256 so a truncated or replaced download is
- * rejected before it reaches ONNX Runtime.
+ * Large files are fetched over several parallel range requests and kept as
+ * per-chunk partials, so an interrupted download resumes instead of starting
+ * over. Files are pinned by size and SHA-256 and rejected before they reach
+ * ONNX Runtime.
  */
 class CloneModelStore(
     val dir: File,
@@ -38,44 +45,208 @@ class CloneModelStore(
     private val base: String get() = "https://huggingface.co/$repo/resolve/main"
 
     private fun download(spec: FileSpec, target: File, onProgress: (String, Long, Long) -> Unit) {
-        val tmp = File(target.parentFile, target.name + ".part")
-        var lastError: IOException? = null
-        for (attempt in 0 until 3) {
+        val url = "$base/${spec.name}"
+        val total = probe(url)
+        if (total != null && total >= PARALLEL_THRESHOLD) {
             try {
-                val connection = openFollowingRedirects("$base/${spec.name}")
-                if (connection.responseCode !in 200..299) {
-                    throw IOException("HTTP ${connection.responseCode} for ${spec.name}")
+                parallelDownload(spec, target, url, total, onProgress)
+                return
+            } catch (error: IOException) {
+                clearParts(target)
+            }
+        }
+        singleDownload(spec, target, url, onProgress)
+    }
+
+    private fun parallelDownload(
+        spec: FileSpec,
+        target: File,
+        url: String,
+        total: Long,
+        onProgress: (String, Long, Long) -> Unit,
+    ) {
+        val chunks = if (total >= 64L * 1024 * 1024) 6 else 4
+        val parts = Array(chunks) { File(target.parentFile, "${target.name}.part.$it") }
+        val done = AtomicLong(0)
+        for (i in 0 until chunks) {
+            var length = if (parts[i].isFile) parts[i].length() else 0L
+            if (length > chunkSize(total, chunks, i)) {
+                parts[i].delete()
+                length = 0L
+            }
+            done.addAndGet(length)
+        }
+
+        val pool = Executors.newFixedThreadPool(chunks)
+        val errors = Collections.synchronizedList(ArrayList<Throwable>())
+        val latch = CountDownLatch(chunks)
+        val lastReport = AtomicLong(0)
+        for (i in 0 until chunks) {
+            val part = parts[i]
+            val start = chunkStart(total, chunks, i)
+            val end = chunkStart(total, chunks, i + 1) - 1
+            pool.execute {
+                try {
+                    downloadRange(url, part, start, end, done, lastReport, spec.name, total, onProgress)
+                } catch (error: Throwable) {
+                    errors.add(error)
+                } finally {
+                    latch.countDown()
                 }
-                val total = connection.contentLengthLong
+            }
+        }
+        pool.shutdown()
+        latch.await()
+        if (errors.isNotEmpty()) {
+            throw (errors.first() as? IOException) ?: IOException(errors.first())
+        }
+
+        val tmp = File(target.parentFile, target.name + ".part")
+        tmp.outputStream().buffered().use { output ->
+            for (part in parts) {
+                part.inputStream().buffered().use { it.copyTo(output) }
+            }
+        }
+        parts.forEach { it.delete() }
+        verifyAndMove(spec, tmp, target)
+        onProgress(spec.name, total, total)
+    }
+
+    private fun downloadRange(
+        url: String,
+        part: File,
+        start: Long,
+        end: Long,
+        done: AtomicLong,
+        lastReport: AtomicLong,
+        name: String,
+        total: Long,
+        onProgress: (String, Long, Long) -> Unit,
+    ) {
+        val expected = end - start + 1
+        var existing = if (part.isFile) part.length() else 0L
+        if (existing > expected) {
+            part.delete()
+            existing = 0L
+        }
+        var attempts = 0
+        while (existing < expected) {
+            attempts++
+            var connection: HttpURLConnection? = null
+            try {
+                connection = openFollowingRedirects(url, "bytes=${start + existing}-$end")
+                if (connection.responseCode != 206) {
+                    throw IOException("HTTP ${connection.responseCode} for $name")
+                }
                 connection.inputStream.use { input ->
-                    tmp.outputStream().buffered().use { output ->
+                    FileOutputStream(part, true).buffered().use { output ->
                         val buffer = ByteArray(1 shl 16)
-                        var done = 0L
                         while (true) {
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
-                            done += read
-                            onProgress(spec.name, done, total)
+                            existing += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastReport.get() >= 200) {
+                                lastReport.set(now)
+                                onProgress(name, done.addAndGet(read.toLong()), total)
+                            }
                         }
                     }
                 }
-                connection.disconnect()
-                if (tmp.length() != spec.bytes) {
-                    throw IOException("unexpected size for ${spec.name}: ${tmp.length()}")
+            } catch (error: IOException) {
+                if (attempts >= 4) throw error
+                Thread.sleep(400L * attempts)
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun singleDownload(
+        spec: FileSpec,
+        target: File,
+        url: String,
+        onProgress: (String, Long, Long) -> Unit,
+    ) {
+        val tmp = File(target.parentFile, target.name + ".part")
+        var lastError: IOException? = null
+        for (attempt in 0 until 3) {
+            var connection: HttpURLConnection? = null
+            try {
+                val existing = if (tmp.isFile) tmp.length() else 0L
+                connection = openFollowingRedirects(
+                    url,
+                    if (existing > 0) "bytes=$existing-" else null,
+                )
+                if (connection.responseCode !in 200..299) {
+                    throw IOException("HTTP ${connection.responseCode} for ${spec.name}")
                 }
-                if (sha256(tmp) != spec.sha256) {
-                    throw IOException("checksum mismatch for ${spec.name}")
+                val appending = connection.responseCode == 206
+                if (!appending && existing > 0) tmp.delete()
+                val total = connection.contentLengthLong.let { length ->
+                    if (length < 0) spec.bytes else length + if (appending) existing else 0
                 }
-                if (!tmp.renameTo(target)) throw IOException("cannot move ${spec.name}")
+                connection.inputStream.use { input ->
+                    FileOutputStream(tmp, appending).buffered().use { output ->
+                        val buffer = ByteArray(1 shl 16)
+                        var written = if (appending) existing else 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            written += read
+                            onProgress(spec.name, written, total)
+                        }
+                    }
+                }
+                verifyAndMove(spec, tmp, target)
                 return
-            } catch (e: IOException) {
-                lastError = e
-                tmp.delete()
+            } catch (error: IOException) {
+                lastError = error
+            } finally {
+                connection?.disconnect()
             }
         }
         throw lastError ?: IOException("download failed")
     }
+
+    private fun verifyAndMove(spec: FileSpec, tmp: File, target: File) {
+        if (tmp.length() != spec.bytes) {
+            tmp.delete()
+            throw IOException("unexpected size for ${spec.name}: ${tmp.length()}")
+        }
+        if (sha256(tmp) != spec.sha256) {
+            tmp.delete()
+            throw IOException("checksum mismatch for ${spec.name}")
+        }
+        if (!tmp.renameTo(target)) throw IOException("cannot move ${spec.name}")
+    }
+
+    private fun clearParts(target: File) {
+        File(target.parentFile, target.name + ".part").delete()
+        for (i in 0 until 8) File(target.parentFile, "${target.name}.part.$i").delete()
+    }
+
+    private fun probe(url: String): Long? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = openFollowingRedirects(url, "bytes=0-0")
+            if (connection.responseCode != 206) return null
+            val range = connection.getHeaderField("Content-Range") ?: return null
+            range.substringAfterLast('/').trim().toLongOrNull()
+        } catch (error: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun chunkStart(total: Long, chunks: Int, index: Int): Long =
+        total * index / chunks
+
+    private fun chunkSize(total: Long, chunks: Int, index: Int): Long =
+        chunkStart(total, chunks, index + 1) - chunkStart(total, chunks, index)
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -90,7 +261,7 @@ class CloneModelStore(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun openFollowingRedirects(url: String): HttpURLConnection {
+    private fun openFollowingRedirects(url: String, range: String?): HttpURLConnection {
         val originHost = URI(url).host
         var current = URI(url)
         repeat(MAX_REDIRECTS) {
@@ -98,7 +269,8 @@ class CloneModelStore(
                 instanceFollowRedirects = false
                 connectTimeout = 20_000
                 readTimeout = 60_000
-                setRequestProperty("User-Agent", "nara-android/1.0")
+                setRequestProperty("User-Agent", "nara-android/2.0")
+                if (range != null) setRequestProperty("Range", range)
                 if (current.host == originHost) {
                     setRequestProperty("Accept", "application/octet-stream")
                 }
@@ -121,6 +293,7 @@ class CloneModelStore(
     companion object {
         const val DEFAULT_REPO = "Hinotsuba/OpenVoice-ONNX-v2"
         private const val MAX_REDIRECTS = 6
+        private const val PARALLEL_THRESHOLD = 8L * 1024 * 1024
         val FILES = listOf(
             FileSpec(
                 "tone_extract.onnx",

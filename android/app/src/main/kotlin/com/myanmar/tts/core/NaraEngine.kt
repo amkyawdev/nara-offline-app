@@ -10,6 +10,8 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -70,6 +72,7 @@ class NaraEngine(private val context: Context) :
 
     private val cloneStore = CloneStore(File(context.filesDir, "clones"))
     private val cloneModelStore = CloneModelStore(File(context.filesDir, "clone_models"))
+    private val recapRenderer = RecapRenderer(context)
     @Volatile private var toneColorEngine: ToneColorEngine? = null
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -208,6 +211,36 @@ class NaraEngine(private val context: Context) :
                 share(path)
                 result.success(null)
             }
+            "videoInfo" -> {
+                val uri = call.argument<String>("uri")
+                if (uri == null) {
+                    result.error("nara_error", "Missing uri", null)
+                    return
+                }
+                async(result) { videoInfo(uri) }
+            }
+            "playVideo" -> {
+                val path = call.argument<String>("path")
+                if (path == null) {
+                    result.error("nara_error", "Missing path", null)
+                    return
+                }
+                try {
+                    val uri = FileProvider.getUriForFile(
+                        context, "${context.packageName}.fileprovider", File(path)
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "video/mp4")
+                        .addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_ACTIVITY_NEW_TASK
+                        )
+                    context.startActivity(intent)
+                    result.success(null)
+                } catch (error: Exception) {
+                    result.error("no_handler", error.message, null)
+                }
+            }
             "saveToDownloads" -> {
                 val path = call.argument<String>("path")
                 val displayName = call.argument<String>("displayName")
@@ -334,8 +367,78 @@ class NaraEngine(private val context: Context) :
                 val path = call.argument<String>("path")
                 async(result) { directoryBytes(File(path ?: return@async null)) }
             }
+            "renderRecap" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+                async(result) { renderRecapImpl(args) }
+            }
+            "cancelRecap" -> {
+                recapRenderer.cancel()
+                result.success(true)
+            }
             else -> result.notImplemented()
         }
+    }
+
+    private fun videoInfo(uri: String): Map<String, Any?> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            if (uri.startsWith("content://")) {
+                retriever.setDataSource(context, Uri.parse(uri))
+            } else {
+                retriever.setDataSource(uri.removePrefix("file://"))
+            }
+            mapOf(
+                "durationMs" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull() ?: 0L),
+                "width" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
+                )?.toIntOrNull() ?: 0),
+                "height" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
+                )?.toIntOrNull() ?: 0),
+            )
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun renderRecapImpl(args: Map<*, *>): Map<String, Any?> {
+        val videoUri = args["videoUri"] as? String
+            ?: throw IllegalArgumentException("videoUri is required")
+        val outputPath = args["outputPath"] as? String
+            ?: throw IllegalArgumentException("outputPath is required")
+        val segments = (args["segments"] as? List<*> ?: emptyList<Any>()).mapNotNull { raw ->
+            val map = raw as? Map<*, *> ?: return@mapNotNull null
+            val start = (map["startMs"] as? Number)?.toLong() ?: return@mapNotNull null
+            val end = (map["endMs"] as? Number)?.toLong() ?: return@mapNotNull null
+            RecapRenderer.Segment(start, end, map["text"] as? String ?: "")
+        }
+        if (segments.isEmpty()) throw IllegalArgumentException("no recap segments")
+        val request = RecapRenderer.Request(
+            videoUri = videoUri,
+            outputPath = outputPath,
+            segments = segments,
+            width = (args["width"] as? Number)?.toInt() ?: 1080,
+            height = (args["height"] as? Number)?.toInt() ?: 1920,
+            title = args["title"] as? String ?: "",
+            watermark = args["watermark"] as? String ?: "",
+            narrationPath = args["narrationPath"] as? String,
+            narrationMs = (args["narrationMs"] as? Number)?.toLong() ?: 0L,
+            fontAsset = args["fontAsset"] as? String,
+            subtitleScale = (args["subtitleScale"] as? Number)?.toFloat() ?: 1f,
+            textColor = (args["textColor"] as? Number)?.toInt() ?: android.graphics.Color.WHITE,
+            backgroundColor = (args["backgroundColor"] as? Number)?.toInt()
+                ?: android.graphics.Color.TRANSPARENT,
+            outlineColor = (args["outlineColor"] as? Number)?.toInt()
+                ?: android.graphics.Color.BLACK,
+            effects = (args["effects"] as? List<*>)?.mapNotNull { it as? String }
+                ?: emptyList(),
+            onProgress = { percent, stage ->
+                emit(mapOf("type" to "recapProgress", "index" to percent, "message" to stage))
+            },
+        )
+        return recapRenderer.render(request)
     }
 
     private fun readChunks(call: MethodCall): List<Pair<IntArray, Int>> {
@@ -564,19 +667,25 @@ class NaraEngine(private val context: Context) :
     }
 
     /**
-     * Drop the decoder's leading/trailing silence so a chunk boundary gets the
-     * fixed inter-chunk gap instead of an uneven, often ~1s tail.
+     * Drop the decoder's long leading/trailing silence without clipping the
+     * natural decay of the last syllable. The model often emits ~0.4 s of tail
+     * silence; keeping only a few frames of it made the final word sound cut.
      */
-    private fun trimSilence(samples: FloatArray, keepMs: Int = 30): FloatArray {
-        val threshold = 0.01f
+    private fun trimSilence(
+        samples: FloatArray,
+        keepStartMs: Int = 20,
+        keepEndMs: Int = 250,
+    ): FloatArray {
+        val threshold = 0.003f
         var first = 0
         while (first < samples.size && abs(samples[first]) < threshold) first++
         var last = samples.size - 1
         while (last >= first && abs(samples[last]) < threshold) last--
         if (first > last) return FloatArray(0)
-        val keep = sampleRate * keepMs / 1000
-        val start = (first - keep).coerceAtLeast(0)
-        val end = (last + keep).coerceAtMost(samples.lastIndex)
+        val startKeep = sampleRate * keepStartMs / 1000
+        val endKeep = sampleRate * keepEndMs / 1000
+        val start = (first - startKeep).coerceAtLeast(0)
+        val end = (last + endKeep).coerceAtMost(samples.lastIndex)
         return samples.copyOfRange(start, end + 1)
     }
 
@@ -614,19 +723,43 @@ class NaraEngine(private val context: Context) :
                 runCatching { player.playbackParams = player.playbackParams.setSpeed(speed) }
             }
             val gap = ShortArray(sampleRate / 5)
+            var framesWritten = 0L
             for ((index, item) in chunks.withIndex()) {
                 if (stopRequested) break
                 val startedAt = System.currentTimeMillis()
-                val pcm =
-                    toPcm16(trimSilence(synthesiseChunk(item.first, item.second)))
+                val pcm = toPcm16(
+                    trimSilence(
+                        synthesiseChunk(item.first, item.second),
+                        keepEndMs = if (index == chunks.lastIndex) 250 else 40,
+                    )
+                )
                 var offset = 0
                 while (offset < pcm.size && !stopRequested) {
-                    val written = player.write(pcm, offset, pcm.size - offset)
-                    if (written <= 0) break
+                    val written = player.write(
+                        pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING
+                    )
+                    if (written < 0) break
+                    if (written == 0) {
+                        Thread.sleep(5)
+                        continue
+                    }
                     offset += written
+                    framesWritten += written
                 }
                 if (index < chunks.lastIndex && !stopRequested) {
-                    player.write(gap, 0, gap.size)
+                    var gapOffset = 0
+                    while (gapOffset < gap.size && !stopRequested) {
+                        val written = player.write(
+                            gap, gapOffset, gap.size - gapOffset, AudioTrack.WRITE_BLOCKING
+                        )
+                        if (written < 0) break
+                        if (written == 0) {
+                            Thread.sleep(5)
+                            continue
+                        }
+                        gapOffset += written
+                        framesWritten += written
+                    }
                 }
                 emit(
                     mapOf(
@@ -637,6 +770,7 @@ class NaraEngine(private val context: Context) :
                     )
                 )
             }
+            awaitDrain(player, framesWritten)
         } catch (error: Throwable) {
             emitState("error", error.message ?: error.toString())
         } finally {
@@ -679,20 +813,30 @@ class NaraEngine(private val context: Context) :
         try {
             player.play()
             var currentMs = 0L
+            var framesWritten = 0L
             for ((index, cue) in cues.withIndex()) {
                 if (stopRequested) break
                 val gapMs = cue.startMs - currentMs
                 if (gapMs > 0) {
-                    writeSilenceToTrack(player, (gapMs * sampleRate / 1000).toInt())
+                    val silence = (gapMs * sampleRate / 1000).toInt()
+                    writeSilenceToTrack(player, silence)
+                    framesWritten += silence
                     currentMs += gapMs
                 }
                 val audio = renderSamples(cue.chunks, 1.0f)
                 val pcm = AudioConverter.floatToPcm16(audio)
                 var offset = 0
                 while (offset < pcm.size && !stopRequested) {
-                    val written = player.write(pcm, offset, pcm.size - offset)
-                    if (written <= 0) break
+                    val written = player.write(
+                        pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING
+                    )
+                    if (written < 0) break
+                    if (written == 0) {
+                        Thread.sleep(5)
+                        continue
+                    }
                     offset += written
+                    framesWritten += written
                 }
                 currentMs += audio.size.toLong() * 1000 / sampleRate
                 emit(
@@ -704,6 +848,7 @@ class NaraEngine(private val context: Context) :
                     )
                 )
             }
+            awaitDrain(player, framesWritten)
         } catch (error: Throwable) {
             emitState("error", error.message ?: error.toString())
         } finally {
@@ -715,14 +860,34 @@ class NaraEngine(private val context: Context) :
         }
     }
 
+    /**
+     * Wait until the audio written to the track has actually played. Releasing
+     * the track right after the last write dropped the buffered tail of short
+     * sentences, which sounded like the final word was cut off.
+     */
+    private fun awaitDrain(player: AudioTrack, frames: Long) {
+        if (frames <= 0 || stopRequested) return
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!stopRequested &&
+            player.playbackHeadPosition.toLong() < frames &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(20)
+        }
+    }
+
     private fun writeSilenceToTrack(player: AudioTrack, samples: Int) {
         if (samples <= 0) return
         val zeros = ShortArray(minOf(4096, samples))
         var remaining = samples
         while (remaining > 0 && !stopRequested) {
             val count = minOf(remaining, zeros.size)
-            val written = player.write(zeros, 0, count)
-            if (written <= 0) break
+            val written = player.write(zeros, 0, count, AudioTrack.WRITE_BLOCKING)
+            if (written < 0) break
+            if (written == 0) {
+                Thread.sleep(5)
+                continue
+            }
             remaining -= written
         }
     }
@@ -856,8 +1021,11 @@ class NaraEngine(private val context: Context) :
         val gapSize = sampleRate / 5
         val rendered = ArrayList<FloatArray>(chunks.size)
         var total = 0
-        for (item in chunks) {
-            val samples = trimSilence(synthesiseChunk(item.first, item.second))
+        for ((index, item) in chunks.withIndex()) {
+            val samples = trimSilence(
+                synthesiseChunk(item.first, item.second),
+                keepEndMs = if (index == chunks.lastIndex) 250 else 40,
+            )
             rendered.add(samples)
             total += samples.size
         }
@@ -1033,12 +1201,19 @@ class NaraEngine(private val context: Context) :
         val uri = FileProvider.getUriForFile(
             context, "${context.packageName}.fileprovider", file
         )
+        val mime = when {
+            path.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
+            path.endsWith(".mp4", ignoreCase = true) -> "video/mp4"
+            path.endsWith(".srt", ignoreCase = true) -> "application/x-subrip"
+            path.endsWith(".json", ignoreCase = true) -> "application/json"
+            else -> "audio/wav"
+        }
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = if (path.endsWith(".mp3", ignoreCase = true)) "audio/mpeg" else "audio/wav"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(intent, "အသံဖိုင် မျှဝေရန်")
+        val chooser = Intent.createChooser(intent, "ဖိုင် မျှဝေရန်")
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
     }

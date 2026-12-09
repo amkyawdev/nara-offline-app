@@ -57,7 +57,13 @@ class StudioController extends ChangeNotifier {
 
   String? downloadingVoiceId;
   double downloadProgress = 0;
+  int downloadBytesReceived = 0;
+  int downloadBytesTotal = 0;
+  double downloadSpeed = 0;
+  int downloadEtaSeconds = 0;
   bool _cancelDownload = false;
+  int _lastProgressBytes = 0;
+  int _lastProgressAt = 0;
   final Set<String> _verifiedVoices = <String>{};
 
   final List<String> history = <String>[];
@@ -600,6 +606,12 @@ class StudioController extends ChangeNotifier {
     if (downloadingVoiceId != null) return;
     downloadingVoiceId = next.id;
     downloadProgress = 0;
+    downloadBytesReceived = 0;
+    downloadBytesTotal = NaraVoice.downloadBytes;
+    downloadSpeed = 0;
+    downloadEtaSeconds = 0;
+    _lastProgressBytes = 0;
+    _lastProgressAt = 0;
     _cancelDownload = false;
     notice = null;
     notifyListeners();
@@ -608,6 +620,28 @@ class StudioController extends ChangeNotifier {
         next,
         onProgress: (VoiceDownloadProgress progress) {
           downloadProgress = progress.fraction.clamp(0, 1);
+          downloadBytesReceived = progress.receivedBytes;
+          if (progress.totalBytes > 0) downloadBytesTotal = progress.totalBytes;
+          final int now = DateTime.now().millisecondsSinceEpoch;
+          if (_lastProgressAt > 0) {
+            final int dt = now - _lastProgressAt;
+            if (dt >= 250) {
+              final double instant =
+                  (progress.receivedBytes - _lastProgressBytes) * 1000 / dt;
+              downloadSpeed = downloadSpeed == 0
+                  ? instant
+                  : downloadSpeed * 0.7 + instant * 0.3;
+              _lastProgressBytes = progress.receivedBytes;
+              _lastProgressAt = now;
+              final int remaining = downloadBytesTotal - progress.receivedBytes;
+              downloadEtaSeconds = downloadSpeed > 1
+                  ? (remaining / downloadSpeed).round()
+                  : 0;
+            }
+          } else {
+            _lastProgressBytes = progress.receivedBytes;
+            _lastProgressAt = now;
+          }
           notifyListeners();
         },
         isCancelled: () => _cancelDownload,
@@ -620,6 +654,8 @@ class StudioController extends ChangeNotifier {
     } finally {
       downloadingVoiceId = null;
       downloadProgress = 0;
+      downloadSpeed = 0;
+      downloadEtaSeconds = 0;
       notifyListeners();
     }
   }

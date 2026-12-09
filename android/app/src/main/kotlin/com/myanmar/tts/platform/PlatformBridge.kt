@@ -271,10 +271,17 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             }
             val uri = data.data!!
             try {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
                 result.success(
                     mapOf(
                         "name" to (displayName(uri) ?: "video"),
                         "size" to sizeOf(uri),
+                        "uri" to uri.toString(),
                     ),
                 )
             } catch (error: Exception) {

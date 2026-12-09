@@ -143,7 +143,11 @@ class _ClonePageState extends State<ClonePage> {
               ),
               const SizedBox(height: 6),
               Text(
-                '${c.downloadFile ?? ''} ${(c.downloadProgress * 100).toStringAsFixed(0)}%',
+                '${c.downloadFile ?? ''} ${(c.downloadProgress * 100).toStringAsFixed(0)}% · '
+                '${(c.downloadBytesDone / (1024 * 1024)).toStringAsFixed(1)} / '
+                '${(c.downloadBytesTotal / (1024 * 1024)).toStringAsFixed(1)} MB'
+                '${c.downloadSpeed > 0 ? ' · ${(c.downloadSpeed / (1024 * 1024)).toStringAsFixed(1)} MB/s' : ''}'
+                '${c.downloadEtaSeconds > 0 ? ' · ~${c.downloadEtaSeconds}s' : ''}',
                 style: TextStyle(fontSize: 11, color: p.muted),
               ),
               const SizedBox(height: 8),

@@ -38,6 +38,59 @@ class EncodedChunk {
       };
 }
 
+/// One selected recap segment, in the source video timeline.
+class RecapSegmentInput {
+  const RecapSegmentInput({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+  });
+
+  final int startMs;
+  final int endMs;
+  final String text;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+        'startMs': startMs,
+        'endMs': endMs,
+        'text': text,
+      };
+}
+
+/// The MP4 written by the native recap renderer.
+class RecapRenderResult {
+  const RecapRenderResult({
+    required this.path,
+    required this.durationMs,
+    required this.width,
+    required this.height,
+  });
+
+  final String path;
+  final int durationMs;
+  final int width;
+  final int height;
+}
+
+/// Basic video metadata read by the native bridge.
+class VideoInfo {
+  const VideoInfo({
+    required this.durationMs,
+    required this.width,
+    required this.height,
+  });
+
+  final int durationMs;
+  final int width;
+  final int height;
+
+  factory VideoInfo.fromMap(Map<Object?, Object?> map) => VideoInfo(
+        durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
+        width: (map['width'] as num?)?.toInt() ?? 0,
+        height: (map['height'] as num?)?.toInt() ?? 0,
+      );
+}
+
 /// Playback / synthesis state pushed from the native engine.
 class EngineEvent {
   const EngineEvent({
@@ -331,6 +384,58 @@ class NaraEngine {
     );
   }
 
+  /// Render the selected video segments to an MP4 with burned subtitles,
+  /// title/watermark and optional narration. Progress arrives as
+  /// `recapProgress` engine events (index = 0..100).
+  Future<RecapRenderResult> renderRecap({
+    required String videoUri,
+    required String outputPath,
+    required List<RecapSegmentInput> segments,
+    required int width,
+    required int height,
+    required String title,
+    required String watermark,
+    String? narrationPath,
+    int narrationMs = 0,
+    String? fontAsset,
+    double subtitleScale = 1.0,
+    int textColor = 0xFFFFFFFF,
+    int backgroundColor = 0x00000000,
+    int outlineColor = 0xFF000000,
+    List<String> effects = const <String>[],
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderRecap',
+      <String, Object?>{
+        'videoUri': videoUri,
+        'outputPath': outputPath,
+        'segments': segments.map((RecapSegmentInput s) => s.toMap()).toList(),
+        'width': width,
+        'height': height,
+        'title': title,
+        'watermark': watermark,
+        'narrationPath': narrationPath,
+        'narrationMs': narrationMs,
+        'fontAsset': fontAsset,
+        'subtitleScale': subtitleScale,
+        'textColor': textColor,
+        'backgroundColor': backgroundColor,
+        'outlineColor': outlineColor,
+        'effects': effects,
+      },
+    );
+    if (raw == null) throw StateError('Recap render returned no result');
+    return RecapRenderResult(
+      path: '${raw['path'] ?? outputPath}',
+      durationMs: (raw['durationMs'] as num?)?.toInt() ?? 0,
+      width: (raw['width'] as num?)?.toInt() ?? width,
+      height: (raw['height'] as num?)?.toInt() ?? height,
+    );
+  }
+
+  Future<void> cancelRecap() => _channel.invokeMethod<void>('cancelRecap');
+
   /// Start playing a rendered WAV/MP3 file from the beginning.
   Future<PlaybackState> playFile(String path) async => PlaybackState.fromMap(
         await _channel.invokeMethod<Map<Object?, Object?>>(
@@ -362,6 +467,18 @@ class NaraEngine {
 
   Future<void> shareFile(String path) =>
       _channel.invokeMethod<void>('share', <String, Object?>{'path': path});
+
+  Future<void> playVideo(String path) =>
+      _channel.invokeMethod<void>('playVideo', <String, Object?>{'path': path});
+
+  Future<VideoInfo> videoInfo(String uri) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'videoInfo',
+      <String, Object?>{'uri': uri},
+    );
+    return VideoInfo.fromMap(raw ?? const <Object?, Object?>{});
+  }
 
   /// Copy a rendered file into Downloads/Myanmar TTS App and return its
   /// user-visible path.

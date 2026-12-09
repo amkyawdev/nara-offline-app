@@ -38,10 +38,13 @@ class PickedWavFile {
 }
 
 class PickedVideoFile {
-  const PickedVideoFile({required this.name, required this.size});
+  const PickedVideoFile({required this.name, required this.size, this.uri});
 
   final String name;
   final int size;
+
+  /// `content://` or `file://` URI the renderer can open.
+  final String? uri;
 }
 
 class PlatformBridge {
@@ -230,6 +233,7 @@ class PlatformBridge {
       return PickedVideoFile(
         name: '${raw['name'] ?? 'video'}',
         size: (raw['size'] as num?)?.toInt() ?? 0,
+        uri: raw['uri'] as String?,
       );
     } on PlatformException {
       return null;

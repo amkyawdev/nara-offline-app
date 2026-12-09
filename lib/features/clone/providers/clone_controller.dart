@@ -33,6 +33,12 @@ class CloneController extends ChangeNotifier {
   bool modelsReady = false;
   double downloadProgress = 0;
   String? downloadFile;
+  int downloadBytesDone = 0;
+  int downloadBytesTotal = 0;
+  double downloadSpeed = 0;
+  int downloadEtaSeconds = 0;
+  int _lastBytes = 0;
+  int _lastAt = 0;
   String? error;
   String? notice;
 
@@ -63,7 +69,23 @@ class CloneController extends ChangeNotifier {
       downloadFile = event.file;
       final int total = event.bytesTotal ?? 0;
       final int done = event.done ?? 0;
+      downloadBytesDone = done;
+      if (total > 0) downloadBytesTotal = total;
       downloadProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0;
+      final int now = DateTime.now().millisecondsSinceEpoch;
+      if (_lastAt > 0 && now - _lastAt >= 250) {
+        final double instant = (done - _lastBytes) * 1000 / (now - _lastAt);
+        downloadSpeed =
+            downloadSpeed == 0 ? instant : downloadSpeed * 0.7 + instant * 0.3;
+        _lastBytes = done;
+        _lastAt = now;
+        final int remaining = downloadBytesTotal - done;
+        downloadEtaSeconds =
+            downloadSpeed > 1 ? (remaining / downloadSpeed).round() : 0;
+      } else if (_lastAt == 0) {
+        _lastBytes = done;
+        _lastAt = now;
+      }
       notifyListeners();
     }
   }
@@ -92,6 +114,12 @@ class CloneController extends ChangeNotifier {
     if (downloading) return;
     downloading = true;
     downloadProgress = 0;
+    downloadBytesDone = 0;
+    downloadBytesTotal = 0;
+    downloadSpeed = 0;
+    downloadEtaSeconds = 0;
+    _lastBytes = 0;
+    _lastAt = 0;
     error = null;
     notice = null;
     notifyListeners();

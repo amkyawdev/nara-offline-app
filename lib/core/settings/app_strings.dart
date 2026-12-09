@@ -112,7 +112,7 @@ class L10n {
   String get grant => t('ခွင့်ပြုမည်', 'Grant');
   String get openSystemSettings => t('စနစ် ဆက်တင်', 'System settings');
   String get voiceStorage => t('အသံ သိုလှောင်မှု', 'Voice storage');
-  String get voiceStorageDesc => t('အသံတစ်ခုလျှင် ၁၈၆ MB ခန့်', 'About 186 MB per voice.');
+  String get voiceStorageDesc => t('အသံတစ်ခုလျှင် ၁၉၀ MB ခန့်', 'About 190 MB per voice.');
   String get manageVoices => t('အသံများ စီမံရန်', 'Manage voices');
   String get account => t('အကောင့်', 'Account');
   String get accountDesc =>
@@ -138,9 +138,9 @@ class L10n {
       );
   String get voicesTitle => t('အသံများ', 'Voices');
   String get voicesBody => t(
-        'Nara Model Engine အသံ ၄ မျိုးရှိသည်။ တစ်ခုလျှင် ၁၈၆ MB ခန့်ရှိပြီး တစ်ကြိမ် ဒေါင်းလုပ်ပါက '
+        'Nara Model Engine အသံ ၄ မျိုးရှိသည်။ တစ်ခုလျှင် ၁၉၀ MB ခန့်ရှိပြီး တစ်ကြိမ် ဒေါင်းလုပ်ပါက '
         'အော့ဖ်လိုင်း အသုံးပြုနိုင်သည်။',
-        'Four Nara Model Engine voices are available. Each is about 186 MB and works offline after one download.',
+        'Four Nara Model Engine voices are available. Each is about 190 MB and works offline after one download.',
       );
   String get exportTitle => t('ဖိုင် ထုတ်ယူခြင်း', 'Export');
   String get exportBody => t(
@@ -156,8 +156,8 @@ class L10n {
       );
   String get faqSizeQ => t('အသံဖိုင် ဘယ်လောက်ကြီးလဲ။', 'How big are voice packs?');
   String get faqSizeA => t(
-        'အသံတစ်ခုလျှင် ၁၈၆ MB ခန့် ရှိသည်။ နေရာ မလုံလောက်ပါက အသုံးမလိုသော အသံကို ဖျက်နိုင်သည်။',
-        'About 186 MB each. You can delete voices you no longer use.',
+        'အသံတစ်ခုလျှင် ၁၉၀ MB ခန့် ရှိသည်။ နေရာ မလုံလောက်ပါက အသုံးမလိုသော အသံကို ဖျက်နိုင်သည်။',
+        'About 190 MB each. You can delete voices you no longer use.',
       );
   String get faqCodeQ => t('Code မရရင် ဘယ်လိုလုပ်မလဲ။', 'What if I do not get a code?');
   String get faqCodeA => t(
@@ -202,8 +202,8 @@ class L10n {
   String get noVoiceTitle => t('အသံဖိုင် မရှိသေးပါ', 'No voice installed yet');
   String get noVoiceBody => t(
         'Nara Model Engine အသံတစ်ခုကို တစ်ကြိမ် ဒေါင်းလုပ်ပါ။ ပြီးပါက အင်တာနက် မလိုဘဲ '
-        'အသံထွက်နိုင်ပါသည်။ အသံတစ်ခုလျှင် ၁၈၆ MB ခန့် ရှိပါသည်။',
-        'Download a Nara Model Engine voice once. After that, speech works without internet. Each voice is about 186 MB.',
+        'အသံထွက်နိုင်ပါသည်။ အသံတစ်ခုလျှင် ၁၉၀ MB ခန့် ရှိပါသည်။',
+        'Download a Nara Model Engine voice once. After that, speech works without internet. Each voice is about 190 MB.',
       );
   String get chooseVoice => t('အသံ ရွေးချယ် ဒေါင်းလုပ်မည်', 'Choose and download a voice');
   String get importFile => t('SRT/TXT တင်မည်', 'Import SRT/TXT');
@@ -247,8 +247,8 @@ class L10n {
   // Voices page
   String get voicesPageTitle => t('အသံများ', 'Voices');
   String get voicesIntro => t(
-        'အသံတစ်ခုလျှင် ၁၈၆ MB ခန့် ရှိပါသည်။ တစ်ကြိမ် ဒေါင်းလုပ်ပြီးပါက အင်တာနက် မလိုဘဲ အသံထွက်နိုင်ပါသည်။',
-        'Each voice is about 186 MB. After one download it works without internet.',
+        'အသံတစ်ခုလျှင် ၁၉၀ MB ခန့် ရှိပါသည်။ တစ်ကြိမ် ဒေါင်းလုပ်ပြီးပါက အင်တာနက် မလိုဘဲ အသံထွက်နိုင်ပါသည်။',
+        'Each voice is about 190 MB. After one download it works without internet.',
       );
   String get download => t('ဒေါင်းလုပ်', 'Download');
   String get downloading => t('ဒေါင်းလုပ်နေသည်…', 'Downloading…');
@@ -339,13 +339,28 @@ class L10n {
   String get recapGenerating => t('Recap ထုတ်နေသည်…', 'Generating recap…');
   String get recapDone => t('Recap အဆင်သင့်', 'Recap ready');
   String get recapAudioNote => t(
-        'ဤဗားရှင်းတွင် အသံ Recap (WAV/MP3) နှင့် SRT ကို ထုတ်ပါသည်။ ဗီဒီယို render မပါဝင်ပါ။',
-        'This build exports narrated audio (WAV/MP3) and SRT. Video rendering is not included.',
+        'ရွေးထားသော အပိုင်းများကို MP4 ဗီဒီယို၊ စာတန်းထိုး၊ Nara အသံနှင့် Zero ONNX effect များဖြင့် ထုတ်ပါသည်။',
+        'Render the selected segments to MP4 with burned subtitles, Nara narration and Zero ONNX effects.',
       );
   String get recapHowItWorks => t(
-        'SRT မှ အပိုင်းများကို အညီအမျှ ရွေးပြီး Nara ဖြင့် ဖတ်ပြသည်။ မူရင်းဗီဒီယိုကို မပြောင်းလဲပါ။',
-        'It picks evenly spaced SRT cues and narrates them with Nara. The source video is not modified.',
+        'SRT မှ အပိုင်းများကို ရွေးပြီး ဗီဒီယိုကို ဖြတ်ကာ စာတန်းထိုး၊ အသံနှင့် effect များ ထည့်ပါသည်။ မူရင်းဗီဒီယိုကို မပြောင်းလဲပါ။',
+        'Cuts the selected SRT segments, then burns subtitles, narration and effects into a new MP4. The source video is not modified.',
       );
+  String get promptGallery => t('Prompt Gallery', 'Prompt Gallery');
+  String get effectsMotion => t('Effects & Motion', 'Effects & Motion');
+  String get styleOptions => t('စတိုင် ရွေးချယ်မှု', 'Style');
+  String get subtitleFont => t('စာတန်းထိုး ဖောင့်', 'Subtitle font');
+  String get outputSize => t('ထွက်ရှိ ဗီဒီယို အရွယ်', 'Output size');
+  String get recapTitleLabel => t('ခေါင်းစဉ်', 'Title');
+  String get watermarkLabel => t('Watermark', 'Watermark');
+  String get narrationLabel => t('Nara အသံ ထည့်မည်', 'Add Nara narration');
+  String get renderRecap => t('Recap ဗီဒီယို ထုတ်မည်', 'Render recap video');
+  String get renderingRecap => t('Recap ဗီဒီယို ထုတ်နေသည်…', 'Rendering recap video…');
+  String get cancelRender => t('ရပ်မည်', 'Stop');
+  String get recapVideoReady => t('Recap ဗီဒီယို အဆင်သင့်', 'Recap video ready');
+  String get watchVideo => t('ဖွင့်ကြည့်မည်', 'Watch');
+  String get effectsSelected => t('ရွေးထားသော effect', 'Effects selected');
+  String get promptHint => t('Prompt တစ်ခု ရွေးပါ', 'Choose a prompt');
   String get cuesSelected => t('ရွေးထားသော အပိုင်း', 'Selected cues');
   String get quotaTitle => t('အခမဲ့ အသုံးပြုခွင့်', 'Free usage');
   String get quotaDesc => t(

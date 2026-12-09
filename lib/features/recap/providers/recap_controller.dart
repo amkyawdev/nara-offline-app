@@ -1,6 +1,9 @@
-/// Offline Recap state: local video + SRT -> narrated audio recap + SRT.
+/// Offline Recap state: local video + SRT -> MP4 recap with burned subtitles,
+/// Nara narration and the Zero ONNX prompt/effect presets.
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +12,7 @@ import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/utils/srt_parser.dart';
+import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 
@@ -25,6 +29,7 @@ class RecapController extends ChangeNotifier {
   final QuotaService quota;
   final NaraEngine engine;
   final PlatformBridge _bridge;
+  StreamSubscription<EngineEvent>? _subscription;
 
   bool loading = true;
   bool busy = false;
@@ -33,20 +38,90 @@ class RecapController extends ChangeNotifier {
 
   String? videoName;
   int videoSize = 0;
+  String? videoUri;
+  int videoDurationMs = 0;
+  int videoWidth = 0;
+  int videoHeight = 0;
   String? srtName;
   List<SrtCue> cues = const <SrtCue>[];
   List<SrtCue> selectedCues = const <SrtCue>[];
   String script = '';
   double targetSeconds = 45;
 
-  RenderBothResult? output;
+  List<RecapPrompt> prompts = const <RecapPrompt>[];
+  List<RecapEffect> effects = const <RecapEffect>[];
+  String? selectedPromptId;
+  Set<String> selectedEffectIds = <String>{};
+  String fontId = 'sans';
+  String resolutionId = '1080p';
+  String title = '';
+  String watermark = 'ZERO ONNX';
+  bool narrationEnabled = true;
+
+  double renderProgress = 0;
+  String renderStage = '';
+  RecapRenderResult? output;
   String? srtPath;
+  String? jobPath;
 
   int get selectedCount => selectedCues.length;
 
+  RecapPrompt? get selectedPrompt {
+    for (final RecapPrompt prompt in prompts) {
+      if (prompt.id == selectedPromptId) return prompt;
+    }
+    return null;
+  }
+
+  RecapFontOption get font {
+    for (final RecapFontOption item in recapFonts) {
+      if (item.id == fontId) return item;
+    }
+    return recapFonts.first;
+  }
+
+  RecapResolution get resolution {
+    for (final RecapResolution item in recapResolutions) {
+      if (item.id == resolutionId) return item;
+    }
+    return recapResolutions.last;
+  }
+
+  List<RecapEffect> get availableEffects => effects
+      .where((RecapEffect e) => e.available && e.id != 'layer_explode')
+      .toList(growable: false);
+
+  int get selectedSeconds {
+    final int ms = selectedCues.fold<int>(
+      0,
+      (int sum, SrtCue cue) => sum + (cue.endMs - cue.startMs).clamp(0, 600000),
+    );
+    return (ms / 1000).round();
+  }
+
   Future<void> init() async {
-    loading = false;
-    notifyListeners();
+    try {
+      prompts = await RecapCatalog.prompts();
+      effects = await RecapCatalog.effects();
+      if (prompts.isNotEmpty) {
+        selectPrompt(prompts.first.id);
+      }
+      _subscription ??= engine.events.listen(_onEvent);
+    } on Object catch (exception) {
+      error = 'Recap catalog ဖတ်၍ မရပါ - $exception';
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.type == 'recapProgress') {
+      final int percent = (event.index ?? 0).clamp(0, 100);
+      renderProgress = percent / 100;
+      renderStage = event.message ?? '';
+      notifyListeners();
+    }
   }
 
   Future<void> pickVideo() async {
@@ -54,8 +129,22 @@ class RecapController extends ChangeNotifier {
     if (file == null) return;
     videoName = file.name;
     videoSize = file.size;
+    videoUri = file.uri;
     error = null;
     notifyListeners();
+    final String? uri = file.uri;
+    if (uri != null) {
+      try {
+        final VideoInfo info = await engine.videoInfo(uri);
+        videoDurationMs = info.durationMs;
+        videoWidth = info.width;
+        videoHeight = info.height;
+        if (cues.isNotEmpty) _selectCues();
+        notifyListeners();
+      } on Object {
+        // Metadata is optional; rendering still works from the SRT times.
+      }
+    }
   }
 
   Future<void> importSrt() async {
@@ -80,30 +169,96 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void selectPrompt(String id) {
+    selectedPromptId = id;
+    final RecapPrompt? prompt = selectedPrompt;
+    if (prompt != null) {
+      selectedEffectIds = prompt.visualEffects
+          .where((String effect) =>
+              effect != 'layer_explode' &&
+              effects.any((RecapEffect e) => e.id == effect && e.available))
+          .toSet();
+      if (title.trim().isEmpty) title = prompt.name;
+    }
+    notifyListeners();
+  }
+
+  void toggleEffect(String id) {
+    if (selectedEffectIds.contains(id)) {
+      selectedEffectIds.remove(id);
+    } else {
+      selectedEffectIds.add(id);
+    }
+    notifyListeners();
+  }
+
+  void setFont(String id) {
+    fontId = id;
+    notifyListeners();
+  }
+
+  void setResolution(String id) {
+    resolutionId = id;
+    notifyListeners();
+  }
+
+  void setTitle(String value) {
+    title = value;
+    notifyListeners();
+  }
+
+  void setWatermark(String value) {
+    watermark = value;
+    notifyListeners();
+  }
+
+  void setNarration(bool value) {
+    narrationEnabled = value;
+    notifyListeners();
+  }
+
   void _selectCues() {
     if (cues.isEmpty) {
       selectedCues = const <SrtCue>[];
       script = '';
       return;
     }
-    final int totalMs = cues.fold<int>(
+    final List<SrtCue> source = videoDurationMs > 0
+        ? cues
+            .where((SrtCue cue) => cue.startMs < videoDurationMs)
+            .map((SrtCue cue) => cue.endMs <= videoDurationMs
+                ? cue
+                : SrtCue(
+                    index: cue.index,
+                    startMs: cue.startMs,
+                    endMs: videoDurationMs,
+                    text: cue.text,
+                  ))
+            .toList(growable: false)
+        : cues;
+    if (source.isEmpty) {
+      selectedCues = const <SrtCue>[];
+      script = '';
+      return;
+    }
+    final int totalMs = source.fold<int>(
       0,
       (int sum, SrtCue cue) => sum + (cue.endMs - cue.startMs).clamp(0, 600000),
     );
-    final double averageMs = totalMs / cues.length;
+    final double averageMs = totalMs / source.length;
     final int desired = averageMs <= 0
-        ? cues.length
-        : (targetSeconds * 1000 / averageMs).floor().clamp(1, cues.length);
-    if (desired >= cues.length) {
-      selectedCues = List<SrtCue>.of(cues);
+        ? source.length
+        : (targetSeconds * 1000 / averageMs).floor().clamp(1, source.length);
+    if (desired >= source.length) {
+      selectedCues = List<SrtCue>.of(source);
     } else {
       final List<SrtCue> picked = <SrtCue>[];
       final Set<int> seen = <int>{};
       for (var i = 0; i < desired; i++) {
         final int index = desired == 1
             ? 0
-            : (i * (cues.length - 1) / (desired - 1)).round();
-        if (seen.add(index)) picked.add(cues[index]);
+            : (i * (source.length - 1) / (desired - 1)).round();
+        if (seen.add(index)) picked.add(source[index]);
       }
       selectedCues = picked;
     }
@@ -117,6 +272,12 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final String? uri = videoUri;
+    if (uri == null) {
+      error = 'ဗီဒီယို ဖိုင် အရင်ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
     if (selectedCues.isEmpty || script.trim().isEmpty) {
       error = 'SRT တင်ပြီး Recap အပိုင်းများ ရွေးပါ။';
       notifyListeners();
@@ -127,46 +288,120 @@ class RecapController extends ChangeNotifier {
     notice = null;
     output = null;
     srtPath = null;
+    jobPath = null;
+    renderProgress = 0;
+    renderStage = 'Preparing';
     notifyListeners();
     try {
-      final List<PlannedChunk> planned = studio.planText(script);
-      if (planned.isEmpty) throw StateError('Recap စာသားကို ခွဲ၍ မရပါ');
       final QuotaResult allowed = await quota.consume(
         QuotaFeature.recap,
         dedupeKey: '${videoName ?? ''}:${srtName ?? ''}:${script.hashCode}',
       );
       if (!allowed.allowed) throw const QuotaExceededException();
+
       final String dir = await engine.filesDir();
+      final Directory exports = Directory('$dir/exports');
+      await exports.create(recursive: true);
       final int stamp = DateTime.now().millisecondsSinceEpoch;
-      final String wavPath = '$dir/exports/recap-$stamp.wav';
-      final String mp3Path = '$dir/exports/recap-$stamp.mp3';
-      output = await engine.renderBoth(
-        chunks: planned
-            .map((PlannedChunk c) => EncodedChunk(
-                  tokens: c.tokens,
-                  styleIndex: c.styleIndex,
+      final int totalMs = selectedCues.fold<int>(
+        0,
+        (int sum, SrtCue cue) =>
+            sum + (cue.endMs - cue.startMs).clamp(1, 600000),
+      );
+
+      String? narrationPath;
+      var narrationMs = 0;
+      if (narrationEnabled) {
+        renderStage = 'Narration';
+        renderProgress = 0.05;
+        notifyListeners();
+        final List<TimelineCue> timeline = <TimelineCue>[];
+        var cursor = 0;
+        for (final SrtCue cue in selectedCues) {
+          final List<PlannedChunk> planned = studio.planText(cue.text);
+          if (planned.isNotEmpty) {
+            timeline.add(TimelineCue(
+              startMs: cursor,
+              chunks: planned
+                  .map((PlannedChunk chunk) => EncodedChunk(
+                        tokens: chunk.tokens,
+                        styleIndex: chunk.styleIndex,
+                      ))
+                  .toList(growable: false),
+            ));
+          }
+          cursor += (cue.endMs - cue.startMs).clamp(1, 600000);
+        }
+        if (timeline.isNotEmpty) {
+          final RenderBothResult narration = await engine.renderTimelineBoth(
+            cues: timeline,
+            wavPath: '$dir/exports/recap-$stamp-narration.wav',
+            mp3Path: '$dir/exports/recap-$stamp-narration.mp3',
+          );
+          narrationPath = narration.wavPath;
+          narrationMs = (narration.seconds * 1000).round();
+        }
+      }
+
+      renderStage = 'Rendering';
+      renderProgress = 0.15;
+      notifyListeners();
+      final RecapResolution size = resolution;
+      output = await engine.renderRecap(
+        videoUri: uri,
+        outputPath: '$dir/exports/recap-$stamp.mp4',
+        segments: selectedCues
+            .map((SrtCue cue) => RecapSegmentInput(
+                  startMs: cue.startMs,
+                  endMs: cue.endMs,
+                  text: cue.text,
                 ))
             .toList(growable: false),
-        wavPath: wavPath,
-        mp3Path: mp3Path,
-        speed: 1.0,
+        width: size.width,
+        height: size.height,
+        title: title,
+        watermark: watermark,
+        narrationPath: narrationPath,
+        narrationMs: narrationMs,
+        fontAsset: font.asset,
+        subtitleScale: 1.0,
+        textColor: 0xFFFFFFFF,
+        backgroundColor: 0x8C000000,
+        outlineColor: 0xFF000000,
+        effects: selectedEffectIds.toList(growable: false),
       );
       srtPath = _writeRecapSrt(
         dir: dir,
         stamp: stamp,
-        seconds: output!.seconds,
+        seconds: totalMs / 1000,
       );
-      await engine.playFile(output!.wavPath);
+      jobPath = _writeJob(
+        dir: dir,
+        stamp: stamp,
+        uri: uri,
+        totalMs: totalMs,
+        narrationMs: narrationMs,
+        narrationPath: narrationPath,
+      );
+      renderProgress = 1;
+      renderStage = 'Done';
       notice =
-          'Recap အဆင်သင့် · ${output!.seconds.toStringAsFixed(1)}s · ${selectedCues.length} cues';
+          'Recap အဆင်သင့် · ${(output!.durationMs / 1000).toStringAsFixed(1)}s · ${selectedCues.length} cues';
     } on QuotaExceededException {
       error = 'အခမဲ့ အသုံးပြုခွင့် ကုန်ပါပြီ။ Admin ကို ဆက်သွယ်ပါ။';
     } on Object catch (exception) {
       error = 'Recap ထုတ်၍ မရပါ - $exception';
     } finally {
       busy = false;
+      renderStage = '';
       notifyListeners();
     }
+  }
+
+  Future<void> cancelRender() async {
+    await engine.cancelRecap();
+    notice = 'Recap ရပ်လိုက်ပါပြီ';
+    notifyListeners();
   }
 
   String _writeRecapSrt({
@@ -188,8 +423,7 @@ class RecapController extends ChangeNotifier {
       final int end = (cursor + duration).clamp(cursor + 1, totalMs);
       buffer
         ..writeln(i + 1)
-        ..writeln(
-            '${formatSrtTime(cursor)} --> ${formatSrtTime(end)}')
+        ..writeln('${formatSrtTime(cursor)} --> ${formatSrtTime(end)}')
         ..writeln(cue.text)
         ..writeln();
       cursor = end;
@@ -200,25 +434,61 @@ class RecapController extends ChangeNotifier {
     return file.path;
   }
 
+  String _writeJob({
+    required String dir,
+    required int stamp,
+    required String uri,
+    required int totalMs,
+    required int narrationMs,
+    required String? narrationPath,
+  }) {
+    final RecapResolution size = resolution;
+    final Map<String, Object?> job = <String, Object?>{
+      'version': '2.0',
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'video': videoName,
+      'videoUri': uri,
+      'durationMs': totalMs,
+      'width': size.width,
+      'height': size.height,
+      'voice': studio.voice?.id,
+      'prompt': selectedPromptId,
+      'effects': selectedEffectIds.toList(growable: false),
+      'narration': narrationPath != null,
+      'narrationMs': narrationMs,
+      'segments': selectedCues
+          .map((SrtCue cue) => <String, Object?>{
+                'startMs': cue.startMs,
+                'endMs': cue.endMs,
+                'text': cue.text,
+              })
+          .toList(growable: false),
+    };
+    final File file = File('$dir/exports/recap-$stamp.json');
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(job));
+    return file.path;
+  }
+
   Future<void> playOutput() async {
-    final RenderBothResult? result = output;
-    if (result != null) await engine.playFile(result.wavPath);
+    final RecapRenderResult? result = output;
+    if (result != null) await engine.playVideo(result.path);
+  }
+
+  Future<void> shareOutput() async {
+    final RecapRenderResult? result = output;
+    if (result != null) await engine.shareFile(result.path);
   }
 
   Future<List<String>> saveOutput() async {
-    final RenderBothResult? result = output;
+    final RecapRenderResult? result = output;
     if (result == null) throw StateError('No recap to save');
     final int stamp = DateTime.now().millisecondsSinceEpoch;
     final List<String> saved = <String>[];
     saved.add(await engine.saveToDownloads(
-      path: result.wavPath,
-      displayName: 'zero-recap-$stamp.wav',
-      mimeType: 'audio/wav',
-    ));
-    saved.add(await engine.saveToDownloads(
-      path: result.mp3Path,
-      displayName: 'zero-recap-$stamp.mp3',
-      mimeType: 'audio/mpeg',
+      path: result.path,
+      displayName: 'zero-recap-$stamp.mp4',
+      mimeType: 'video/mp4',
     ));
     final String? srt = srtPath;
     if (srt != null) {
@@ -228,6 +498,20 @@ class RecapController extends ChangeNotifier {
         mimeType: 'application/x-subrip',
       ));
     }
+    final String? job = jobPath;
+    if (job != null) {
+      saved.add(await engine.saveToDownloads(
+        path: job,
+        displayName: 'zero-recap-$stamp.json',
+        mimeType: 'application/json',
+      ));
+    }
     return saved;
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 }

@@ -46,8 +46,8 @@ class DocsPage extends StatelessWidget {
                       index: 3,
                       title: l.voicesTitle,
                       body: l.t(
-                        'အသံတစ်ခုကို ဒေါင်းလုပ်ပါ။ တစ်ခုလျှင် ၁၈၆ MB ခန့် ရှိသည်။',
-                        'Download one voice. Each is about 186 MB.',
+                        'အသံတစ်ခုကို ဒေါင်းလုပ်ပါ။ တစ်ခုလျှင် ၁၉၀ MB ခန့် ရှိသည်။',
+                        'Download one voice. Each is about 190 MB.',
                       ),
                     ),
                     _NumberedStep(

@@ -1,6 +1,6 @@
 /// Downloads, verifies and deletes Nara voice packs.
 ///
-/// A voice pack is three files (~186 MB) stored under the app's private files
+/// A voice pack is three files (~190 MB) stored under the app's private files
 /// directory. Everything after the download works with the radio off.
 library;
 
@@ -157,6 +157,10 @@ class VoiceStore {
         await partial.rename(target.path);
         completedBytes += bytes;
       }
+    } on _Cancelled {
+      // Keep the verified files and the per-chunk partials so the next attempt
+      // resumes instead of starting from zero.
+      rethrow;
     } on Object {
       if (await directory.exists()) await directory.delete(recursive: true);
       rethrow;
@@ -164,7 +168,154 @@ class VoiceStore {
     return dir;
   }
 
+  /// Downloads one file. Large files are fetched over several parallel range
+  /// requests; each chunk is kept in its own `.part.<n>` file so an interrupted
+  /// download resumes where it stopped instead of starting over.
   Future<int> _downloadFile({
+    required String url,
+    required File target,
+    required void Function(int received, int total) onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    final _RemoteFile? remote = await _probe(url);
+    if (remote == null || remote.total <= 0) {
+      return _downloadSingle(
+        url: url,
+        target: target,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+    }
+    if (!remote.ranges || remote.total < _parallelThreshold) {
+      return _downloadSingle(
+        url: url,
+        target: target,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+    }
+
+    // A partial file from an older single-stream build cannot be resumed as
+    // chunks, so start clean.
+    if (await target.exists()) await target.delete();
+
+    final int total = remote.total;
+    final int chunks = total >= 64 * 1024 * 1024 ? 6 : 4;
+    final List<int> starts = List<int>.generate(chunks, (int i) => total * i ~/ chunks);
+    final List<int> ends = List<int>.generate(
+      chunks,
+      (int i) => (i == chunks - 1 ? total : total * (i + 1) ~/ chunks) - 1,
+    );
+    final List<File> parts = List<File>.generate(
+      chunks,
+      (int i) => File('${target.path}.part.$i'),
+    );
+    final List<int> received = List<int>.filled(chunks, 0);
+    var lastReport = DateTime.now().millisecondsSinceEpoch;
+
+    void report() {
+      final int now = DateTime.now().millisecondsSinceEpoch;
+      if (now - lastReport < 150) return;
+      lastReport = now;
+      onProgress(received.fold<int>(0, (int a, int b) => a + b), total);
+    }
+
+    final HttpClient client = HttpClient()..maxConnectionsPerHost = chunks;
+    try {
+      await Future.wait<void>(<Future<void>>[
+        for (var i = 0; i < chunks; i++)
+          _downloadRange(
+            client: client,
+            url: url,
+            part: parts[i],
+            start: starts[i],
+            end: ends[i],
+            onBytes: (int delta) {
+              received[i] += delta;
+              report();
+            },
+            isCancelled: isCancelled,
+          ),
+      ]);
+
+      final IOSink sink = target.openWrite(mode: FileMode.write);
+      try {
+        for (final File part in parts) {
+          await sink.addStream(part.openRead());
+        }
+      } finally {
+        await sink.flush();
+        await sink.close();
+      }
+      for (final File part in parts) {
+        if (await part.exists()) await part.delete();
+      }
+      onProgress(total, total);
+      return total;
+    } on Object catch (error) {
+      if (error is! _Cancelled) {
+        for (final File part in parts) {
+          if (await part.exists()) await part.delete();
+        }
+        if (await target.exists()) await target.delete();
+      }
+      rethrow;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _downloadRange({
+    required HttpClient client,
+    required String url,
+    required File part,
+    required int start,
+    required int end,
+    required void Function(int delta) onBytes,
+    bool Function()? isCancelled,
+  }) async {
+    final int expected = end - start + 1;
+    var existing = await part.exists() ? await part.length() : 0;
+    if (existing > expected) {
+      await part.delete();
+      existing = 0;
+    }
+    if (existing > 0) onBytes(existing);
+    if (existing == expected) return;
+    var attempts = 0;
+    while (existing < expected) {
+      attempts++;
+      try {
+        final HttpClientResponse response = await _get(
+          client,
+          url,
+          range: 'bytes=${start + existing}-$end',
+        );
+        if (response.statusCode != HttpStatus.partialContent) {
+          await response.drain<void>();
+          throw HttpException('HTTP ${response.statusCode} for $url');
+        }
+        final IOSink sink = part.openWrite(mode: FileMode.append);
+        try {
+          await for (final List<int> chunk in response) {
+            if (isCancelled?.call() ?? false) throw const _Cancelled();
+            sink.add(chunk);
+            existing += chunk.length;
+            onBytes(chunk.length);
+          }
+        } finally {
+          await sink.flush();
+          await sink.close();
+        }
+      } on Object {
+        if (attempts >= 4 || (isCancelled?.call() ?? false)) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 400 * attempts));
+      }
+    }
+  }
+
+  /// Single-connection fallback with byte-range resume.
+  Future<int> _downloadSingle({
     required String url,
     required File target,
     required void Function(int received, int total) onProgress,
@@ -173,11 +324,11 @@ class VoiceStore {
     final int resumeFrom = await target.exists() ? await target.length() : 0;
     final HttpClient client = HttpClient();
     try {
-      final HttpClientRequest request = await client.getUrl(Uri.parse(url));
-      if (resumeFrom > 0) {
-        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$resumeFrom-');
-      }
-      final HttpClientResponse response = await request.close();
+      final HttpClientResponse response = await _get(
+        client,
+        url,
+        range: resumeFrom > 0 ? 'bytes=$resumeFrom-' : null,
+      );
       if (response.statusCode != HttpStatus.ok &&
           response.statusCode != HttpStatus.partialContent) {
         throw HttpException('HTTP ${response.statusCode} for $url');
@@ -190,9 +341,7 @@ class VoiceStore {
       var received = appending ? resumeFrom : 0;
       try {
         await for (final List<int> chunk in response) {
-          if (isCancelled?.call() ?? false) {
-            throw const _Cancelled();
-          }
+          if (isCancelled?.call() ?? false) throw const _Cancelled();
           sink.add(chunk);
           received += chunk.length;
           onProgress(received, total);
@@ -207,6 +356,53 @@ class VoiceStore {
     }
   }
 
+  /// Resolves the Hugging Face redirect chain once to learn the final size and
+  /// whether the CDN honours range requests.
+  Future<_RemoteFile?> _probe(String url) async {
+    final HttpClient client = HttpClient();
+    try {
+      final HttpClientResponse response = await _get(client, url, range: 'bytes=0-0');
+      final bool ranges = response.statusCode == HttpStatus.partialContent;
+      final String? range = response.headers.value('content-range');
+      final int total = range != null && range.contains('/')
+          ? (int.tryParse(range.split('/').last) ?? 0)
+          : (response.contentLength > 0 ? response.contentLength : 0);
+      if (ranges) {
+        await response.drain<void>();
+      }
+      return _RemoteFile(total: total, ranges: ranges);
+    } on Object {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<HttpClientResponse> _get(
+    HttpClient client,
+    String url, {
+    String? range,
+  }) async {
+    Uri current = Uri.parse(url);
+    for (var hop = 0; hop < 6; hop++) {
+      final HttpClientRequest request = await client.getUrl(current)
+        ..followRedirects = false
+        ..headers.set(HttpHeaders.userAgentHeader, 'nara-android/2.0');
+      if (range != null) request.headers.set(HttpHeaders.rangeHeader, range);
+      final HttpClientResponse response = await request.close();
+      if (response.statusCode >= 300 &&
+          response.statusCode < 400 &&
+          response.headers.value(HttpHeaders.locationHeader) != null) {
+        final String location = response.headers.value(HttpHeaders.locationHeader)!;
+        await response.drain<void>();
+        current = current.resolve(location);
+        continue;
+      }
+      return response;
+    }
+    throw HttpException('too many redirects for $url');
+  }
+
   Future<void> delete(NaraVoice voice) async {
     final Directory directory = Directory(await directoryFor(voice));
     if (await directory.exists()) await directory.delete(recursive: true);
@@ -216,3 +412,12 @@ class VoiceStore {
 class _Cancelled implements Exception {
   const _Cancelled();
 }
+
+class _RemoteFile {
+  const _RemoteFile({required this.total, required this.ranges});
+
+  final int total;
+  final bool ranges;
+}
+
+const int _parallelThreshold = 8 * 1024 * 1024;

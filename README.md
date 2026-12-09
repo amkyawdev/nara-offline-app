@@ -54,9 +54,12 @@ A new admin approval code issues a new license and resets the free allowance.
 ### Offline Recap
 - Import a local video and an SRT file
 - Select evenly spaced cues for the target recap length
-- Generate a narrated WAV + MP3 and a recap SRT
-- Source video is not modified; this build exports audio + subtitles
-- Fully offline after the TTS voice is installed
+- Render an MP4 on the phone: cuts, burned subtitles, title and watermark
+- Add Nara narration mixed under the selected segments
+- Zero ONNX **Prompt Gallery** (10 recap presets) and **Effects & Motion** presets
+- Four subtitle fonts, 720 × 1280 or 1080 × 1920 output
+- Also exports the recap SRT and a versioned pipeline-job JSON
+- Source video is not modified; everything runs offline after the voice is installed
 
 ### Zero ONNX branding
 - App icon, splash and in-app logo use the Zero ONNX microphone mark

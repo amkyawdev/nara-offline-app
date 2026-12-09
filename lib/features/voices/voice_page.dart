@@ -93,6 +93,10 @@ class _VoicesScreenState extends State<VoicesScreen> {
               isCurrent: controller.voice?.id == voice.id,
               downloading: controller.downloadingVoiceId == voice.id,
               progress: controller.downloadProgress,
+              bytesReceived: controller.downloadBytesReceived,
+              bytesTotal: controller.downloadBytesTotal,
+              speed: controller.downloadSpeed,
+              etaSeconds: controller.downloadEtaSeconds,
               busy: controller.downloadingVoiceId != null,
               onDownload: () => controller.downloadVoice(voice),
               onCancel: controller.cancelDownload,
@@ -148,6 +152,10 @@ class _VoiceCard extends StatelessWidget {
     required this.isCurrent,
     required this.downloading,
     required this.progress,
+    required this.bytesReceived,
+    required this.bytesTotal,
+    required this.speed,
+    required this.etaSeconds,
     required this.busy,
     required this.onDownload,
     required this.onCancel,
@@ -161,12 +169,28 @@ class _VoiceCard extends StatelessWidget {
   final bool isCurrent;
   final bool downloading;
   final double progress;
+  final int bytesReceived;
+  final int bytesTotal;
+  final double speed;
+  final int etaSeconds;
   final bool busy;
   final VoidCallback onDownload;
   final VoidCallback onCancel;
   final VoidCallback onSelect;
   final VoidCallback onPreview;
   final VoidCallback onDelete;
+
+  String _mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
+
+  String _mbps(double bytesPerSecond) =>
+      (bytesPerSecond / (1024 * 1024)).toStringAsFixed(1);
+
+  String _eta(int seconds) {
+    if (seconds <= 0) return '—';
+    final int minutes = seconds ~/ 60;
+    final int rest = seconds % 60;
+    return minutes > 0 ? '${minutes}m ${rest}s' : '${rest}s';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -269,15 +293,27 @@ class _VoiceCard extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: <Widget>[
-                Text(
-                  '${l.downloading} ${(progress * 100).toStringAsFixed(0)}%',
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 13,
-                    color: p.muted,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '${l.downloading} ${(progress * 100).toStringAsFixed(0)}% · '
+                        '${_mb(bytesReceived)} / ${_mb(bytesTotal)} MB',
+                        style: TextStyle(
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                          fontSize: 13,
+                          color: p.muted,
+                        ),
+                      ),
+                      if (speed > 0)
+                        Text(
+                          '${_mbps(speed)} MB/s · ${_eta(etaSeconds)}',
+                          style: TextStyle(fontSize: 11.5, color: p.muted),
+                        ),
+                    ],
                   ),
                 ),
-                const Spacer(),
                 TextButton(onPressed: onCancel, child: Text(l.stopDownload)),
               ],
             ),

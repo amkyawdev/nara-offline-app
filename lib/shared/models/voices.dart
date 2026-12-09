@@ -33,8 +33,8 @@ class NaraVoice {
   String urlFor(String file) =>
       'https://huggingface.co/YeeNyunn/nara-mini-v1/resolve/main/onnx/$id/$file';
 
-  /// Roughly 186 MB per voice: 78 MB encoder plus 112 MB decoder.
-  static const int downloadBytes = 191867538 + 78268090 + 40669;
+  /// Roughly 190 MB per voice: 78 MB encoder plus 112 MB decoder.
+  static const int downloadBytes = 111686677 + 78268090 + 40669;
 }
 
 const List<NaraVoice> naraVoices = <NaraVoice>[
