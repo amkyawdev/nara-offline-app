@@ -202,6 +202,7 @@ export default {
       if (url.pathname === '/api/verify') return await handleVerify(request, env);
       if (url.pathname === '/api/status') return await handleStatus(request, env);
       if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
+      if (url.pathname === '/api/translate') return await handleTranslate(request, env);
       if (url.pathname === '/tg' || url.pathname.startsWith('/tg/')) {
         return await handleTelegram(request, env, url);
       }
@@ -217,6 +218,103 @@ export default {
 };
 
 /* ------------------------------------------------------------------ routes */
+
+async function handleTranslate(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const body = await readJson(request);
+  const email = String(body.email || '').trim().toLowerCase();
+  const license = String(body.license || '').trim();
+  const texts = Array.isArray(body.texts)
+    ? body.texts.map((item) => String(item)).slice(0, 80)
+    : [];
+  if (!email || !license) {
+    return json({ error: 'auth_required', message: 'Active license required.' }, 403);
+  }
+  if (
+    texts.length === 0 ||
+    texts.some((text) => text.length > 2000) ||
+    texts.join('').length > 20000
+  ) {
+    return json({ error: 'invalid_text', message: 'Text is too long.' }, 400);
+  }
+
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    "SELECT rowid AS user_id, status, license FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(normaliseEmail(email), license).first();
+  if (!row || row.status !== 'used' || !row.license) {
+    return json({ error: 'not_authorized', message: 'Active license required.' }, 403);
+  }
+  if (!env.CHATANYWHERE_API_KEY) {
+    return json(
+      {
+        error: 'not_configured',
+        message: 'ဘာသာပြန် ဝန်ဆောင်မှု မဖွင့်ထားပါ။ Admin ကို ဆက်သွယ်ပါ။',
+      },
+      503,
+    );
+  }
+
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `translate:${row.user_id}:${day}`;
+  const count = Number(await env.NARA_KV.get(key)) || 0;
+  if (count >= 10) {
+    return json(
+      {
+        error: 'rate_limited',
+        message: 'ယနေ့ ဘာသာပြန် အသုံးပြုခွင့် ၁၀ ကြိမ် ပြည့်ပါပြီ။',
+      },
+      429,
+    );
+  }
+
+  let response;
+  try {
+    response = await fetch('https://api.chatanywhere.tech/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: env.CHATANYWHERE_MODEL || 'gpt-5.4-mini',
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.',
+          },
+          { role: 'user', content: JSON.stringify(texts) },
+        ],
+        max_tokens: Math.min(4000, 200 + texts.length * 120),
+        temperature: 0.2,
+      }),
+    });
+  } catch (error) {
+    return json({ error: 'upstream_unreachable', message: String(error) }, 502);
+  }
+  if (!response.ok) {
+    return json({ error: 'upstream', status: response.status }, 502);
+  }
+  const data = await response.json();
+  const content = data?.choices?.[0]?.message?.content || '';
+  let translations = [];
+  try {
+    const match = content.match(/\[[\s\S]*\]/);
+    translations = JSON.parse(match ? match[0] : content);
+  } catch (error) {
+    translations = [];
+  }
+  if (!Array.isArray(translations) || translations.length !== texts.length) {
+    return json(
+      { error: 'bad_response', message: 'Translation response was not a matching array.' },
+      502,
+    );
+  }
+  await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
+  return json({ ok: true, translations, count: count + 1, limit: 10 });
+}
 
 async function handleDeviceStatus(request, env) {
   const url = new URL(request.url);

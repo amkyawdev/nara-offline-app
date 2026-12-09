@@ -34,6 +34,7 @@ allowance is:
 - **Voice Clone:** 3
 - **Recap:** 1
 - **Embedded subtitles / on-device ASR:** 5 per day, payment-approved accounts only
+- **Payment-approved accounts:** unlimited TTS, Voice Clone and Recap usage
 
 A new admin approval code issues a new license and resets the free allowance.
 
@@ -66,6 +67,8 @@ A new admin approval code issues a new license and resets the free allowance.
 - Export subtitles as SRT, ASS or VTT, plus a versioned pipeline-job JSON
 - Source video is not modified; everything runs offline after the voice is installed
 - **Watermark editing is unlocked only after the payment is approved**
+- Translate the SRT cues to Burmese through the worker (ChatAnywhere free
+  text model, 10 requests/day per license)
 
 ### Offline Burmese ASR
 - `freococo` Myanmar ASR ONNX (about 78 MB) downloads once and runs on the phone

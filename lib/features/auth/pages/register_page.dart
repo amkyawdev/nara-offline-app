@@ -6,12 +6,18 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/auth/services/google_auth_service.dart';
 
 /// Registration gate: e-mail → admin approval → 6-digit code → app unlocked.
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key, required this.controller});
+  const RegisterPage({
+    super.key,
+    required this.controller,
+    this.prefillEmail,
+  });
 
   final ActivationController controller;
+  final String? prefillEmail;
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -25,6 +31,13 @@ class _RegisterPageState extends State<RegisterPage> {
   void initState() {
     super.initState();
     widget.controller.addListener(_sync);
+    final String? prefill = widget.prefillEmail;
+    if (prefill != null && prefill.trim().isNotEmpty) {
+      _email.text = prefill.trim();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _register();
+      });
+    }
   }
 
   void _sync() {
@@ -124,6 +137,12 @@ class _RegisterPageState extends State<RegisterPage> {
                           label: l.registerButton,
                           busy: controller.busy,
                           onPressed: _register,
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: controller.busy ? null : _googleRegister,
+                          icon: const Icon(Icons.account_circle_outlined, size: 18),
+                          label: Text(l.continueWithGoogle),
                         ),
                       ],
                     ),
@@ -231,6 +250,24 @@ class _RegisterPageState extends State<RegisterPage> {
   void _register() {
     FocusScope.of(context).unfocus();
     widget.controller.register(_email.text);
+  }
+
+  Future<void> _googleRegister() async {
+    try {
+      final String? email = await GoogleAuthService().signInEmail();
+      if (email == null || !mounted) return;
+      _email.text = email;
+      _register();
+    } on Object catch (exception) {
+      if (!mounted) return;
+      final String text = '$exception';
+      final String message = text.contains('10') ||
+              text.toLowerCase().contains('developer_error')
+          ? context.l10n.googleSignInNeedsAndroidClient
+          : '${context.l10n.googleSignInFailed}: $exception';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   void _verify() {

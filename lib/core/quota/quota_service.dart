@@ -40,11 +40,13 @@ class QuotaService extends ChangeNotifier {
   QuotaService({
     required this.identity,
     required this.license,
+    this.premium = false,
     PlatformBridge? bridge,
   }) : _bridge = bridge ?? const PlatformBridge();
 
   final String identity;
   final String? license;
+  bool premium;
   final PlatformBridge _bridge;
 
   final Map<QuotaFeature, int> _used = <QuotaFeature, int>{
@@ -102,6 +104,13 @@ class QuotaService extends ChangeNotifier {
     String? dedupeKey,
   }) async {
     if (!_loaded) await load();
+    if (premium && feature != QuotaFeature.subtitleExtract) {
+      return QuotaResult(
+        allowed: true,
+        consumed: false,
+        remaining: limit(feature),
+      );
+    }
     if (dedupeKey != null && _lastKey[feature] == dedupeKey) {
       return QuotaResult(
         allowed: true,

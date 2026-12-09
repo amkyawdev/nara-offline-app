@@ -233,6 +233,21 @@ try {
   check('/api/device reports a free phone',
     json.ok && json.status === 'free', JSON.stringify(json));
 
+  // 13d. translation endpoint auth + configuration
+  res = await post('/api/translate', { texts: ['Hello'] });
+  json = await bodyOf(res);
+  check('translation requires a license',
+    res.status === 403 && json.error === 'auth_required', json.error);
+
+  res = await post('/api/translate', {
+    email: 'miniflare.test.2026@gmail.com',
+    license,
+    texts: ['Hello'],
+  });
+  json = await bodyOf(res);
+  check('translation needs the worker API key',
+    res.status === 503 && json.error === 'not_configured', json.error);
+
   // 14. reject flow
   res = await post('/api/register', { email: 'second.person.2026@outlook.com', deviceId: 'dev-2' });
   json = await bodyOf(res);

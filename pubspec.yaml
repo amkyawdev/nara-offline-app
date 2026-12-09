@@ -1,7 +1,7 @@
 name: nara_tts
 description: "Zero Recap Offline App — TTS, Voice Clone and Recap"
 publish_to: 'none'
-version: 2.0.3+5
+version: 2.0.4+6
 
 environment:
   sdk: ^3.14.2
@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  google_sign_in: ^7.2.0
   material_ui: ^1.12.0
   record: ^7.2.0
   video_player: ^2.14.1

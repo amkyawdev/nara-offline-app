@@ -6,6 +6,7 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/pages/account_page.dart';
 import 'package:nara_tts/features/auth/pages/register_page.dart';
+import 'package:nara_tts/features/auth/services/google_auth_service.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 
 /// First-run landing page. It introduces the app and opens the registration
@@ -21,6 +22,30 @@ class GetStartedPage extends StatelessWidget {
         builder: (_) => RegisterPage(controller: controller),
       ),
     );
+  }
+
+  Future<void> _googleSignIn(BuildContext context) async {
+    try {
+      final String? email = await GoogleAuthService().signInEmail();
+      if (email == null || !context.mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RegisterPage(
+            controller: controller,
+            prefillEmail: email,
+          ),
+        ),
+      );
+    } on Object catch (exception) {
+      if (!context.mounted) return;
+      final String text = '$exception';
+      final String message = text.contains('10') ||
+              text.toLowerCase().contains('developer_error')
+          ? context.l10n.googleSignInNeedsAndroidClient
+          : '${context.l10n.googleSignInFailed}: $exception';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   @override
@@ -65,6 +90,33 @@ class GetStartedPage extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       backgroundColor: palette.gold,
                       foregroundColor: palette.tealDeep,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    onPressed: controller.deviceLocked
+                        ? null
+                        : () => _googleSignIn(context),
+                    icon: const Icon(Icons.account_circle_outlined),
+                    label: Text(
+                      l.continueWithGoogle,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.teal,
+                      side: BorderSide(
+                        color: palette.teal.withValues(alpha: 0.3),
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),
                       ),

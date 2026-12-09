@@ -158,7 +158,9 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${l.quotaTitle} — ${l.recap}: $remaining / ${c.quota.limit(QuotaFeature.recap)}',
+              c.quota.premium
+                  ? '${l.quotaTitle} — ${l.premiumUnlimited}'
+                  : '${l.quotaTitle} — ${l.recap}: $remaining / ${c.quota.limit(QuotaFeature.recap)}',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 12.5,
@@ -288,6 +290,24 @@ class _RecapPageState extends State<RecapPage> {
               color: p.muted,
             ),
           ),
+          const SizedBox(height: 8),
+          if (c.cues.isNotEmpty)
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: c.busy || c.translating ? null : c.translateCues,
+                icon: c.translating
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.translate_rounded, size: 18),
+                label: Text(
+                  c.translating ? l.translatingCues : l.translateToBurmese,
+                ),
+              ),
+            ),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
@@ -812,7 +832,12 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ] else
             FilledButton.icon(
-              onPressed: c.selectedCount == 0 || c.videoUri == null ? null : c.generate,
+              onPressed: c.selectedCount == 0 ||
+                      c.videoUri == null ||
+                      (!c.quota.premium &&
+                          c.quota.remaining(QuotaFeature.recap) == 0)
+                  ? null
+                  : c.generate,
               icon: const Icon(Icons.movie_filter_rounded, size: 18),
               label: Text(l.renderRecap),
             ),

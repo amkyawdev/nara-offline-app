@@ -28,6 +28,7 @@ class _MainShellState extends State<MainShell> {
   late final QuotaService _quota = QuotaService(
     identity: widget.activation.email,
     license: widget.activation.license,
+    premium: widget.activation.paymentStatus == 'approved',
   );
   late final CloneController _clone = CloneController(
     studio: _studio,
@@ -58,6 +59,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    _quota.premium = widget.activation.paymentStatus == 'approved';
     final NaraPalette p = context.palette;
     final l10n = context.l10n;
     return Scaffold(

@@ -39,6 +39,14 @@ class L10n {
         'Download the models once, then work without internet.',
       );
   String get getStarted => t('စတင်အသုံးပြုမည်', 'Get started');
+  String get continueWithGoogle =>
+      t('Google ဖြင့် ဆက်လုပ်မည်', 'Continue with Google');
+  String get googleSignInFailed =>
+      t('Google Sign-In မအောင်မြင်ပါ', 'Google Sign-In failed');
+  String get googleSignInNeedsAndroidClient => t(
+        'Google Sign-In အတွက် Android OAuth client (package com.myanmar.tts + SHA-1) လိုအပ်ပါသည်။',
+        'Google Sign-In needs an Android OAuth client for com.myanmar.tts with the app SHA-1.',
+      );
   String get alreadyHaveCode =>
       t('Code ရှိပြီးသားလား။ မှတ်ပုံတင်ရန် နှိပ်ပါ', 'Already have a code? Register here.');
   String get featureOffline => t('အော့ဖ်လိုင်း', 'Offline');
@@ -353,6 +361,10 @@ class L10n {
       t('ယနေ့ ကျန်ရှိ ဆွဲထုတ်ခွင့်', 'Extractions left today');
   String get transcribeAudio =>
       t('စကားသံမှ စာတန်းထိုး ထုတ်မည်', 'Transcribe audio (offline)');
+  String get translateToBurmese =>
+      t('မြန်မာလို ဘာသာပြန်မည်', 'Translate to Burmese');
+  String get translatingCues =>
+      t('ဘာသာပြန်နေသည်…', 'Translating…');
   String get downloadAsrModel =>
       t('ASR မော်ဒယ် ဒေါင်းလုပ် (၇၈ MB)', 'Download ASR model (78 MB)');
   String get asrModelNote => t(
@@ -419,6 +431,8 @@ class L10n {
   String get promptHint => t('Prompt တစ်ခု ရွေးပါ', 'Choose a prompt');
   String get cuesSelected => t('ရွေးထားသော အပိုင်း', 'Selected cues');
   String get quotaTitle => t('အခမဲ့ အသုံးပြုခွင့်', 'Free usage');
+  String get premiumUnlimited =>
+      t('Payment approved · အကန့်အသတ်မရှိ', 'Payment approved · unlimited');
   String get quotaDesc => t(
         'TTS ၄ ကြိမ် · Voice Clone ၃ ကြိမ် · Recap ၁ ကြိမ်',
         'TTS 4 · Voice Clone 3 · Recap 1',

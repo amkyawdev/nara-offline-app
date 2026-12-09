@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
@@ -16,6 +17,7 @@ import 'package:nara_tts/core/utils/srt_parser.dart';
 import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
+import 'package:nara_tts/features/recap/services/translation_service.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 
@@ -75,6 +77,8 @@ class RecapController extends ChangeNotifier {
 
   double renderProgress = 0;
   String renderStage = '';
+  bool translating = false;
+  final TranslationService _translation = TranslationService();
   bool asrReady = false;
   bool asrDownloading = false;
   double asrProgress = 0;
@@ -247,6 +251,50 @@ class RecapController extends ChangeNotifier {
       error = 'စာတန်းထိုး ယူ၍ မရပါ - $exception';
     } finally {
       busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> translateCues() async {
+    final String? license = activation.license;
+    final String email = activation.email;
+    if (license == null || license.isEmpty || email.isEmpty) {
+      error = 'ဘာသာပြန်ရန် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
+      notifyListeners();
+      return;
+    }
+    if (cues.isEmpty) {
+      error = 'ဘာသာပြန်ရန် စာတန်းထိုး အရင်တင်ပါ။';
+      notifyListeners();
+      return;
+    }
+    if (translating || busy) return;
+    translating = true;
+    error = null;
+    notice = null;
+    notifyListeners();
+    try {
+      final List<String> translated = await _translation.translate(
+        email: email,
+        license: license,
+        texts: cues.map((SrtCue cue) => cue.text).toList(growable: false),
+      );
+      cues = cues
+          .asMap()
+          .entries
+          .map((MapEntry<int, SrtCue> entry) => SrtCue(
+                index: entry.key + 1,
+                startMs: entry.value.startMs,
+                endMs: entry.value.endMs,
+                text: translated[entry.key],
+              ))
+          .toList(growable: false);
+      _selectCues();
+      notice = 'စာတန်းထိုးများကို မြန်မာလို ဘာသာပြန်ပြီးပါပြီ';
+    } on Object catch (exception) {
+      error = 'ဘာသာပြန်၍ မရပါ - $exception';
+    } finally {
+      translating = false;
       notifyListeners();
     }
   }
@@ -481,8 +529,9 @@ class RecapController extends ChangeNotifier {
 
   Future<void> generate() async {
     if (busy) return;
-    if (!studio.hasVoice) {
-      error = 'TTS အသံတစ်ခု အရင်ရွေးပါ။';
+    if (narrationEnabled && !studio.hasVoice) {
+      error = 'Narration အတွက် TTS အသံ pack တစ်ခု အရင်ရွေးပါ၊ '
+          'သို့မဟုတ် Nara အသံ ပိတ်ပြီး ထုတ်ပါ။';
       notifyListeners();
       return;
     }
@@ -561,36 +610,36 @@ class RecapController extends ChangeNotifier {
       renderProgress = 0.15;
       notifyListeners();
       final RecapResolution size = resolution;
-      output = await engine.renderRecap(
-        videoUri: uri,
-        outputPath: '$dir/exports/recap-$stamp.mp4',
-        segments: selectedCues
-            .map((SrtCue cue) => RecapSegmentInput(
-                  startMs: cue.startMs,
-                  endMs: cue.endMs,
-                  text: cue.text,
-                ))
-            .toList(growable: false),
-        width: size.width,
-        height: size.height,
-        title: title,
-        watermark: watermark,
-        narrationPath: narrationPath,
-        narrationMs: narrationMs,
-        fontAsset: font.asset,
-        subtitlePosition: subtitlePosition,
-        subtitleAlign: subtitleAlign,
-        subtitleSize: subtitleSize,
-        subtitleMaxLines: subtitleMaxLines,
-        backgroundOpacity: backgroundOpacity,
-        textColor: textColor,
-        backgroundColor: backgroundColor,
-        outlineColor: outlineColor,
-        sourceWidth: videoWidth,
-        sourceHeight: videoHeight,
-        sourceHasAudio: videoHasAudio,
-        effects: selectedEffectIds.toList(growable: false),
-      );
+      var fallbackNotice = '';
+      try {
+        output = await _renderRecap(
+          uri: uri,
+          outputPath: '$dir/exports/recap-$stamp.mp4',
+          width: size.width,
+          height: size.height,
+          narrationPath: narrationPath,
+          narrationMs: narrationMs,
+          effects: selectedEffectIds.toList(growable: false),
+        );
+      } on Object catch (first) {
+        renderStage = 'Fallback 720p';
+        notifyListeners();
+        try {
+          output = await _renderRecap(
+            uri: uri,
+            outputPath: '$dir/exports/recap-$stamp-720p.mp4',
+            width: 720,
+            height: 1280,
+            narrationPath: narrationPath,
+            narrationMs: narrationMs,
+            effects: const <String>[],
+          );
+          fallbackNotice =
+              '1080p render မရလို့ 720p ဖြင့် ထုတ်ထားပါသည်။';
+        } on Object catch (second) {
+          throw StateError('$first / $second');
+        }
+      }
       srtPath = _writeRecapSubtitle(
         dir: dir,
         stamp: stamp,
@@ -607,11 +656,16 @@ class RecapController extends ChangeNotifier {
       renderProgress = 1;
       renderStage = 'Done';
       notice =
-          'Recap အဆင်သင့် · ${(output!.durationMs / 1000).toStringAsFixed(1)}s · ${selectedCues.length} cues';
+          'Recap အဆင်သင့် · ${(output!.durationMs / 1000).toStringAsFixed(1)}s · ${selectedCues.length} cues'
+          '${fallbackNotice.isEmpty ? '' : ' · $fallbackNotice'}';
     } on QuotaExceededException {
       error = 'အခမဲ့ အသုံးပြုခွင့် ကုန်ပါပြီ။ Admin ကို ဆက်သွယ်ပါ။';
     } on Object catch (exception) {
-      error = 'Recap ထုတ်၍ မရပါ - $exception';
+      final String text = '$exception';
+      error = text.contains('trackTypes')
+          ? 'Recap render error (v$kAppVersion): Media3 sequence error. '
+              'ဒီ APK က အဟောင်း ဖြစ်နိုင်ပါတယ် — v2.0.4 ကို uninstall လုပ်ပြီး ပြန်ထည့်ပါ။'
+          : 'Recap ထုတ်၍ မရပါ (v$kAppVersion) - $exception';
     } finally {
       busy = false;
       renderStage = '';
@@ -623,6 +677,47 @@ class RecapController extends ChangeNotifier {
     await engine.cancelRecap();
     notice = 'Recap ရပ်လိုက်ပါပြီ';
     notifyListeners();
+  }
+
+  Future<RecapRenderResult> _renderRecap({
+    required String uri,
+    required String outputPath,
+    required int width,
+    required int height,
+    required String? narrationPath,
+    required int narrationMs,
+    required List<String> effects,
+  }) {
+    return engine.renderRecap(
+      videoUri: uri,
+      outputPath: outputPath,
+      segments: selectedCues
+          .map((SrtCue cue) => RecapSegmentInput(
+                startMs: cue.startMs,
+                endMs: cue.endMs,
+                text: cue.text,
+              ))
+          .toList(growable: false),
+      width: width,
+      height: height,
+      title: title,
+      watermark: watermark,
+      narrationPath: narrationPath,
+      narrationMs: narrationMs,
+      fontAsset: font.asset,
+      subtitlePosition: subtitlePosition,
+      subtitleAlign: subtitleAlign,
+      subtitleSize: subtitleSize,
+      subtitleMaxLines: subtitleMaxLines,
+      backgroundOpacity: backgroundOpacity,
+      textColor: textColor,
+      backgroundColor: backgroundColor,
+      outlineColor: outlineColor,
+      sourceWidth: videoWidth,
+      sourceHeight: videoHeight,
+      sourceHasAudio: videoHasAudio,
+      effects: effects,
+    );
   }
 
   String _writeRecapSubtitle({
