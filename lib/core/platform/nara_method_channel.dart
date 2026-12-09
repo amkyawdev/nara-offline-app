@@ -91,6 +91,25 @@ class VideoInfo {
       );
 }
 
+/// One subtitle cue read from the video's embedded text track.
+class EmbeddedSubtitle {
+  const EmbeddedSubtitle({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+  });
+
+  final int startMs;
+  final int endMs;
+  final String text;
+
+  factory EmbeddedSubtitle.fromMap(Map<Object?, Object?> map) => EmbeddedSubtitle(
+        startMs: (map['startMs'] as num?)?.toInt() ?? 0,
+        endMs: (map['endMs'] as num?)?.toInt() ?? 0,
+        text: '${map['text'] ?? ''}',
+      );
+}
+
 /// Playback / synthesis state pushed from the native engine.
 class EngineEvent {
   const EngineEvent({
@@ -478,6 +497,18 @@ class NaraEngine {
       <String, Object?>{'uri': uri},
     );
     return VideoInfo.fromMap(raw ?? const <Object?, Object?>{});
+  }
+
+  /// Read the first embedded subtitle track (SRT/ASS/VTT/tx3g) from a video.
+  Future<List<EmbeddedSubtitle>> extractSubtitles(String uri) async {
+    final List<Object?>? raw = await _channel.invokeListMethod<Object?>(
+      'extractSubtitles',
+      <String, Object?>{'uri': uri},
+    );
+    return (raw ?? const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
+        .map(EmbeddedSubtitle.fromMap)
+        .toList(growable: false);
   }
 
   /// Copy a rendered file into Downloads/Myanmar TTS App and return its

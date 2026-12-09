@@ -125,6 +125,10 @@ class ActivationApi {
         if (license != null && license.isNotEmpty) 'license': license,
       });
 
+  /// Whether this device already used an activation (anti-reinstall lock).
+  Future<ApiResult> deviceStatus({required String deviceId}) =>
+      _post('/api/device', <String, Object?>{'deviceId': deviceId});
+
   Future<ApiResult> _post(String path, Map<String, Object?> body) async {
     final HttpClient client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);

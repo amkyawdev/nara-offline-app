@@ -1,18 +1,18 @@
-/// Warm, paper-like palette inspired by Myanmar lacquerware and gold leaf.
+/// Zero ONNX palette: the purple/lavender family from the app icon.
 library;
 
 import 'package:material_ui/material_ui.dart';
 
 import 'palette.dart';
 
-const Color kInk = Color(0xFF14211F);
-const Color kTeal = Color(0xFF0E3B36);
-const Color kTealDeep = Color(0xFF082A27);
-const Color kGold = Color(0xFFC8901F);
-const Color kGoldSoft = Color(0xFFF0DFB4);
-const Color kCream = Color(0xFFFBF4E6);
-const Color kCard = Color(0xFFFFFDF8);
-const Color kMuted = Color(0xFF6E7B76);
+const Color kInk = Color(0xFF1B1230);
+const Color kTeal = Color(0xFF5B21B6);
+const Color kTealDeep = Color(0xFF2E1065);
+const Color kGold = Color(0xFF7C3AED);
+const Color kGoldSoft = Color(0xFFEDE9FE);
+const Color kCream = Color(0xFFF6F2FF);
+const Color kCard = Color(0xFFFFFFFF);
+const Color kMuted = Color(0xFF6B647F);
 
 /// Flutter's default font has no Myanmar glyphs; everything falls back to the
 /// bundled Noto Sans Myanmar.

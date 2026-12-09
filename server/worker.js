@@ -149,6 +149,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_reg_email ON registrations (email_norm, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_reg_ip ON registrations (ip_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_reg_status ON registrations (status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_reg_device ON registrations (device_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS admin_logs (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      action TEXT NOT NULL,
@@ -200,6 +201,7 @@ export default {
       if (url.pathname === '/api/register') return await handleRegister(request, env);
       if (url.pathname === '/api/verify') return await handleVerify(request, env);
       if (url.pathname === '/api/status') return await handleStatus(request, env);
+      if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
       if (url.pathname === '/tg' || url.pathname.startsWith('/tg/')) {
         return await handleTelegram(request, env, url);
       }
@@ -215,6 +217,37 @@ export default {
 };
 
 /* ------------------------------------------------------------------ routes */
+
+async function handleDeviceStatus(request, env) {
+  const url = new URL(request.url);
+  let deviceId = (url.searchParams.get('deviceId') || '').slice(0, 128);
+  if (!deviceId && request.method === 'POST') {
+    const body = await readJson(request);
+    deviceId = String(body.deviceId || '').slice(0, 128);
+  }
+  if (!deviceId) return json({ ok: false, error: 'device_required' }, 400);
+
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    "SELECT rowid AS user_id, email, status FROM registrations WHERE device_id = ? AND status IN ('used', 'approved', 'pending', 'locked') ORDER BY created_at DESC LIMIT 1",
+  ).bind(deviceId).first();
+  if (!row) return json({ ok: true, status: 'free' });
+  if (row.status === 'used') {
+    return json({
+      ok: true,
+      status: 'used',
+      userId: row.user_id,
+      message: 'ဤစက်တွင်အကောင့်တစ်ခု အသုံးပြုပြီးဖြစ်သည်။ ထပ်မံအသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+    });
+  }
+  return json({
+    ok: true,
+    status: row.status,
+    userId: row.user_id,
+    message: 'ဤစက်တွင် မှတ်ပုံတင်မှု ရှိနေပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+  });
+}
 
 async function handleRegister(request, env) {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -299,6 +332,37 @@ async function handleRegister(request, env) {
         userId: existing.user_id,
         reused: true,
       });
+    }
+  }
+
+  // One activation per device: uninstalling and registering a new e-mail on
+  // the same phone must go through the admin reset.
+  if (deviceId) {
+    const deviceRow = await db.prepare(
+      "SELECT rowid AS user_id, id, email, status FROM registrations WHERE device_id = ? AND status IN ('used', 'approved', 'pending', 'locked') ORDER BY created_at DESC LIMIT 1",
+    ).bind(deviceId).first();
+    if (deviceRow) {
+      if (deviceRow.status === 'used') {
+        return json({
+          error: 'device_used',
+          status: 'device_used',
+          userId: deviceRow.user_id,
+          message: 'ဤစက်တွင်အကောင့်တစ်ခု အသုံးပြုပြီးဖြစ်သည်။ ထပ်မံအသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+        }, 409);
+      }
+      if (deviceRow.status === 'locked') {
+        return json({
+          error: 'locked',
+          status: 'locked',
+          message: 'ဤစက်တွင် ကြိုးစားမှု များလွန်းပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+        }, 429);
+      }
+      return json({
+        error: 'device_pending',
+        status: deviceRow.status,
+        userId: deviceRow.user_id,
+        message: 'ဤစက်တွင် မှတ်ပုံတင်မှု ရှိနေပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+      }, 409);
     }
   }
 

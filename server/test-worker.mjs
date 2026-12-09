@@ -217,6 +217,22 @@ try {
   check('same code rejected on a second phone',
     res.status === 409 && json.error === 'device_mismatch', json.error);
 
+  // 13c. device lock: a new e-mail on an already-used phone is rejected
+  res = await post('/api/register', { email: 'another.person.2026@outlook.com', deviceId: 'dev-1' });
+  json = await bodyOf(res);
+  check('used device blocks a new account',
+    res.status === 409 && json.error === 'device_used', JSON.stringify(json));
+
+  res = await post('/api/device', { deviceId: 'dev-1' });
+  json = await bodyOf(res);
+  check('/api/device reports the used phone',
+    json.ok && json.status === 'used', JSON.stringify(json));
+
+  res = await post('/api/device', { deviceId: 'dev-free' });
+  json = await bodyOf(res);
+  check('/api/device reports a free phone',
+    json.ok && json.status === 'free', JSON.stringify(json));
+
   // 14. reject flow
   res = await post('/api/register', { email: 'second.person.2026@outlook.com', deviceId: 'dev-2' });
   json = await bodyOf(res);
@@ -517,7 +533,7 @@ try {
   // 19. rate limit by IP: 5 rows per 10 min, the same client IP is used throughout
   const seen = [];
   for (let i = 0; i < 6; i += 1) {
-    res = await post('/api/register', { email: `rate.limit.${i}.2026@outlook.com`, deviceId: 'dev-rl' });
+    res = await post('/api/register', { email: `rate.limit.${i}.2026@outlook.com`, deviceId: `dev-rl-${i}` });
     json = await bodyOf(res);
     seen.push(res.status + ':' + (json.error || json.status));
   }

@@ -4,6 +4,7 @@ import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/features/auth/pages/account_page.dart';
 import 'package:nara_tts/features/auth/pages/register_page.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 
@@ -34,7 +35,11 @@ class GetStartedPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
               children: <Widget>[
-                _TopBar(l: l),
+                _TopBar(l: l, controller: controller),
+                if (controller.deviceLocked) ...<Widget>[
+                  const SizedBox(height: 14),
+                  _LockCard(l: l, controller: controller),
+                ],
                 const SizedBox(height: 18),
                 _Hero(l: l),
                 const SizedBox(height: 20),
@@ -45,7 +50,9 @@ class GetStartedPage extends StatelessWidget {
                 SizedBox(
                   height: 54,
                   child: FilledButton.icon(
-                    onPressed: () => _openRegister(context),
+                    onPressed: controller.deviceLocked
+                        ? null
+                        : () => _openRegister(context),
                     icon: const Icon(Icons.arrow_forward_rounded),
                     label: Text(
                       l.getStarted,
@@ -66,7 +73,9 @@ class GetStartedPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 TextButton(
-                  onPressed: () => _openRegister(context),
+                  onPressed: controller.deviceLocked
+                      ? null
+                      : () => _openRegister(context),
                   child: Text(
                     l.alreadyHaveCode,
                     textAlign: TextAlign.center,
@@ -89,9 +98,10 @@ class GetStartedPage extends StatelessWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.l});
+  const _TopBar({required this.l, required this.controller});
 
   final L10n l;
+  final ActivationController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -134,7 +144,17 @@ class _TopBar extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: l.account,
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AccountPage(controller: controller),
+            ),
+          ),
+          icon: const Icon(Icons.person_outline_rounded, size: 20),
+        ),
+        const SizedBox(width: 4),
         OutlinedButton.icon(
           onPressed: () => context.appSettings.toggleLanguage(),
           icon: const Icon(Icons.translate_rounded, size: 17),
@@ -149,6 +169,78 @@ class _TopBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _LockCard extends StatelessWidget {
+  const _LockCard({required this.l, required this.controller});
+
+  final L10n l;
+  final ActivationController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.goldSoft.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: palette.gold.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.lock_outline_rounded, color: palette.gold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l.deviceLockedTitle,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontWeight: FontWeight.w800,
+                    color: palette.tealDeep,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l.deviceLockedBody,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 12,
+              height: 1.7,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => AccountPage(controller: controller),
+                  ),
+                ),
+                icon: const Icon(Icons.person_outline_rounded, size: 18),
+                label: Text(l.account),
+              ),
+              OutlinedButton.icon(
+                onPressed: controller.connectAdmin,
+                icon: const Icon(Icons.support_agent_rounded, size: 18),
+                label: Text(l.connectAdmin),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

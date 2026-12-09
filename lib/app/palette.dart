@@ -28,27 +28,27 @@ class NaraPalette extends ThemeExtension<NaraPalette> {
   final Color onTeal;
 
   static const NaraPalette light = NaraPalette(
-    ink: Color(0xFF14211F),
-    teal: Color(0xFF0E3B36),
-    tealDeep: Color(0xFF082A27),
-    gold: Color(0xFFC8901F),
-    goldSoft: Color(0xFFF0DFB4),
-    cream: Color(0xFFFBF4E6),
-    card: Color(0xFFFFFDF8),
-    muted: Color(0xFF6E7B76),
-    onTeal: Color(0xFFFFFDF8),
+    ink: Color(0xFF1B1230),
+    teal: Color(0xFF5B21B6),
+    tealDeep: Color(0xFF2E1065),
+    gold: Color(0xFF7C3AED),
+    goldSoft: Color(0xFFEDE9FE),
+    cream: Color(0xFFF6F2FF),
+    card: Color(0xFFFFFFFF),
+    muted: Color(0xFF6B647F),
+    onTeal: Color(0xFFFFFFFF),
   );
 
   static const NaraPalette dark = NaraPalette(
-    ink: Color(0xFFEDE7DA),
-    teal: Color(0xFF3E9B8B),
-    tealDeep: Color(0xFF061A18),
-    gold: Color(0xFFE2B04A),
-    goldSoft: Color(0xFF3A2F1D),
-    cream: Color(0xFF0B1412),
-    card: Color(0xFF15211E),
-    muted: Color(0xFF98A6A1),
-    onTeal: Color(0xFFF7F1E4),
+    ink: Color(0xFFEDE9FE),
+    teal: Color(0xFFA78BFA),
+    tealDeep: Color(0xFF12081F),
+    gold: Color(0xFFC4B5FD),
+    goldSoft: Color(0xFF2B1B4A),
+    cream: Color(0xFF0E0A1A),
+    card: Color(0xFF1A1230),
+    muted: Color(0xFFA99FC4),
+    onTeal: Color(0xFFFFFFFF),
   );
 
   @override

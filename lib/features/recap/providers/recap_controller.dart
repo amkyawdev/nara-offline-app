@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
@@ -163,6 +164,46 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Pull the video's embedded subtitle track instead of importing an SRT.
+  Future<void> extractEmbedded() async {
+    final String? uri = videoUri;
+    if (uri == null) {
+      error = 'ဗီဒီယို ဖိုင် အရင်ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
+    if (busy) return;
+    busy = true;
+    error = null;
+    notice = null;
+    notifyListeners();
+    try {
+      final List<EmbeddedSubtitle> found = await engine.extractSubtitles(uri);
+      if (found.isEmpty) {
+        error = 'ဗီဒီယိုထဲမှာ စာတန်းထိုး မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+        return;
+      }
+      cues = found
+          .asMap()
+          .entries
+          .map((MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
+                index: entry.key + 1,
+                startMs: entry.value.startMs,
+                endMs: entry.value.endMs,
+                text: entry.value.text,
+              ))
+          .toList(growable: false);
+      srtName = 'Embedded subtitles';
+      _selectCues();
+      notice = '${cues.length} cues found in the video';
+    } on Object catch (exception) {
+      error = 'စာတန်းထိုး ယူ၍ မရပါ - $exception';
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
   void setTargetSeconds(double value) {
     targetSeconds = value.clamp(10, 180);
     _selectCues();
@@ -181,6 +222,22 @@ class RecapController extends ChangeNotifier {
       if (title.trim().isEmpty) title = prompt.name;
     }
     notifyListeners();
+  }
+
+  Future<void> previewPrompt(RecapPrompt prompt) async {
+    final String? demo = prompt.demoVideo;
+    if (demo == null) return;
+    try {
+      final data = await rootBundle.load('assets/$demo');
+      final String dir = await engine.filesDir();
+      final File file = File('$dir/exports/demo-${prompt.id}.mp4');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      await engine.playVideo(file.path);
+    } on Object catch (exception) {
+      error = 'Demo ဖွင့်၍ မရပါ - $exception';
+      notifyListeners();
+    }
   }
 
   void toggleEffect(String id) {

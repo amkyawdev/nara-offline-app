@@ -117,6 +117,18 @@ class L10n {
   String get account => t('အကောင့်', 'Account');
   String get accountDesc =>
       t('မှတ်ပုံတင်ထားသော အီးမေးလ်နှင့် လိုင်စင်', 'Registered email and license.');
+  String get accountTitle => t('အကောင့် အချက်အလက်', 'Account');
+  String get noActiveAccount =>
+      t('ဤစက်တွင် အကောင့် မရှိသေးပါ။', 'No active account on this device yet.');
+  String get registerNow => t('အခု မှတ်ပုံတင်မည်', 'Register now');
+  String get refresh => t('ပြန်စစ်မည်', 'Refresh');
+  String get subscription => t('Subscription', 'Subscription');
+  String get deviceLockedTitle =>
+      t('ဤစက်တွင် အသုံးပြုပြီးဖြစ်သည်', 'This device is already activated');
+  String get deviceLockedBody => t(
+        'အက်ပ်ကို uninstall လုပ်ပြီး ပြန်ထည့်လည်း ဤစက်တွင် အကောင့်အသစ် ထပ်မံအသုံးမပြုနိုင်ပါ။ ပြန်လည်အသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+        'Reinstalling the app does not unlock a new account on this device. Contact the admin to reset it.',
+      );
   String get active => t('အသုံးပြုနိုင်ပါပြီ', 'Active');
   String get signOut => t('ထွက်မည်', 'Sign out');
   String get signOutTitle => t('ထွက်မည်', 'Sign out');
@@ -332,6 +344,8 @@ class L10n {
       );
   String get importVideo => t('ဗီဒီယို တင်မည်', 'Import video');
   String get importSrt => t('SRT တင်မည်', 'Import SRT');
+  String get extractSubtitles =>
+      t('ဗီဒီယိုမှ စာတန်းထိုး ယူမည်', 'Extract from video');
   String get noSrt => t('SRT ဖိုင် တင်ထားခြင်း မရှိပါ', 'No SRT imported yet');
   String get recapTarget => t('Recap အရှည် (စက္ကန့်)', 'Recap length (seconds)');
   String get recapScript => t('Recap စာသား', 'Recap script');
@@ -353,6 +367,10 @@ class L10n {
   String get outputSize => t('ထွက်ရှိ ဗီဒီယို အရွယ်', 'Output size');
   String get recapTitleLabel => t('ခေါင်းစဉ်', 'Title');
   String get watermarkLabel => t('Watermark', 'Watermark');
+  String get watermarkLocked => t(
+        'Watermark ပြင်ရန် payment approved ဖြစ်ရန် လိုအပ်ပါသည်။',
+        'Watermark editing requires an approved payment.',
+      );
   String get narrationLabel => t('Nara အသံ ထည့်မည်', 'Add Nara narration');
   String get renderRecap => t('Recap ဗီဒီယို ထုတ်မည်', 'Render recap video');
   String get renderingRecap => t('Recap ဗီဒီယို ထုတ်နေသည်…', 'Rendering recap video…');

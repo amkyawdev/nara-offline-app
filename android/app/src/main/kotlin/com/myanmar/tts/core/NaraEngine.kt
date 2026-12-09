@@ -10,6 +10,8 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -33,6 +35,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.nio.LongBuffer
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -211,6 +214,14 @@ class NaraEngine(private val context: Context) :
                 share(path)
                 result.success(null)
             }
+            "extractSubtitles" -> {
+                val uri = call.argument<String>("uri")
+                if (uri == null) {
+                    result.error("nara_error", "Missing uri", null)
+                    return
+                }
+                async(result) { extractSubtitles(uri) }
+            }
             "videoInfo" -> {
                 val uri = call.argument<String>("uri")
                 if (uri == null) {
@@ -377,6 +388,173 @@ class NaraEngine(private val context: Context) :
             }
             else -> result.notImplemented()
         }
+    }
+
+    private data class SubtitleSample(
+        val startMs: Long,
+        var endMs: Long,
+        val text: String,
+    )
+
+    private fun extractSubtitles(uri: String): List<Map<String, Any?>> {
+        val extractor = MediaExtractor()
+        try {
+            if (uri.startsWith("content://")) {
+                extractor.setDataSource(context, Uri.parse(uri), null)
+            } else {
+                extractor.setDataSource(uri.removePrefix("file://"))
+            }
+            var trackIndex = -1
+            var mime = ""
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val candidate = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (candidate == "application/x-subrip" ||
+                    candidate == "text/x-ssa" ||
+                    candidate == "text/vtt" ||
+                    candidate == "application/x-mp4-vtt" ||
+                    candidate == "application/x-quicktime-tx3g" ||
+                    candidate == "application/ttml+xml" ||
+                    candidate.startsWith("text/")
+                ) {
+                    trackIndex = index
+                    mime = candidate
+                    break
+                }
+            }
+            if (trackIndex < 0) return emptyList()
+
+            extractor.selectTrack(trackIndex)
+            val buffer = ByteBuffer.allocate(512 * 1024)
+            val samples = mutableListOf<SubtitleSample>()
+            while (true) {
+                val size = extractor.readSampleData(buffer, 0)
+                if (size < 0) break
+                val time = extractor.sampleTime
+                if (time < 0) break
+                buffer.position(0)
+                val bytes = ByteArray(size)
+                buffer.get(bytes)
+                val sample = parseSubtitleSample(bytes, mime, time / 1000)
+                if (sample != null && sample.text.isNotBlank()) samples.add(sample)
+                extractor.advance()
+            }
+            for (index in samples.indices) {
+                if (samples[index].endMs <= samples[index].startMs) {
+                    samples[index].endMs = if (index + 1 < samples.size) {
+                        samples[index + 1].startMs
+                    } else {
+                        samples[index].startMs + 3_000
+                    }
+                }
+            }
+            return samples.map { sample ->
+                mapOf(
+                    "startMs" to sample.startMs,
+                    "endMs" to sample.endMs,
+                    "text" to sample.text,
+                )
+            }
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun parseSubtitleSample(
+        bytes: ByteArray,
+        mime: String,
+        sampleTimeMs: Long,
+    ): SubtitleSample? {
+        var raw = when {
+            mime == "application/x-quicktime-tx3g" && bytes.size > 2 -> {
+                val length = ((bytes[0].toInt() and 0xff) shl 8) or
+                    (bytes[1].toInt() and 0xff)
+                val end = min(bytes.size, 2 + length)
+                String(bytes, 2, maxOf(0, end - 2), StandardCharsets.UTF_8)
+            }
+            mime == "application/x-mp4-vtt" -> wvttPayload(bytes)
+            else -> String(bytes, StandardCharsets.UTF_8)
+        }
+        raw = raw.replace("\r", "").trim()
+        if (raw.isEmpty()) return null
+
+        // SRT block with its own timestamps.
+        if (raw.contains("-->")) {
+            val lines = raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            val timing = lines.firstOrNull { it.contains("-->") }
+            if (timing != null) {
+                val parts = timing.split("-->")
+                val start = parseSrtTimestamp(parts[0].trim())
+                val end = parseSrtTimestamp(parts.getOrNull(1)?.trim() ?: "")
+                val text = lines.dropWhile { it != timing }.drop(1).joinToString("\n")
+                if (start != null && text.isNotBlank()) {
+                    return SubtitleSample(start, end ?: 0L, cleanSubtitleText(text))
+                }
+            }
+        }
+
+        // ASS dialogue line.
+        if (raw.startsWith("Dialogue:")) {
+            val fields = raw.removePrefix("Dialogue:").split(',')
+            if (fields.size >= 10) {
+                val start = parseAssTimestamp(fields[1].trim())
+                val end = parseAssTimestamp(fields[2].trim())
+                val text = fields.drop(9).joinToString(",")
+                if (start != null) {
+                    return SubtitleSample(start, end ?: 0L, cleanSubtitleText(text))
+                }
+            }
+        }
+
+        val text = cleanSubtitleText(raw)
+        if (text.isBlank()) return null
+        return SubtitleSample(sampleTimeMs, 0L, text)
+    }
+
+    private fun wvttPayload(bytes: ByteArray): String {
+        val needle = byteArrayOf('p'.code.toByte(), 'a'.code.toByte(), 'y'.code.toByte(), 'l'.code.toByte())
+        outer@ for (index in 0..(bytes.size - 8)) {
+            var match = true
+            for (offset in needle.indices) {
+                if (bytes[index + offset] != needle[offset]) {
+                    match = false
+                    break
+                }
+            }
+            if (!match) continue
+            val length = ((bytes[index + 4].toInt() and 0xff) shl 24) or
+                ((bytes[index + 5].toInt() and 0xff) shl 16) or
+                ((bytes[index + 6].toInt() and 0xff) shl 8) or
+                (bytes[index + 7].toInt() and 0xff)
+            val start = index + 8
+            val end = min(bytes.size, start + length)
+            if (start >= end) return ""
+            return String(bytes, start, end - start, StandardCharsets.UTF_8)
+        }
+        return ""
+    }
+
+    private fun cleanSubtitleText(value: String): String =
+        value
+            .replace(Regex("\\{[^}]*\\}"), "")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("\\N", "\n")
+            .replace("\\n", "\n")
+            .replace("&nbsp;", " ")
+            .trim()
+
+    private fun parseSrtTimestamp(value: String): Long? {
+        val match = Regex("(\\d+):(\\d+):(\\d+)[,.](\\d+)").find(value) ?: return null
+        val (hours, minutes, seconds, millis) = match.destructured
+        return hours.toLong() * 3_600_000 + minutes.toLong() * 60_000 +
+            seconds.toLong() * 1_000 + millis.padEnd(3, '0').take(3).toLong()
+    }
+
+    private fun parseAssTimestamp(value: String): Long? {
+        val match = Regex("(\\d+):(\\d+):(\\d+)[.](\\d+)").find(value) ?: return null
+        val (hours, minutes, seconds, centis) = match.destructured
+        return hours.toLong() * 3_600_000 + minutes.toLong() * 60_000 +
+            seconds.toLong() * 1_000 + centis.padEnd(2, '0').take(2).toLong() * 10
     }
 
     private fun videoInfo(uri: String): Map<String, Any?> {

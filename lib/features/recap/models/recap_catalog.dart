@@ -19,6 +19,7 @@ class RecapPrompt {
     required this.exampleInput,
     required this.exampleOutput,
     required this.visualEffects,
+    this.demoVideo,
   });
 
   final String id;
@@ -33,6 +34,7 @@ class RecapPrompt {
   final String exampleInput;
   final String exampleOutput;
   final List<String> visualEffects;
+  final String? demoVideo;
 
   factory RecapPrompt.fromJson(Map<String, dynamic> json) => RecapPrompt(
         id: '${json['id'] ?? ''}',
@@ -50,6 +52,10 @@ class RecapPrompt {
             (json['visual_effects'] as List<dynamic>? ?? const <dynamic>[])
                 .map((dynamic e) => '$e')
                 .toList(growable: false),
+        demoVideo: (json['demo_video'] is String &&
+                (json['demo_video'] as String).trim().isNotEmpty)
+            ? json['demo_video'] as String
+            : null,
       );
 }
 

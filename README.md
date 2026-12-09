@@ -52,17 +52,26 @@ A new admin approval code issues a new license and resets the free allowance.
 - Timbre only: pronunciation and accent stay with Nara
 
 ### Offline Recap
-- Import a local video and an SRT file
+- Import a local video and an SRT file, or extract the video's embedded subtitles
 - Select evenly spaced cues for the target recap length
 - Render an MP4 on the phone: cuts, burned subtitles, title and watermark
 - Add Nara narration mixed under the selected segments
-- Zero ONNX **Prompt Gallery** (10 recap presets) and **Effects & Motion** presets
+- Zero ONNX **Prompt Gallery** (10 presets with demo previews) and **Effects & Motion**
 - Four subtitle fonts, 720 × 1280 or 1080 × 1920 output
 - Also exports the recap SRT and a versioned pipeline-job JSON
 - Source video is not modified; everything runs offline after the voice is installed
+- **Watermark editing is unlocked only after the payment is approved**
+
+### Account and device lock
+- Account page from Get Started and Settings: email, USER_ID, plan, expiry,
+  subscription, payment status, admin contact and sign out
+- One activation per device. Reinstalling the app and registering a new e-mail
+  on the same phone is blocked by the server until the admin resets the account
+  (`/reset USER_ID`). A fresh device still needs admin approval.
 
 ### Zero ONNX branding
-- App icon, splash and in-app logo use the Zero ONNX microphone mark
+- App icon, splash, in-app logo and the purple/lavender theme follow the
+  Zero ONNX microphone mark
 
 ## Payments and subscriptions
 

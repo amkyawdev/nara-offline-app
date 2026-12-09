@@ -46,6 +46,7 @@ class ActivationController extends ChangeNotifier {
   String? _subscriptionStatus;
   String? _paymentStatus;
   String? _expiryWarning;
+  bool _deviceLocked = false;
 
   ActivationStage get stage => _stage;
   bool get busy => _busy;
@@ -59,6 +60,8 @@ class ActivationController extends ChangeNotifier {
   int? get daysLeft => _daysLeft;
   String? get subscriptionStatus => _subscriptionStatus;
   String? get paymentStatus => _paymentStatus;
+
+  bool get deviceLocked => _deviceLocked;
 
   String get planLabel => switch (_plan) {
         '1m' => '၁ လ (ရက် ၃၀)',
@@ -107,13 +110,30 @@ class ActivationController extends ChangeNotifier {
               .ceil()
               .clamp(0, 9999);
       _stage = ActivationStage.active;
+      _deviceLocked = false;
       unawaited(_checkRevoked(stored));
     } else {
       await _bridge.clearLicense();
       _license = null;
       _stage = ActivationStage.inactive;
+      unawaited(_checkDeviceLock());
     }
     notifyListeners();
+  }
+
+  /// Background check so an offline launch is never blocked by the network.
+  Future<void> _checkDeviceLock() async {
+    final ApiResult device = await _api.deviceStatus(deviceId: _deviceId);
+    if (!device.ok) return;
+    if (device.status == 'used' ||
+        device.status == 'locked' ||
+        device.status == 'approved' ||
+        device.status == 'pending') {
+      _deviceLocked = device.status == 'used' || device.status == 'locked';
+      _error = device.message ??
+          'ဤစက်တွင် အသုံးပြုပြီးဖြစ်သည်။ Admin ကို ဆက်သွယ်ပါ။';
+      notifyListeners();
+    }
   }
 
   /// Best-effort server check. Offline launches keep the local license, but
@@ -206,6 +226,13 @@ class ActivationController extends ChangeNotifier {
       _userId = result.userId;
       _stage = ActivationStage.awaitingCode;
       _notice = 'ဤအီးမေးလ်ဖြင့် မှတ်ပုံတင်ထားပြီးဖြစ်ပါသည်။ Code ထည့်ပါ။';
+    } else if (result.status == 'device_used' ||
+        result.status == 'device_pending' ||
+        result.status == 'locked') {
+      _deviceLocked = result.status != 'device_pending';
+      _stage = ActivationStage.inactive;
+      _error = result.message ??
+          'ဤစက်တွင် အသုံးပြုပြီးဖြစ်သည်။ Admin ကို ဆက်သွယ်ပါ။';
     } else {
       _error = result.message ?? 'မှတ်ပုံတင်မှု မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
     }
@@ -255,6 +282,7 @@ class ActivationController extends ChangeNotifier {
             'သက်တမ်း $_daysLeft ရက်အတွင်း ကုန်ဆုံးပါမည်။ Admin ကို ဆက်သွယ်ပါ။';
       }
       _stage = ActivationStage.active;
+      _deviceLocked = false;
       _notice = result.message ?? 'အတည်ပြုပြီးပါပြီ။';
     } else {
       _error = result.message ?? 'Code မှားနေပါသည်။';
@@ -277,6 +305,7 @@ class ActivationController extends ChangeNotifier {
     _subscriptionStatus = null;
     _paymentStatus = null;
     _expiryWarning = null;
+    _deviceLocked = false;
     notifyListeners();
   }
 

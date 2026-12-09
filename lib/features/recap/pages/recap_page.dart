@@ -5,13 +5,19 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 
 class RecapPage extends StatefulWidget {
-  const RecapPage({super.key, required this.controller});
+  const RecapPage({
+    super.key,
+    required this.controller,
+    required this.activation,
+  });
 
   final RecapController controller;
+  final ActivationController activation;
 
   @override
   State<RecapPage> createState() => _RecapPageState();
@@ -27,16 +33,21 @@ class _RecapPageState extends State<RecapPage> {
 
   RecapController get c => widget.controller;
 
+  bool get _canEditWatermark =>
+      widget.activation.paymentStatus == 'approved';
+
   @override
   void initState() {
     super.initState();
     c.addListener(_refresh);
+    widget.activation.addListener(_refresh);
     c.init();
   }
 
   @override
   void dispose() {
     c.removeListener(_refresh);
+    widget.activation.removeListener(_refresh);
     _titleCtrl.dispose();
     _watermarkCtrl.dispose();
     _titleFocus.dispose();
@@ -211,6 +222,15 @@ class _RecapPageState extends State<RecapPage> {
               ],
             ],
           ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: c.busy || c.videoUri == null ? null : c.extractEmbedded,
+              icon: const Icon(Icons.closed_caption_outlined, size: 18),
+              label: Text(l.extractSubtitles),
+            ),
+          ),
           const SizedBox(height: 10),
           Text(
             '${l.recapTarget}: ${c.targetSeconds.round()}s · ${l.cuesSelected}: ${c.selectedCount}',
@@ -294,6 +314,9 @@ class _RecapPageState extends State<RecapPage> {
                   prompt: prompt,
                   selected: prompt.id == c.selectedPromptId,
                   onTap: c.busy ? null : () => c.selectPrompt(prompt.id),
+                  onPreview: c.busy || prompt.demoVideo == null
+                      ? null
+                      : () => c.previewPrompt(prompt),
                 );
               },
             ),
@@ -404,14 +427,39 @@ class _RecapPageState extends State<RecapPage> {
           TextField(
             controller: _watermarkCtrl,
             focusNode: _watermarkFocus,
-            enabled: !c.busy,
+            enabled: !c.busy && _canEditWatermark,
             onChanged: c.setWatermark,
             decoration: InputDecoration(
               labelText: l.watermarkLabel,
               isDense: true,
+              suffixIcon: _canEditWatermark
+                  ? null
+                  : const Icon(Icons.lock_outline_rounded, size: 18),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
+          if (!_canEditWatermark) ...<Widget>[
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l.watermarkLocked,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 11.5,
+                      height: 1.5,
+                      color: p.muted,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: widget.activation.connectAdmin,
+                  child: Text(l.connectAdmin),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 4),
           Row(
             children: <Widget>[
@@ -616,12 +664,14 @@ class _PromptTile extends StatelessWidget {
     required this.prompt,
     required this.selected,
     required this.onTap,
+    required this.onPreview,
   });
 
   final NaraPalette p;
   final RecapPrompt prompt;
   final bool selected;
   final VoidCallback? onTap;
+  final VoidCallback? onPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -650,6 +700,21 @@ class _PromptTile extends StatelessWidget {
                 children: <Widget>[
                   Icon(Icons.auto_awesome, size: 16, color: fg),
                   const Spacer(),
+                  if (onPreview != null)
+                    SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: IconButton(
+                        onPressed: onPreview,
+                        padding: EdgeInsets.zero,
+                        iconSize: 18,
+                        icon: Icon(
+                          Icons.play_circle_outline_rounded,
+                          color: fg,
+                        ),
+                        tooltip: 'Demo',
+                      ),
+                    ),
                   if (selected) Icon(Icons.check_circle, size: 16, color: fg),
                 ],
               ),

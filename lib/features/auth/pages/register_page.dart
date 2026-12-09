@@ -80,6 +80,10 @@ class _RegisterPageState extends State<RegisterPage> {
                   activeStep: awaitingCode ? 2 : 1,
                 ),
                 const SizedBox(height: 16),
+                if (controller.deviceLocked) ...<Widget>[
+                  _LockNotice(l: l, controller: controller),
+                  const SizedBox(height: 14),
+                ],
                 if (!awaitingCode)
                   _Card(
                     icon: Icons.alternate_email_rounded,
@@ -232,6 +236,63 @@ class _RegisterPageState extends State<RegisterPage> {
   void _verify() {
     FocusScope.of(context).unfocus();
     widget.controller.verify(_code.text);
+  }
+}
+
+class _LockNotice extends StatelessWidget {
+  const _LockNotice({required this.l, required this.controller});
+
+  final L10n l;
+  final ActivationController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: p.goldSoft.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.gold.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.lock_outline_rounded, color: p.gold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l.deviceLockedTitle,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontWeight: FontWeight.w800,
+                    color: p.tealDeep,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l.deviceLockedBody,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 12,
+              height: 1.7,
+              color: p.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: controller.connectAdmin,
+            icon: const Icon(Icons.support_agent_rounded, size: 18),
+            label: Text(l.connectAdmin),
+          ),
+        ],
+      ),
+    );
   }
 }
 

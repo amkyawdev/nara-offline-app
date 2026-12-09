@@ -65,7 +65,7 @@ class _MainShellState extends State<MainShell> {
         children: <Widget>[
           StudioScreen(controller: _studio, quota: _quota),
           ClonePage(controller: _clone),
-          RecapPage(controller: _recap),
+          RecapPage(controller: _recap, activation: widget.activation),
           SettingsPage(
             activation: widget.activation,
             studio: _studio,

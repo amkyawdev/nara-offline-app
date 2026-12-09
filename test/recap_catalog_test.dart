@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/recap/pages/recap_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
@@ -56,13 +57,14 @@ void main() {
     final QuotaService quota = QuotaService(identity: 'test', license: 'test');
     final RecapController recap =
         RecapController(studio: studio, quota: quota);
+    final ActivationController activation = ActivationController();
 
     await tester.pumpWidget(
       AppSettingsScope(
         settings: settings,
         child: MaterialApp(
           theme: buildNaraTheme(),
-          home: RecapPage(controller: recap),
+          home: RecapPage(controller: recap, activation: activation),
         ),
       ),
     );
