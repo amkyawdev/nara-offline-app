@@ -37,15 +37,18 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     "license" to prefs.getString(KEY_LICENSE, null),
                     "email" to prefs.getString(KEY_EMAIL, null),
                     "approved" to prefs.getBoolean(KEY_APPROVED, false),
+                    "expiryDate" to prefs.getLong(KEY_EXPIRY, 0L).takeIf { it > 0L },
                 ),
             )
             "licenseSet" -> {
                 val license = call.argument<String>("license")
                 val email = call.argument<String>("email")
+                val expiry = call.argument<Number>("expiryDate")?.toLong() ?: 0L
                 prefs.edit()
                     .putString(KEY_LICENSE, license)
                     .putString(KEY_EMAIL, email)
                     .putBoolean(KEY_APPROVED, license != null && !license.isNullOrBlank())
+                    .putLong(KEY_EXPIRY, expiry)
                     .apply()
                 result.success(true)
             }
@@ -55,6 +58,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     .remove(KEY_LICENSE)
                     .remove(KEY_EMAIL)
                     .remove(KEY_APPROVED)
+                    .remove(KEY_EXPIRY)
                     .apply()
                 result.success(true)
             }
@@ -365,6 +369,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val KEY_LICENSE = "license"
         const val KEY_EMAIL = "email"
         const val KEY_APPROVED = "approved"
+        const val KEY_EXPIRY = "licenseExpiry"
         const val KEY_LANGUAGE = "language"
         const val KEY_LIGHT_MODE = "lightMode"
         const val KEY_VOICE_ID = "voiceId"

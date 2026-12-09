@@ -387,6 +387,133 @@ try {
   reply = await adminCommand('user 2');
   check('after /cancel a bare user selection is ignored', reply === '', reply.slice(0, 60));
 
+  // 18b. payment flow (user -> admin approve -> expiry)
+  const userChat = '555001';
+  const userSend = async (payload) => {
+    tgCalls.length = 0;
+    await post(`/tg/${SECRET}`, payload);
+    return tgCalls;
+  };
+
+  let calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: `/pay ${secondUserId}` },
+  });
+  const planMessage = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('user /pay USER_ID shows the three plans',
+    Boolean(planMessage) &&
+      planMessage.body.text.includes('KBZPay') &&
+      planMessage.body.reply_markup?.inline_keyboard?.[0]?.length === 3,
+    planMessage?.body.text?.slice(0, 100));
+
+  calls = await userSend({
+    callback_query: {
+      id: 'pay-cb-1',
+      from: { id: Number(userChat) },
+      message: { chat: { id: Number(userChat) }, message_id: 5 },
+      data: 'payplan:1m',
+    },
+  });
+  const usernameAsk = calls.filter((c) => c.method === 'editMessageText').at(-1);
+  check('plan selection asks for the payer name',
+    Boolean(usernameAsk) && usernameAsk.body.text.includes('ငွေလွှဲသူနာမည်'),
+    usernameAsk?.body.text?.slice(0, 100));
+
+  calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: 'U Aung Myo Kyaw' },
+  });
+  const screenshotAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('payer name is stored and the screenshot is requested',
+    Boolean(screenshotAsk) && screenshotAsk.body.text.includes('ပြေစာ'),
+    screenshotAsk?.body.text?.slice(0, 80));
+
+  calls = await userSend({
+    message: {
+      chat: { id: Number(userChat) },
+      photo: [{ file_id: 'receipt-file-id' }],
+    },
+  });
+  const last6Ask = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('receipt photo is stored and the last 6 digits are requested',
+    Boolean(last6Ask) && last6Ask.body.text.includes('၆ လုံး'),
+    last6Ask?.body.text?.slice(0, 80));
+
+  calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: '123456' },
+  });
+  const adminPhoto = calls.find((c) => c.method === 'sendPhoto');
+  check('admin receives the receipt with Approve/Reject buttons',
+    Boolean(adminPhoto) &&
+      adminPhoto.body.chat_id === ADMIN &&
+      adminPhoto.body.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ===
+        `payapprove:${secondUserId}:1m`,
+    adminPhoto?.body.caption?.split('\n')[0]);
+  const userConfirm = calls
+    .filter((c) => c.method === 'sendMessage')
+    .find((c) => c.body.chat_id === userChat && c.body.text.includes('ရောက်ပါပြီ'));
+  check('user receives a receipt confirmation', Boolean(userConfirm));
+
+  let paymentRow = await d1.prepare(
+    'SELECT payment_status, plan, payment_username, payment_last6, telegram_chat_id FROM registrations WHERE rowid = ?',
+  ).bind(secondUserId).first();
+  check('payment is stored as pending with the receipt details',
+    paymentRow?.payment_status === 'pending' &&
+      paymentRow?.plan === '1m' &&
+      paymentRow?.payment_username === 'U Aung Myo Kyaw' &&
+      paymentRow?.payment_last6 === '123456' &&
+      paymentRow?.telegram_chat_id === userChat,
+    JSON.stringify(paymentRow));
+
+  reply = await adminCommand('/payments');
+  check('/payments lists the pending request',
+    reply.includes('second.person.2026@outlook.com') && reply.includes('1m'),
+    reply.slice(0, 120));
+
+  tgCalls.length = 0;
+  await post(`/tg/${SECRET}`, {
+    callback_query: {
+      id: 'pay-cb-2',
+      from: { id: Number(ADMIN) },
+      message: { chat: { id: Number(ADMIN) }, message_id: 6 },
+      data: `payapprove:${secondUserId}:1m`,
+    },
+  });
+  const approveMsg = tgCalls
+    .filter((c) => c.method === 'editMessageText')
+    .find((c) => String(c.body.chat_id) === String(ADMIN) && c.body.text.includes('ငွေပေးချေမှု အတည်ပြု'));
+  check('payment approve sends a code and expiry',
+    Boolean(approveMsg) && /<code>\d{6}<\/code>/.test(approveMsg.body.text),
+    approveMsg?.body.text?.slice(0, 140));
+
+  paymentRow = await d1.prepare(
+    'SELECT payment_status, plan, expiry_date, start_date, subscription_status FROM registrations WHERE rowid = ?',
+  ).bind(secondUserId).first();
+  const expectedExpiry = Date.now() + 30 * 86400000;
+  check('payment approve sets a 30-day expiry from approval',
+    paymentRow?.payment_status === 'approved' &&
+      paymentRow?.plan === '1m' &&
+      paymentRow?.subscription_status === 'active' &&
+      Math.abs(Number(paymentRow.expiry_date) - expectedExpiry) < 5 * 60 * 1000,
+    JSON.stringify(paymentRow));
+
+  res = await post('/api/status', { email: 'second.person.2026@outlook.com' });
+  json = await bodyOf(res);
+  check('/api/status returns plan, expiry and days left',
+    json.ok &&
+      json.plan === '1m' &&
+      Number(json.expiryDate) > Date.now() &&
+      Number(json.daysLeft) >= 29 &&
+      json.subscriptionStatus === 'active',
+    JSON.stringify(json));
+
+  await d1.prepare(
+    "UPDATE registrations SET expiry_date = ?, subscription_status = 'active' WHERE rowid = ?",
+  ).bind(Date.now() - 1000, secondUserId).run();
+  res = await post('/api/status', { email: 'second.person.2026@outlook.com' });
+  json = await bodyOf(res);
+  check('/api/status reports an expired subscription',
+    json.status === 'expired' && json.subscriptionStatus === 'expired',
+    JSON.stringify(json));
+
   // 19. rate limit by IP: 5 rows per 10 min, the same client IP is used throughout
   const seen = [];
   for (let i = 0; i < 6; i += 1) {

@@ -19,18 +19,31 @@ class ApiResult {
     this.license,
     this.userId,
     this.requestId,
+    this.plan,
+    this.expiryDate,
+    this.daysLeft,
+    this.subscriptionStatus,
+    this.paymentStatus,
   });
 
   final bool ok;
 
   /// Machine status: `pending`, `active`, `approved`, `wrong_code`,
-  /// `fake_email`, `offline`, ...
+  /// `fake_email`, `offline`, `expired`, ...
   final String status;
   final String? message;
   final String? email;
   final String? license;
   final int? userId;
   final String? requestId;
+  final String? plan;
+  final int? expiryDate;
+  final int? daysLeft;
+  final String? subscriptionStatus;
+  final String? paymentStatus;
+
+  bool get expired =>
+      status == 'expired' || subscriptionStatus == 'expired';
 
   factory ApiResult.fromMap(Map<String, Object?> map, {required bool ok}) {
     final Object? rawUserId = map['userId'];
@@ -42,6 +55,14 @@ class ApiResult {
       license: map['license'] == null ? null : '${map['license']}',
       userId: rawUserId is num ? rawUserId.toInt() : int.tryParse('$rawUserId'),
       requestId: map['requestId'] == null ? null : '${map['requestId']}',
+      plan: map['plan'] == null ? null : '${map['plan']}',
+      expiryDate: (map['expiryDate'] as num?)?.toInt(),
+      daysLeft: (map['daysLeft'] as num?)?.toInt(),
+      subscriptionStatus: map['subscriptionStatus'] == null
+          ? null
+          : '${map['subscriptionStatus']}',
+      paymentStatus:
+          map['paymentStatus'] == null ? null : '${map['paymentStatus']}',
     );
   }
 

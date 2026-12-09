@@ -61,6 +61,36 @@ A new admin approval code issues a new license and resets the free allowance.
 ### Zero ONNX branding
 - App icon, splash and in-app logo use the Zero ONNX microphone mark
 
+## Payments and subscriptions
+
+- **KBZPay:** `09677740154`
+- **Account name:** U Aung Myo Kyaw
+- **Note:** မလွှဲခင် ဖုန်းကြိုဆက်ပါ (call before transferring)
+
+User flow:
+
+1. Register in the app and note the **USER_ID** in Settings → Account.
+2. Send `/pay USER_ID` to [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot).
+3. Choose a plan, then send the payer name, receipt photo and the last 6 digits.
+4. The bot forwards the request to the admin. The admin checks KBZPay and taps
+   **Approve** or **Reject**.
+
+Plans and expiry (calculated at approval time, not payment time):
+
+| Plan | Days | Expiry |
+|---|---:|---|
+| 1 month | 30 | approval date + 30 days |
+| 6 months | 180 | approval date + 180 days |
+| 12 months | 365 | approval date + 365 days |
+
+Renewals extend from the current expiry when it is still in the future. The app
+stores `expiry_date` locally and refuses to open after it passes, even offline.
+The daily cron marks expired subscriptions, sends a Telegram warning three days
+before expiry, and the app also shows an in-app expiry dialog.
+
+Admin commands: `/payments`, `/payapprove USER_ID plan [amount]`,
+`/payreject USER_ID`, `/expiry USER_ID`.
+
 ## Features
 
 ### Offline speech engine

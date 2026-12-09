@@ -432,6 +432,54 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 14),
                 _SectionCard(
+                  icon: Icons.payments_outlined,
+                  title: l.paymentTitle,
+                  children: <Widget>[
+                    _InfoRow(label: l.payment, value: l.paymentName),
+                    _InfoRow(label: 'KBZPay', value: l.paymentKpay),
+                    const SizedBox(height: 6),
+                    Text(
+                      l.paymentNote,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.gold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l.paymentHowTo,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12,
+                        height: 1.7,
+                        color: p.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _bridge.openUrl(adminUrl),
+                        icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                        label: Text(l.connectAdmin),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.teal,
+                          side: BorderSide(
+                            color: p.teal.withValues(alpha: 0.28),
+                          ),
+                          minimumSize: const Size.fromHeight(44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
                   icon: Icons.person_outline_rounded,
                   title: l.account,
                   children: <Widget>[
@@ -457,6 +505,26 @@ class _SettingsPageState extends State<SettingsPage> {
                       value: widget.activation.email.isEmpty
                           ? '—'
                           : widget.activation.email,
+                    ),
+                    _InfoRow(
+                      label: 'USER_ID',
+                      value: widget.activation.userId == null
+                          ? '—'
+                          : '#${widget.activation.userId}',
+                    ),
+                    _InfoRow(
+                      label: l.plan,
+                      value: widget.activation.planLabel,
+                    ),
+                    _InfoRow(
+                      label: l.expiry,
+                      value: widget.activation.expiryLabel,
+                    ),
+                    _InfoRow(
+                      label: l.daysLeft,
+                      value: widget.activation.daysLeft == null
+                          ? '—'
+                          : '${widget.activation.daysLeft}',
                     ),
                     const SizedBox(height: 12),
                     SizedBox(

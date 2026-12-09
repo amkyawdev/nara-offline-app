@@ -40,6 +40,12 @@ class ActivationController extends ChangeNotifier {
   String _deviceId = 'unknown';
   String? _license;
   int? _userId;
+  String? _plan;
+  int? _expiryDate;
+  int? _daysLeft;
+  String? _subscriptionStatus;
+  String? _paymentStatus;
+  String? _expiryWarning;
 
   ActivationStage get stage => _stage;
   bool get busy => _busy;
@@ -48,6 +54,32 @@ class ActivationController extends ChangeNotifier {
   String get email => _email;
   String? get license => _license;
   int? get userId => _userId;
+  String? get plan => _plan;
+  int? get expiryDate => _expiryDate;
+  int? get daysLeft => _daysLeft;
+  String? get subscriptionStatus => _subscriptionStatus;
+  String? get paymentStatus => _paymentStatus;
+
+  String get planLabel => switch (_plan) {
+        '1m' => '၁ လ (ရက် ၃၀)',
+        '6m' => '၆ လ (ရက် ၁၈၀)',
+        '12m' => '၁၂ လ (ရက် ၃၆၅)',
+        _ => '—',
+      };
+
+  String get expiryLabel {
+    final int? value = _expiryDate;
+    if (value == null) return '—';
+    final DateTime date = DateTime.fromMillisecondsSinceEpoch(value);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${date.year}-${two(date.month)}-${two(date.day)}';
+  }
+
+  String? consumeExpiryWarning() {
+    final String? warning = _expiryWarning;
+    _expiryWarning = null;
+    return warning;
+  }
 
   Future<void> restore() async {
     _deviceId = await _bridge.deviceId();
@@ -56,8 +88,24 @@ class ActivationController extends ChangeNotifier {
         stored.approved &&
         stored.license.trim().isNotEmpty &&
         stored.email.trim().isNotEmpty) {
+      final int? storedExpiry = stored.expiryDate;
+      if (storedExpiry != null && storedExpiry <= DateTime.now().millisecondsSinceEpoch) {
+        await _bridge.clearLicense();
+        _license = null;
+        _stage = ActivationStage.inactive;
+        _error = 'သက်တမ်း ကုန်ဆုံးပါပြီ။ Admin ကို ဆက်သွယ်ပြီး သက်တမ်း တိုးပါ။';
+        notifyListeners();
+        return;
+      }
       _email = stored.email;
       _license = stored.license;
+      _expiryDate = storedExpiry;
+      _daysLeft = storedExpiry == null
+          ? null
+          : ((storedExpiry - DateTime.now().millisecondsSinceEpoch) /
+                  Duration.millisecondsPerDay)
+              .ceil()
+              .clamp(0, 9999);
       _stage = ActivationStage.active;
       unawaited(_checkRevoked(stored));
     } else {
@@ -68,13 +116,22 @@ class ActivationController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Best-effort server check. Offline launches keep the local license.
+  /// Best-effort server check. Offline launches keep the local license, but
+  /// the locally stored expiry date is still enforced above.
   Future<void> _checkRevoked(StoredLicense stored) async {
     final ApiResult result = await _api.status(
       email: stored.email,
       license: stored.license,
     );
     if (!result.ok) return;
+    if (result.expired) {
+      await _bridge.clearLicense();
+      _license = null;
+      _stage = ActivationStage.inactive;
+      _error = 'သက်တမ်း ကုန်ဆုံးပါပြီ။ Admin ကို ဆက်သွယ်ပြီး သက်တမ်း တိုးပါ။';
+      notifyListeners();
+      return;
+    }
     if (result.status == 'blocked' ||
         result.status == 'rejected' ||
         result.status == 'revoked' ||
@@ -86,7 +143,25 @@ class ActivationController extends ChangeNotifier {
       _stage = ActivationStage.inactive;
       _error = result.message ?? 'Admin အတည်ပြုချက် မရှိသေးပါ။ Code ကို Admin ထံမှ ရယူပါ။';
       notifyListeners();
+      return;
     }
+    _plan = result.plan;
+    _expiryDate = result.expiryDate ?? _expiryDate;
+    _daysLeft = result.daysLeft ?? _daysLeft;
+    _subscriptionStatus = result.subscriptionStatus;
+    _paymentStatus = result.paymentStatus;
+    if (result.expiryDate != null) {
+      await _bridge.saveLicense(
+        license: stored.license,
+        email: stored.email,
+        expiryDate: result.expiryDate,
+      );
+    }
+    if (_daysLeft != null && _daysLeft! <= 3) {
+      _expiryWarning =
+          'သက်တမ်း $_daysLeft ရက်အတွင်း ကုန်ဆုံးပါမည်။ Admin ကို ဆက်သွယ်ပါ။';
+    }
+    notifyListeners();
   }
 
   void consumeNotice() {
@@ -166,9 +241,19 @@ class ActivationController extends ChangeNotifier {
       await _bridge.saveLicense(
         license: result.license!,
         email: result.email ?? _email,
+        expiryDate: result.expiryDate,
       );
       _license = result.license!;
       _userId = result.userId ?? _userId;
+      _plan = result.plan;
+      _expiryDate = result.expiryDate;
+      _daysLeft = result.daysLeft;
+      _subscriptionStatus = result.subscriptionStatus;
+      _paymentStatus = result.paymentStatus;
+      if (_daysLeft != null && _daysLeft! <= 3) {
+        _expiryWarning =
+            'သက်တမ်း $_daysLeft ရက်အတွင်း ကုန်ဆုံးပါမည်။ Admin ကို ဆက်သွယ်ပါ။';
+      }
       _stage = ActivationStage.active;
       _notice = result.message ?? 'အတည်ပြုပြီးပါပြီ။';
     } else {
@@ -186,6 +271,12 @@ class ActivationController extends ChangeNotifier {
     _notice = null;
     _license = null;
     _userId = null;
+    _plan = null;
+    _expiryDate = null;
+    _daysLeft = null;
+    _subscriptionStatus = null;
+    _paymentStatus = null;
+    _expiryWarning = null;
     notifyListeners();
   }
 

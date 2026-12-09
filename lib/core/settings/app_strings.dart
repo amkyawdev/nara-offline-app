@@ -352,5 +352,18 @@ class L10n {
         'TTS ၄ ကြိမ် · Voice Clone ၃ ကြိမ် · Recap ၁ ကြိမ်',
         'TTS 4 · Voice Clone 3 · Recap 1',
       );
+  String get paymentTitle => t('ငွေပေးချေမှု', 'Payment');
+  String get paymentName => 'U Aung Myo Kyaw';
+  String get paymentKpay => '09677740154';
+  String get paymentNote =>
+      t('မလွှဲခင် ဖုန်းကြိုဆက်ပါ', 'Call before transferring.');
+  String get paymentHowTo => t(
+        'Bot ကို /pay USER_ID ပို့ပြီး အစီအစဉ် ရွေးပါ။ ပြီးရင် ငွေလွှဲသူနာမည်၊ ပြေစာပုံနှင့် နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။',
+        'Send /pay USER_ID to the bot, choose a plan, then send the payer name, receipt photo and last 6 digits.',
+      );
+  String get plan => t('အစီအစဉ်', 'Plan');
+  String get expiry => t('သက်တမ်းကုန်', 'Expiry');
+  String get daysLeft => t('ကျန်ရက်', 'Days left');
+  String get payment => t('ငွေပေးချေမှု', 'Payment');
   String get docsShort => t('စာတမ်း', 'Docs');
 }

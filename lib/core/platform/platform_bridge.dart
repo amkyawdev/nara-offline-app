@@ -9,11 +9,13 @@ class StoredLicense {
     required this.license,
     required this.email,
     required this.approved,
+    this.expiryDate,
   });
 
   final String license;
   final String email;
   final bool approved;
+  final int? expiryDate;
 }
 
 class PickedTextFile {
@@ -67,6 +69,7 @@ class PlatformBridge {
         license: token,
         email: (raw?['email'] as String?) ?? '',
         approved: raw?['approved'] == true,
+        expiryDate: (raw?['expiryDate'] as num?)?.toInt(),
       );
     } on PlatformException {
       return null;
@@ -78,10 +81,12 @@ class PlatformBridge {
   Future<void> saveLicense({
     required String license,
     required String email,
+    int? expiryDate,
   }) async {
     await _channel.invokeMethod<bool>('licenseSet', <String, Object?>{
       'license': license,
       'email': email,
+      if (expiryDate != null) 'expiryDate': expiryDate,
     });
   }
 

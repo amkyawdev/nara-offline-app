@@ -25,5 +25,9 @@ database_id = "5f817dd3-2690-462d-b614-8dd37b1026ff"
 binding = "NARA_KV"
 id = "75c4083a03ad4defa7278cb56de56166"
 
+# Daily subscription expiry check (01:00 UTC = 07:30 Asia/Yangon).
+[triggers]
+crons = ["0 1 * * *"]
+
 # The D1 schema (registrations table) is created by the Worker on first use, so
 # no migration step is needed.
