@@ -413,18 +413,23 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
           const SizedBox(height: 4),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              l.narrationLabel,
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 13,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  l.narrationLabel,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 13,
+                  ),
+                ),
               ),
-            ),
-            value: c.narrationEnabled,
-            onChanged: c.busy ? null : c.setNarration,
-            activeTrackColor: p.teal,
+              Switch(
+                value: c.narrationEnabled,
+                onChanged: c.busy ? null : c.setNarration,
+                activeTrackColor: p.teal,
+              ),
+            ],
           ),
         ],
       ),
