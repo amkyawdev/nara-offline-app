@@ -6,6 +6,7 @@ import 'package:nara_tts/app/app.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/features/about/about_page.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/docs/docs_page.dart';
@@ -63,6 +64,7 @@ void main() {
           return <String, Object?>{
             'license': 'test-license',
             'email': 'test@example.com',
+            'approved': true,
           };
         }
         if (call.method == 'settingsGet') {
@@ -78,6 +80,11 @@ void main() {
     final ActivationController activation = ActivationController();
     await activation.restore();
     final StudioController studio = StudioController();
+    final QuotaService quota = QuotaService(
+      identity: activation.email,
+      license: activation.license,
+    );
+    await quota.load();
 
     Widget wrap(Widget child) {
       return AppSettingsScope(
@@ -91,7 +98,7 @@ void main() {
     }
 
     await tester.pumpWidget(
-      wrap(SettingsPage(activation: activation, studio: studio)),
+      wrap(SettingsPage(activation: activation, studio: studio, quota: quota)),
     );
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);

@@ -68,6 +68,10 @@ class NaraEngine(private val context: Context) :
     /** Plays finished WAV/MP3 exports (pause, seek, position). */
     private val filePlayer = AudioPlayer(context)
 
+    private val cloneStore = CloneStore(File(context.filesDir, "clones"))
+    private val cloneModelStore = CloneModelStore(File(context.filesDir, "clone_models"))
+    @Volatile private var toneColorEngine: ToneColorEngine? = null
+
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
     }
@@ -228,6 +232,103 @@ class NaraEngine(private val context: Context) :
                     File(path ?: return@async null).deleteRecursively()
                     null
                 }
+            }
+            "cloneModelsReady" -> result.success(cloneModelStore.isReady())
+            "cloneStatus" -> result.success(
+                mapOf(
+                    "modelsReady" to cloneModelStore.isReady(),
+                    "profiles" to cloneStore.list().size,
+                    "engineReady" to (toneColorEngine != null),
+                ),
+            )
+            "downloadCloneModels" -> async(result) {
+                cloneModelStore.ensure { file, done, total ->
+                    emit(
+                        mapOf(
+                            "type" to "cloneDownload",
+                            "file" to file,
+                            "done" to done,
+                            "total" to total,
+                        ),
+                    )
+                }
+                true
+            }
+            "cloneProfiles" -> result.success(
+                cloneStore.list().map { profile ->
+                    mapOf(
+                        "id" to profile.id,
+                        "name" to profile.name,
+                        "createdAt" to profile.createdAt,
+                        "reference" to (profile.referencePath ?: ""),
+                    )
+                },
+            )
+            "deleteClone" -> {
+                val id = call.argument<String>("id")
+                if (id == null) {
+                    result.error("nara_error", "Missing clone id", null)
+                } else {
+                    cloneStore.delete(id)
+                    result.success(true)
+                }
+            }
+            "enrollClone" -> async(result) {
+                val path = call.argument<String>("path")
+                    ?: throw IllegalArgumentException("Missing reference path")
+                val name = call.argument<String>("name")?.trim().orEmpty().ifEmpty { "My voice" }
+                val (samples, rate) = WavReader.read(File(path))
+                require(samples.size >= rate * 2) { "reference must be at least 2 seconds" }
+                val started = System.currentTimeMillis()
+                val embedding = toneColor().enroll(samples, rate)
+                val profile = CloneProfile(
+                    CloneStore.newId(),
+                    name,
+                    embedding,
+                    System.currentTimeMillis().toString(),
+                    path,
+                )
+                cloneStore.save(profile)
+                mapOf(
+                    "id" to profile.id,
+                    "name" to profile.name,
+                    "createdAt" to profile.createdAt,
+                    "reference" to (profile.referencePath ?: ""),
+                    "elapsedMs" to (System.currentTimeMillis() - started),
+                )
+            }
+            "enrollTone" -> async(result) {
+                val path = call.argument<String>("path")
+                    ?: throw IllegalArgumentException("Missing reference path")
+                val (samples, rate) = WavReader.read(File(path))
+                toneColor().enroll(samples, rate).map { it.toDouble() }
+            }
+            "renderCloneWav" -> async(result) {
+                val chunks = readChunks(call)
+                val srcTone = (call.argument<List<Double>>("srcTone") ?: emptyList())
+                    .map { it.toFloat() }.toFloatArray()
+                val destTone = (call.argument<List<Double>>("destTone") ?: emptyList())
+                    .map { it.toFloat() }.toFloatArray()
+                val path = call.argument<String>("path")
+                val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                require(chunks.isNotEmpty()) { "No chunks to render" }
+                require(path != null) { "Missing output path" }
+                require(srcTone.size == 256 && destTone.size == 256) {
+                    "Tone vectors must have 256 values"
+                }
+                val pcm = renderSamples(chunks, speed)
+                val tone = toneColor()
+                val converted = tone.convert(pcm, sampleRate, srcTone, destTone, tau = 0.7f)
+                val file = File(path)
+                file.parentFile?.mkdirs()
+                writeWav(file, converted, tone.sampleRate)
+                emitState("done")
+                mapOf(
+                    "path" to file.absolutePath,
+                    "seconds" to converted.size.toDouble() / tone.sampleRate,
+                    "bytes" to file.length(),
+                    "sampleRate" to tone.sampleRate,
+                )
             }
             "directoryBytes" -> {
                 val path = call.argument<String>("path")
@@ -965,8 +1066,24 @@ class NaraEngine(private val context: Context) :
 
     fun release() {
         stopPlayback()
+        runCatching { toneColorEngine?.close() }
+        toneColorEngine = null
         runCatching { encoder?.close() }
         runCatching { decoder?.close() }
         executor.shutdown()
+    }
+
+    private fun toneColor(): ToneColorEngine {
+        var engine = toneColorEngine
+        if (engine == null) {
+            val root = cloneModelStore.dir
+            engine = ToneColorEngine(
+                File(root, "tone_extract.onnx"),
+                File(root, "tone_color.onnx"),
+                min(Runtime.getRuntime().availableProcessors(), 4),
+            )
+            toneColorEngine = engine
+        }
+        return engine
     }
 }

@@ -13,6 +13,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
  * Small host bridge for things the offline engine does not cover:
@@ -25,6 +26,8 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private val prefs = context.getSharedPreferences("nara_activation", Context.MODE_PRIVATE)
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingFileResult: MethodChannel.Result? = null
+    private var pendingWavResult: MethodChannel.Result? = null
+    private var pendingVideoResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -33,6 +36,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 mapOf(
                     "license" to prefs.getString(KEY_LICENSE, null),
                     "email" to prefs.getString(KEY_EMAIL, null),
+                    "approved" to prefs.getBoolean(KEY_APPROVED, false),
                 ),
             )
             "licenseSet" -> {
@@ -41,6 +45,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 prefs.edit()
                     .putString(KEY_LICENSE, license)
                     .putString(KEY_EMAIL, email)
+                    .putBoolean(KEY_APPROVED, license != null && !license.isNullOrBlank())
                     .apply()
                 result.success(true)
             }
@@ -49,6 +54,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 prefs.edit()
                     .remove(KEY_LICENSE)
                     .remove(KEY_EMAIL)
+                    .remove(KEY_APPROVED)
                     .apply()
                 result.success(true)
             }
@@ -78,6 +84,23 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             "storagePermissionStatus" -> result.success(hasStoragePermission())
             "requestStoragePermission" -> requestStoragePermission(result)
             "pickTextFile" -> pickTextFile(result)
+            "pickWavFile" -> pickWavFile(result)
+            "pickVideoFile" -> pickVideoFile(result)
+            "quotaGet" -> {
+                val identity = call.argument<String>("identity") ?: ""
+                result.success(prefs.getString(quotaKey(identity), null))
+            }
+            "quotaSet" -> {
+                val identity = call.argument<String>("identity") ?: ""
+                val json = call.argument<String>("json") ?: ""
+                prefs.edit().putString(quotaKey(identity), json).apply()
+                result.success(true)
+            }
+            "quotaClear" -> {
+                val identity = call.argument<String>("identity") ?: ""
+                prefs.edit().remove(quotaKey(identity)).apply()
+                result.success(true)
+            }
             "openAppSettings" -> {
                 try {
                     val intent = Intent(
@@ -147,8 +170,114 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         }
     }
 
-    /** Returns true when the result belongs to the SRT/TXT picker. */
+    private fun pickWavFile(result: MethodChannel.Result) {
+        if (pendingWavResult != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pendingWavResult = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "audio/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("audio/wav", "audio/x-wav", "audio/wave"),
+                )
+            }
+            activity.startActivityForResult(intent, WAV_REQUEST_CODE)
+        } catch (error: Exception) {
+            pendingWavResult = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
+    private fun pickVideoFile(result: MethodChannel.Result) {
+        if (pendingVideoResult != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pendingVideoResult = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "video/*"
+            }
+            activity.startActivityForResult(intent, VIDEO_REQUEST_CODE)
+        } catch (error: Exception) {
+            pendingVideoResult = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
+    private fun quotaKey(identity: String): String =
+        "quota:${identity.ifBlank { "guest" }}"
+
+    private fun sizeOf(uri: Uri): Long {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.SIZE),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index)
+            }
+        }
+        return -1L
+    }
+
+    /** Returns true when the result belongs to one of the app's pickers. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == WAV_REQUEST_CODE) {
+            val result = pendingWavResult ?: return true
+            pendingWavResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return true
+            }
+            val uri = data.data!!
+            try {
+                val name = displayName(uri) ?: "reference.wav"
+                val dir = File(context.filesDir, "clone_refs").apply { mkdirs() }
+                val target = File(dir, "ref-${System.currentTimeMillis()}.wav")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("cannot open the reference file")
+                result.success(
+                    mapOf(
+                        "path" to target.absolutePath,
+                        "name" to name,
+                        "size" to target.length(),
+                    ),
+                )
+            } catch (error: Exception) {
+                result.error("read_failed", error.message, null)
+            }
+            return true
+        }
+        if (requestCode == VIDEO_REQUEST_CODE) {
+            val result = pendingVideoResult ?: return true
+            pendingVideoResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return true
+            }
+            val uri = data.data!!
+            try {
+                result.success(
+                    mapOf(
+                        "name" to (displayName(uri) ?: "video"),
+                        "size" to sizeOf(uri),
+                    ),
+                )
+            } catch (error: Exception) {
+                result.error("read_failed", error.message, null)
+            }
+            return true
+        }
         if (requestCode != FILE_REQUEST_CODE) return false
         val result = pendingFileResult ?: return true
         pendingFileResult = null
@@ -235,11 +364,14 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private companion object {
         const val KEY_LICENSE = "license"
         const val KEY_EMAIL = "email"
+        const val KEY_APPROVED = "approved"
         const val KEY_LANGUAGE = "language"
         const val KEY_LIGHT_MODE = "lightMode"
         const val KEY_VOICE_ID = "voiceId"
         const val STORAGE_REQUEST_CODE = 4401
         const val FILE_REQUEST_CODE = 4402
+        const val WAV_REQUEST_CODE = 4403
+        const val VIDEO_REQUEST_CODE = 4404
         const val MAX_IMPORT_CHARS = 200_000
     }
 }

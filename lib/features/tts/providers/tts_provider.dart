@@ -150,6 +150,18 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Plans text with the current voice for another feature (Voice Clone or
+  /// Recap) without touching the studio editor state.
+  List<PlannedChunk> planText(String value) {
+    final NaraTextPlanner? planner = _planner;
+    if (planner == null) return const <PlannedChunk>[];
+    try {
+      return planner.plan(value);
+    } on Object {
+      return const <PlannedChunk>[];
+    }
+  }
+
   void setSpeed(double value) {
     speed = value;
     notifyListeners();

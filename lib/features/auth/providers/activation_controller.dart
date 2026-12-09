@@ -38,6 +38,7 @@ class ActivationController extends ChangeNotifier {
   String? _notice;
   String _email = '';
   String _deviceId = 'unknown';
+  String? _license;
   int? _userId;
 
   ActivationStage get stage => _stage;
@@ -45,16 +46,23 @@ class ActivationController extends ChangeNotifier {
   String? get error => _error;
   String? get notice => _notice;
   String get email => _email;
+  String? get license => _license;
   int? get userId => _userId;
 
   Future<void> restore() async {
     _deviceId = await _bridge.deviceId();
     final StoredLicense? stored = await _bridge.license();
-    if (stored != null) {
+    if (stored != null &&
+        stored.approved &&
+        stored.license.trim().isNotEmpty &&
+        stored.email.trim().isNotEmpty) {
       _email = stored.email;
+      _license = stored.license;
       _stage = ActivationStage.active;
       unawaited(_checkRevoked(stored));
     } else {
+      await _bridge.clearLicense();
+      _license = null;
       _stage = ActivationStage.inactive;
     }
     notifyListeners();
@@ -69,10 +77,14 @@ class ActivationController extends ChangeNotifier {
     if (!result.ok) return;
     if (result.status == 'blocked' ||
         result.status == 'rejected' ||
-        result.status == 'revoked') {
+        result.status == 'revoked' ||
+        result.status == 'pending' ||
+        result.status == 'locked' ||
+        result.status == 'unknown') {
       await _bridge.clearLicense();
+      _license = null;
       _stage = ActivationStage.inactive;
-      _error = result.message ?? 'ဤအကောင့်ကို Admin က ပိတ်ထားပါသည်။';
+      _error = result.message ?? 'Admin အတည်ပြုချက် မရှိသေးပါ။ Code ကို Admin ထံမှ ရယူပါ။';
       notifyListeners();
     }
   }
@@ -155,6 +167,7 @@ class ActivationController extends ChangeNotifier {
         license: result.license!,
         email: result.email ?? _email,
       );
+      _license = result.license!;
       _userId = result.userId ?? _userId;
       _stage = ActivationStage.active;
       _notice = result.message ?? 'အတည်ပြုပြီးပါပြီ။';
@@ -171,6 +184,7 @@ class ActivationController extends ChangeNotifier {
     _stage = ActivationStage.inactive;
     _error = null;
     _notice = null;
+    _license = null;
     _userId = null;
     notifyListeners();
   }

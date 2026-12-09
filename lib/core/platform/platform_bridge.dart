@@ -5,10 +5,15 @@ library;
 import 'package:flutter/services.dart';
 
 class StoredLicense {
-  const StoredLicense({required this.license, required this.email});
+  const StoredLicense({
+    required this.license,
+    required this.email,
+    required this.approved,
+  });
 
   final String license;
   final String email;
+  final bool approved;
 }
 
 class PickedTextFile {
@@ -16,6 +21,25 @@ class PickedTextFile {
 
   final String name;
   final String content;
+}
+
+class PickedWavFile {
+  const PickedWavFile({
+    required this.path,
+    required this.name,
+    required this.size,
+  });
+
+  final String path;
+  final String name;
+  final int size;
+}
+
+class PickedVideoFile {
+  const PickedVideoFile({required this.name, required this.size});
+
+  final String name;
+  final int size;
 }
 
 class PlatformBridge {
@@ -42,6 +66,7 @@ class PlatformBridge {
       return StoredLicense(
         license: token,
         email: (raw?['email'] as String?) ?? '',
+        approved: raw?['approved'] == true,
       );
     } on PlatformException {
       return null;
@@ -170,6 +195,78 @@ class PlatformBridge {
       return null;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  Future<PickedWavFile?> pickWavFile() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickWavFile');
+      if (raw == null) return null;
+      final String? path = raw['path'] as String?;
+      if (path == null || path.isEmpty) return null;
+      return PickedWavFile(
+        path: path,
+        name: '${raw['name'] ?? 'reference.wav'}',
+        size: (raw['size'] as num?)?.toInt() ?? 0,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<PickedVideoFile?> pickVideoFile() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickVideoFile');
+      if (raw == null) return null;
+      return PickedVideoFile(
+        name: '${raw['name'] ?? 'video'}',
+        size: (raw['size'] as num?)?.toInt() ?? 0,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<String?> quotaGet(String identity) async {
+    try {
+      return await _channel.invokeMethod<String>('quotaGet', <String, Object?>{
+        'identity': identity,
+      });
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<void> quotaSet(String identity, String json) async {
+    try {
+      await _channel.invokeMethod<bool>('quotaSet', <String, Object?>{
+        'identity': identity,
+        'json': json,
+      });
+    } on PlatformException {
+      // Quota stays in memory when the host cannot persist it.
+    } on MissingPluginException {
+      // Same fallback for tests and desktop builds.
+    }
+  }
+
+  Future<void> quotaClear(String identity) async {
+    try {
+      await _channel.invokeMethod<bool>('quotaClear', <String, Object?>{
+        'identity': identity,
+      });
+    } on PlatformException {
+      // Ignore.
+    } on MissingPluginException {
+      // Ignore.
     }
   }
 }

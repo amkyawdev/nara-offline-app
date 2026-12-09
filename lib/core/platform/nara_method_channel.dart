@@ -47,6 +47,9 @@ class EngineEvent {
     this.index,
     this.total,
     this.elapsedMs,
+    this.file,
+    this.done,
+    this.bytesTotal,
   });
 
   final String type;
@@ -55,6 +58,9 @@ class EngineEvent {
   final int? index;
   final int? total;
   final int? elapsedMs;
+  final String? file;
+  final int? done;
+  final int? bytesTotal;
 
   static EngineEvent? fromEvent(dynamic raw) {
     if (raw is! Map) return null;
@@ -67,8 +73,56 @@ class EngineEvent {
       total: map['total'] is num ? (map['total'] as num).toInt() : null,
       elapsedMs:
           map['elapsedMs'] is num ? (map['elapsedMs'] as num).toInt() : null,
+      file: map['file'] == null ? null : '${map['file']}',
+      done: map['done'] is num ? (map['done'] as num).toInt() : null,
+      bytesTotal:
+          map['total'] is num && map['done'] != null ? (map['total'] as num).toInt() : null,
     );
   }
+}
+
+/// One saved voice-clone profile.
+class CloneProfileInfo {
+  const CloneProfileInfo({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    this.reference,
+  });
+
+  final String id;
+  final String name;
+  final String createdAt;
+  final String? reference;
+
+  factory CloneProfileInfo.fromMap(Map<Object?, Object?> map) =>
+      CloneProfileInfo(
+        id: '${map['id'] ?? ''}',
+        name: '${map['name'] ?? ''}',
+        createdAt: '${map['createdAt'] ?? ''}',
+        reference: (map['reference'] as String?)?.isEmpty ?? true
+            ? null
+            : map['reference'] as String?,
+      );
+}
+
+/// Clone model/profile status.
+class CloneStatus {
+  const CloneStatus({
+    required this.modelsReady,
+    required this.profiles,
+    required this.engineReady,
+  });
+
+  final bool modelsReady;
+  final int profiles;
+  final bool engineReady;
+
+  factory CloneStatus.fromMap(Map<Object?, Object?> map) => CloneStatus(
+        modelsReady: map['modelsReady'] == true,
+        profiles: (map['profiles'] as num?)?.toInt() ?? 0,
+        engineReady: map['engineReady'] == true,
+      );
 }
 
 /// Result of rendering the same PCM to both WAV and MP3.
@@ -348,4 +402,75 @@ class NaraEngine {
         'path': path,
       }) ??
       0;
+
+  Future<bool> cloneModelsReady() async =>
+      await _channel.invokeMethod<bool>('cloneModelsReady') ?? false;
+
+  Future<CloneStatus> cloneStatus() async => CloneStatus.fromMap(
+        await _channel.invokeMethod<Map<Object?, Object?>>('cloneStatus') ??
+            const <Object?, Object?>{},
+      );
+
+  Future<void> downloadCloneModels() =>
+      _channel.invokeMethod<void>('downloadCloneModels');
+
+  Future<List<CloneProfileInfo>> cloneProfiles() async {
+    final List<Object?> raw =
+        await _channel.invokeListMethod<Object?>('cloneProfiles') ?? const [];
+    return raw
+        .whereType<Map<Object?, Object?>>()
+        .map(CloneProfileInfo.fromMap)
+        .toList(growable: false);
+  }
+
+  Future<void> deleteClone(String id) =>
+      _channel.invokeMethod<void>('deleteClone', <String, Object?>{'id': id});
+
+  Future<CloneProfileInfo> enrollClone({
+    required String path,
+    required String name,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'enrollClone',
+      <String, Object?>{'path': path, 'name': name},
+    );
+    if (raw == null) throw StateError('Enrollment returned no profile');
+    return CloneProfileInfo.fromMap(raw);
+  }
+
+  Future<List<double>> enrollTone(String path) async {
+    final List<Object?> raw =
+        await _channel.invokeListMethod<Object?>(
+          'enrollTone',
+          <String, Object?>{'path': path},
+        ) ??
+        const [];
+    return raw.map((Object? e) => (e as num).toDouble()).toList(growable: false);
+  }
+
+  Future<RenderResult> renderCloneWav({
+    required List<EncodedChunk> chunks,
+    required List<double> srcTone,
+    required List<double> destTone,
+    required String path,
+    required double speed,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderCloneWav',
+      <String, Object?>{
+        'chunks': chunks.map((EncodedChunk c) => c.toMap()).toList(),
+        'srcTone': srcTone,
+        'destTone': destTone,
+        'path': path,
+        'speed': speed,
+      },
+    );
+    return RenderResult(
+      path: '${raw?['path'] ?? path}',
+      seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
+      bytes: (raw?['bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
 }

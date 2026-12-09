@@ -13,9 +13,9 @@ class L10n {
   String t(String my, String en) => isMyanmar ? my : en;
 
   // Shell / navigation
-  String get appName => 'Myanmar TTS App';
-  String get appTagline => 'Nara Model Engine Offline';
-  String get generator => t('အသံထွက်', 'Generator');
+  String get appName => 'Zero Recap Offline App';
+  String get appTagline => 'TTS · Voice Clone · Recap · Offline';
+  String get generator => t('အသံထွက်', 'TTS');
   String get settings => t('ဆက်တင်', 'Settings');
   String get docs => t('စာတမ်း', 'Docs');
   String get about => t('အကြောင်း', 'About');
@@ -31,12 +31,12 @@ class L10n {
 
   // Get started
   String get welcomeEyebrow => t('အော့ဖ်လိုင်း · ကိုယ်ပိုင် · မြန်မာ', 'OFFLINE · PRIVATE · MYANMAR');
-  String get welcomeTitle => t('မြန်မာ အသံထွက်\nအော့ဖ်လိုင်း အက်ပ်', 'Myanmar TTS\nfully offline');
+  String get welcomeTitle => t('အသံထွက် · အသံပုံတူ\nအော့ဖ်လိုင်း Recap', 'TTS · Voice Clone\nOffline Recap');
   String get welcomeBody => t(
-        'စာသားကို ရိုက်ထည့်ပြီး သဘာဝကျတဲ့ မြန်မာအသံဖြင့် ဖတ်ပြပါ။ '
-        'မော်ဒယ်ကို တစ်ကြိမ် ဒေါင်းလုပ်ပြီးပါက အင်တာနက် မလိုပါ။',
-        'Type any text and hear it in a natural Myanmar voice. '
-        'Download a voice once, then use the app without internet.',
+        'မြန်မာစာသားကို အသံထွက်ပါ၊ Reference အသံကို ပုံတူကူးပါ၊ SRT မှ Recap ထုတ်ပါ။ '
+        'မော်ဒယ်များကို တစ်ကြိမ် ဒေါင်းလုပ်ပြီးပါက အင်တာနက် မလိုပါ။',
+        'Speak Myanmar text, clone a reference voice, and build a narrated recap from SRT. '
+        'Download the models once, then work without internet.',
       );
   String get getStarted => t('စတင်အသုံးပြုမည်', 'Get started');
   String get alreadyHaveCode =>
@@ -186,9 +186,9 @@ class L10n {
   String get contactOnTikTok => t('TikTok တွင် ဆက်သွယ်ရန်', 'Contact on TikTok');
   String get builtWith => 'Nara Model Engine · Flutter · ONNX Runtime';
   String get aboutBody => t(
-        'Myanmar TTS App သည် မြန်မာဘာသာစကားအတွက် အော့ဖ်လိုင်း အသံထွက် အက်ပ်ဖြစ်သည်။ '
+        'Zero Recap Offline App သည် မြန်မာ TTS၊ အသံပုံတူကူးခြင်းနှင့် အော့ဖ်လိုင်း Recap အတွက် အက်ပ်ဖြစ်သည်။ '
         'Nara Model Engine ကို ဖုန်းပေါ်တွင် ONNX Runtime ဖြင့် တိုက်ရိုက် run သည်။',
-        'Myanmar TTS App is an offline text-to-speech app for Myanmar. It runs the Nara Model Engine on-device with ONNX Runtime.',
+        'Zero Recap Offline App combines Myanmar TTS, voice cloning and offline recaps. It runs the Nara Model Engine on-device with ONNX Runtime.',
       );
   String get adminBody => t(
         'မှတ်ပုံတင်ခြင်း၊ Code နှင့် အက်ပ် အသုံးပြုခွင့်ဆိုင်ရာ မေးခွန်းများအတွက် Admin ကို ဆက်သွယ်ပါ။',
@@ -269,4 +269,88 @@ class L10n {
   String get share => t('မျှဝေ', 'Share');
   String get openError => t('ဖွင့်၍ မရပါ', 'Could not open');
   String get shareError => t('မျှဝေ၍ မရပါ', 'Could not share');
+
+  // Zero Recap shell
+  String get clone => t('အသံပုံတူ', 'Voice Clone');
+  String get recap => t('Recap', 'Recap');
+  String get quota => t('အခမဲ့ အသုံးပြုခွင့်', 'Free usage');
+  String get approvalRequired => t('Admin အတည်ပြုချက် လိုအပ်ပါသည်', 'Admin approval required');
+  String get approvalRequiredBody => t(
+        'Admin က အတည်ပြုပြီး Code မပေးမချင်း အက်ပ်ကို အော့ဖ်လိုင်းတွင်ပါ အသုံးမပြုနိုင်ပါ။',
+        'The app stays locked, even offline, until the admin approves your account and gives you a code.',
+      );
+  String get contactAdminForMore => t('အသုံးပြုခွင့် တိုးရန် Admin ကို ဆက်သွယ်ပါ', 'Contact the admin for more usage.');
+  String get quotaExhaustedTitle => t('အခမဲ့ အသုံးပြုခွင့် ကုန်ပါပြီ', 'Free usage finished');
+  String get quotaExhaustedBody => t(
+        'ဤလုပ်ဆောင်ချက်အတွက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ Admin ကို ဆက်သွယ်ပြီး အသုံးပြုခွင့် တိုးပါ။',
+        'The free allowance for this feature is finished. Contact the admin to increase it.',
+      );
+  String quotaLine(String label, int used, int limit) =>
+      '$label  $used / $limit';
+
+  // Voice Clone page
+  String get cloneTitle => t('အသံ ပုံတူကူးခြင်း', 'Voice Clone');
+  String get cloneSubtitle => t(
+        'Reference အသံတိုဖိုင်နှင့် မြန်မာစာသားဖြင့် အော့ဖ်လိုင်း အသံပုံတူ ထုတ်ပါ',
+        'Clone a reference voice and speak Burmese text fully offline.',
+      );
+  String get cloneModelsTitle => t('Clone မော်ဒယ်များ', 'Clone models');
+  String get cloneModelsBody => t(
+        'tone_extract.onnx နှင့် tone_color.onnx (၁၅၀ MB ခန့်) ကို တစ်ကြိမ် ဒေါင်းလုပ်ပါ။',
+        'Download tone_extract.onnx and tone_color.onnx once (about 150 MB).',
+      );
+  String get downloadCloneModels => t('Clone မော်ဒယ် ဒေါင်းလုပ်မည်', 'Download clone models');
+  String get cloneModelsReady => t('Clone မော်ဒယ်များ အဆင်သင့်', 'Clone models ready');
+  String get pickReference => t('Reference WAV ရွေးမည်', 'Pick reference WAV');
+  String get referenceSelected => t('ရွေးထားသော Reference', 'Selected reference');
+  String get enrollVoice => t('အသံ မှတ်သားမည်', 'Enroll voice');
+  String get enrolling => t('အသံ မှတ်သားနေသည်…', 'Enrolling…');
+  String get enrollDone => t('အသံ မှတ်သားပြီး', 'Voice enrolled');
+  String get cloneTextHint => t(
+        'ပုံတူအသံဖြင့် ဖတ်ပြစေချင်သော မြန်မာစာသား…',
+        'Burmese text to speak in the cloned voice…',
+      );
+  String get generateClone => t('ပုံတူအသံ ထုတ်မည်', 'Generate cloned speech');
+  String get generatingClone => t('ပုံတူအသံ ထုတ်နေသည်…', 'Generating…');
+  String get cloneReady => t('ပုံတူအသံ အဆင်သင့်', 'Cloned speech ready');
+  String get cloneHowItWorks => t(
+        'Nara က မြန်မာအသံထွက်ကို ထိန်းပြီး OpenVoice က အသံအရောင်ကို ကူးပေးသည်။ Timbre သာ ကူးသည်။',
+        'Nara keeps the Burmese pronunciation; OpenVoice transfers the timbre only.',
+      );
+  String get noCloneProfiles => t('မှတ်သားထားသော အသံ မရှိသေးပါ', 'No enrolled voice yet');
+  String get deleteProfile => t('အသံ ဖျက်မည်', 'Delete voice');
+  String get cloneReferenceHint => t(
+        '၅–၁၀ စက္ကန့်၊ တစ်ဦးတည်း ပြောထားသော 16-bit PCM WAV ရွေးပါ။',
+        'Pick a clean 5–10 second, single-speaker 16-bit PCM WAV.',
+      );
+
+  // Recap page
+  String get recapTitle => t('အော့ဖ်လိုင်း Recap', 'Offline Recap');
+  String get recapSubtitle => t(
+        'မြန်မာ စာတန်းထိုးမှ ရွေးချယ်ထားသော အပိုင်းများကို Nara အသံဖြင့် Recap အဖြစ် ထုတ်ပါ',
+        'Turn selected SRT cues into a narrated offline recap.',
+      );
+  String get importVideo => t('ဗီဒီယို တင်မည်', 'Import video');
+  String get importSrt => t('SRT တင်မည်', 'Import SRT');
+  String get noSrt => t('SRT ဖိုင် တင်ထားခြင်း မရှိပါ', 'No SRT imported yet');
+  String get recapTarget => t('Recap အရှည် (စက္ကန့်)', 'Recap length (seconds)');
+  String get recapScript => t('Recap စာသား', 'Recap script');
+  String get generateRecap => t('Recap ထုတ်မည်', 'Generate recap');
+  String get recapGenerating => t('Recap ထုတ်နေသည်…', 'Generating recap…');
+  String get recapDone => t('Recap အဆင်သင့်', 'Recap ready');
+  String get recapAudioNote => t(
+        'ဤဗားရှင်းတွင် အသံ Recap (WAV/MP3) နှင့် SRT ကို ထုတ်ပါသည်။ ဗီဒီယို render မပါဝင်ပါ။',
+        'This build exports narrated audio (WAV/MP3) and SRT. Video rendering is not included.',
+      );
+  String get recapHowItWorks => t(
+        'SRT မှ အပိုင်းများကို အညီအမျှ ရွေးပြီး Nara ဖြင့် ဖတ်ပြသည်။ မူရင်းဗီဒီယိုကို မပြောင်းလဲပါ။',
+        'It picks evenly spaced SRT cues and narrates them with Nara. The source video is not modified.',
+      );
+  String get cuesSelected => t('ရွေးထားသော အပိုင်း', 'Selected cues');
+  String get quotaTitle => t('အခမဲ့ အသုံးပြုခွင့်', 'Free usage');
+  String get quotaDesc => t(
+        'TTS ၄ ကြိမ် · Voice Clone ၃ ကြိမ် · Recap ၁ ကြိမ်',
+        'TTS 4 · Voice Clone 3 · Recap 1',
+      );
+  String get docsShort => t('စာတမ်း', 'Docs');
 }

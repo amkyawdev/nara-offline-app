@@ -12,7 +12,7 @@
         android:maxSdkVersion="28"/>
     <!-- tools:replace — the LAME wrapper's AAR still declares its own label. -->
     <application
-        android:label="Myanmar TTS App"
+        android:label="Zero Recap"
         tools:replace="android:label"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

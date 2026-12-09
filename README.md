@@ -1,41 +1,65 @@
-# Myanmar TTS App
+# Zero Recap Offline App
 
-**Nara Model Engine Offline** — a fully offline Burmese text-to-speech app for Android, powered by the Nara Mini v1 ONNX model.
+**TTS · Voice Clone · Offline Recap** — a fully offline Burmese speech and recap app for Android, powered by the Nara Mini v1 ONNX model and OpenVoice V2 tone-color ONNX.
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.50.2-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.14.2-0175C2?logo=dart)](https://dart.dev)
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android)](https://developer.android.com)
 [![Cloudflare Workers](https://img.shields.io/badge/Backend-Cloudflare_Workers-F38020?logo=cloudflare)](https://workers.cloudflare.com)
-[![ONNX Runtime](https://img.shields.io/badge/Inference-ONNX_Runtime_1.20-005CED)](https://onnxruntime.ai)
+[![ONNX Runtime](https://img.shields.io/badge/Inference-ONNX_Runtime-005CED)](https://onnxruntime.ai)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 
 <p align="center">
-  <img src="assets/branding/favicon.png" alt="Myanmar TTS App" width="112" />
+  <img src="assets/branding/favicon.png" alt="Zero Recap Offline App" width="112" />
 </p>
 
 <p align="center">
-  <b>On-device inference · 4 Burmese voices · WAV/MP3 export · SRT/TXT import · Admin-gated activation</b>
+  <b>TTS · Voice Clone · Offline Recap · Zero ONNX branding · Admin-gated activation</b>
 </p>
-(download);[https://github.com/amkyawdev/nara-offline-app/releases/download/v1.0.0/app-release.apk]
 
 ---
 
 ## Overview
 
-Myanmar TTS App turns Burmese text into natural speech **entirely on the phone**.
-After a one-time voice download, no audio or text leaves the device. The app uses
-the Nara Mini v1 encoder/decoder ONNX graphs through ONNX Runtime, renders PCM
-audio in Kotlin, and plays or exports it as WAV/MP3.
+Zero Recap Offline App turns Burmese text into natural speech, clones a reference
+voice with OpenVoice V2, and builds a narrated offline recap from a local video's
+SRT cues. Everything runs **on the phone** after the one-time model downloads.
 
-Activation is controlled by a small Cloudflare Worker and a private Telegram
-admin bot. A user registers with Gmail, the admin approves the request and sends
-a 6-digit code, and the code is bound to the first phone that activates it.
+Activation is unchanged: a Cloudflare Worker and a private Telegram admin bot
+approve the account. **The app stays locked — even offline — until the admin
+approves the account and the 6-digit code is verified.** The approved free
+allowance is:
 
-- **App name:** Myanmar TTS App
-- **Description:** Nara Model Engine Offline
+- **TTS generation:** 4
+- **Voice Clone:** 3
+- **Recap:** 1
+
+A new admin approval code issues a new license and resets the free allowance.
+
+- **App name:** Zero Recap Offline App
+- **Description:** TTS, Voice Clone and offline Recap
 - **Package name:** `com.myanmar.tts`
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
+
+## What's new in 2.0
+
+### Voice Clone (offline)
+- Pick a 5–10 second 16-bit PCM WAV reference
+- Enroll it on-device with `tone_extract.onnx`
+- Nara speaks the Burmese text; `tone_color.onnx` transfers the reference timbre
+- Models download once (~150 MB), then cloning works offline
+- Timbre only: pronunciation and accent stay with Nara
+
+### Offline Recap
+- Import a local video and an SRT file
+- Select evenly spaced cues for the target recap length
+- Generate a narrated WAV + MP3 and a recap SRT
+- Source video is not modified; this build exports audio + subtitles
+- Fully offline after the TTS voice is installed
+
+### Zero ONNX branding
+- App icon, splash and in-app logo use the Zero ONNX microphone mark
 
 ## Features
 

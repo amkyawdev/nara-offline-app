@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
@@ -12,9 +13,14 @@ import 'package:nara_tts/features/voices/voice_page.dart';
 
 /// The reading studio: type Burmese, pick a voice, listen offline.
 class StudioScreen extends StatefulWidget {
-  const StudioScreen({super.key, required this.controller});
+  const StudioScreen({
+    super.key,
+    required this.controller,
+    required this.quota,
+  });
 
   final StudioController controller;
+  final QuotaService quota;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -65,6 +71,54 @@ class _StudioScreenState extends State<StudioScreen> {
     );
   }
 
+  Future<bool> _consumeTts() async {
+    final String text = _controller.text.trim();
+    final QuotaResult result = await widget.quota.consume(
+      QuotaFeature.tts,
+      dedupeKey: text.isEmpty ? null : '${text.hashCode}',
+    );
+    if (result.allowed) return true;
+    if (!mounted) return false;
+    final L10n l = context.l10n;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(
+          l.quotaExhaustedTitle,
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+          ),
+        ),
+        content: Text(
+          '${l.quotaExhaustedBody}\n\n${l.contactAdminForMore}',
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            height: 1.7,
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l.close),
+          ),
+        ],
+      ),
+    );
+    return false;
+  }
+
+  Future<void> _playWithQuota() async {
+    if (await _consumeTts()) {
+      await _controller.play();
+    }
+  }
+
+  Future<void> _exportWithQuota() async {
+    if (await _consumeTts()) {
+      await _controller.exportBoth();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final StudioController controller = _controller;
@@ -92,7 +146,11 @@ class _StudioScreenState extends State<StudioScreen> {
                           textField: _textField,
                         ),
                         const SizedBox(height: 14),
-                        _ControlsCard(controller: controller),
+                        _ControlsCard(
+                          controller: controller,
+                          onPlay: _playWithQuota,
+                          onExport: _exportWithQuota,
+                        ),
                         if (controller.planned.isNotEmpty) ...<Widget>[
                           const SizedBox(height: 14),
                           _PlanCard(controller: controller),
@@ -433,9 +491,15 @@ class _EditorCard extends StatelessWidget {
 }
 
 class _ControlsCard extends StatelessWidget {
-  const _ControlsCard({required this.controller});
+  const _ControlsCard({
+    required this.controller,
+    required this.onPlay,
+    required this.onExport,
+  });
 
   final StudioController controller;
+  final VoidCallback? onPlay;
+  final VoidCallback? onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +554,7 @@ class _ControlsCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: controller.canSpeak ? controller.play : null,
+                  onPressed: controller.canSpeak ? onPlay : null,
                   icon: Icon(
                     controller.speaking || controller.preparing
                         ? Icons.graphic_eq_rounded
@@ -583,7 +647,7 @@ class _ControlsCard extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed:
-                  busy || controller.planned.isEmpty ? null : controller.exportBoth,
+                  busy || controller.planned.isEmpty ? null : onExport,
               icon: controller.rendering
                   ? const SizedBox(
                       width: 15,
