@@ -54,6 +54,7 @@ class StudioController extends ChangeNotifier {
   int chunkIndex = 0;
   int chunkTotal = 0;
   String? lastExportPath;
+  String? lastMp3Path;
 
   String? downloadingVoiceId;
   double downloadProgress = 0;
@@ -471,6 +472,7 @@ class StudioController extends ChangeNotifier {
         speed: 1.0,
       );
       lastExportPath = result.path;
+      lastMp3Path = null;
       String publicPath = result.path;
       try {
         publicPath = await engine.saveToDownloads(
@@ -478,8 +480,8 @@ class StudioController extends ChangeNotifier {
           displayName: result.path.split('/').last,
           mimeType: 'audio/wav',
         );
-      } on Object catch (_) {
-        // Keep the app-private path; sharing still works.
+      } on Object catch (exception) {
+        publicPath = '${result.path} (Downloads သိမ်းမရ - $exception)';
       }
       lastPublicPath = publicPath;
       notice = 'WAV ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
@@ -518,6 +520,7 @@ class StudioController extends ChangeNotifier {
         speed: 1.0,
       );
       lastExportPath = result.path;
+      lastMp3Path = null;
       String publicPath = result.path;
       try {
         publicPath = await engine.saveToDownloads(
@@ -525,8 +528,8 @@ class StudioController extends ChangeNotifier {
           displayName: result.path.split('/').last,
           mimeType: 'audio/mpeg',
         );
-      } on Object catch (_) {
-        // Keep the app-private path; sharing still works.
+      } on Object catch (exception) {
+        publicPath = '${result.path} (Downloads သိမ်းမရ - $exception)';
       }
       lastPublicPath = publicPath;
       notice = 'MP3 (128 kbps) ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
@@ -575,8 +578,10 @@ class StudioController extends ChangeNotifier {
         );
       }
       lastExportPath = result.wavPath;
+      lastMp3Path = result.mp3Path;
       String wavPublic = result.wavPath;
       String mp3Public = result.mp3Path;
+      String? saveError;
       try {
         wavPublic = await engine.saveToDownloads(
           path: result.wavPath,
@@ -588,18 +593,65 @@ class StudioController extends ChangeNotifier {
           displayName: result.mp3Path.split('/').last,
           mimeType: 'audio/mpeg',
         );
-      } on Object catch (_) {
-        // Keep the app-private paths; the files still exist.
+      } on Object catch (exception) {
+        saveError = '$exception';
+      }
+      if (saveError != null) {
+        try {
+          await engine.shareFile(result.wavPath);
+        } on Object catch (_) {
+          // The player/download buttons remain available.
+        }
       }
       lastPublicPath = 'WAV: $wavPublic\nMP3: $mp3Public';
-      notice = 'WAV + MP3 သိမ်းပြီး ($voiceLabel) — '
-          '${result.seconds.toStringAsFixed(1)} စက္ကန့်';
+      notice = saveError == null
+          ? 'WAV + MP3 သိမ်းပြီး ($voiceLabel) — '
+              '${result.seconds.toStringAsFixed(1)} စက္ကန့်'
+          : 'Downloads သိမ်းမရပါ - $saveError · Share sheet ဖွင့်ထားသည်';
     } on Object catch (exception) {
       notice = 'WAV + MP3 သိမ်း၍ မရပါ - $exception';
     } finally {
       rendering = false;
       notifyListeners();
     }
+  }
+
+  /// Re-save the last generated files without consuming quota or re-rendering.
+  Future<void> saveExisting() async {
+    final String? wav = lastExportPath;
+    final String? mp3 = lastMp3Path;
+    if (wav == null && mp3 == null) {
+      notice = 'သိမ်းရန် ဖိုင် မရှိသေးပါ။ အရင် ထုတ်ပါ။';
+      notifyListeners();
+      return;
+    }
+    try {
+      final List<String> saved = <String>[];
+      if (wav != null) {
+        saved.add(await engine.saveToDownloads(
+          path: wav,
+          displayName: wav.split('/').last,
+          mimeType: 'audio/wav',
+        ));
+      }
+      if (mp3 != null) {
+        saved.add(await engine.saveToDownloads(
+          path: mp3,
+          displayName: mp3.split('/').last,
+          mimeType: 'audio/mpeg',
+        ));
+      }
+      lastPublicPath = saved.join('\n');
+      notice = 'ဖိုင်များ Downloads သို့ သိမ်းပြီး';
+    } on Object catch (exception) {
+      notice = 'Downloads သိမ်း၍ မရပါ - $exception';
+    }
+    notifyListeners();
+  }
+
+  Future<void> shareLast() async {
+    final String? path = lastExportPath;
+    if (path != null) await engine.shareFile(path);
   }
 
   Future<void> downloadVoice(NaraVoice next) async {

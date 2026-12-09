@@ -119,6 +119,14 @@ class _StudioScreenState extends State<StudioScreen> {
     }
   }
 
+  Future<void> _download() async {
+    if (_controller.lastExportPath != null) {
+      await _controller.saveExisting();
+    } else {
+      await _exportWithQuota();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final StudioController controller = _controller;
@@ -136,7 +144,7 @@ class _StudioScreenState extends State<StudioScreen> {
                       _Header(
                         controller: controller,
                         onManageVoices: _openVoices,
-                        onExport: _exportWithQuota,
+                        onExport: _download,
                       ),
                       const SizedBox(height: 16),
                       if (!controller.hasVoice)
@@ -146,7 +154,20 @@ class _StudioScreenState extends State<StudioScreen> {
                           controller: controller,
                           textField: _textField,
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 8),
+                        Text(
+                          widget.quota.premium
+                              ? '${context.l10n.quotaTitle}: '
+                                  '${context.l10n.premiumUnlimited}'
+                              : '${context.l10n.quotaTitle}: '
+                                  '${widget.quota.remaining(QuotaFeature.tts)} / '
+                                  '${widget.quota.limit(QuotaFeature.tts)}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: context.palette.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         _ControlsCard(
                           controller: controller,
                           onPlay: _playWithQuota,
@@ -712,20 +733,33 @@ class _ControlsCard extends StatelessWidget {
           ],
           if (controller.lastExportPath != null) ...<Widget>[
             const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => PlayerPage(
-                      path: controller.lastExportPath!,
-                      title: l.playerTitle,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PlayerPage(
+                        path: controller.lastExportPath!,
+                        title: l.playerTitle,
+                      ),
                     ),
                   ),
+                  icon: const Icon(Icons.play_circle_outline, size: 18),
+                  label: Text(l.openPlayer),
                 ),
-                icon: const Icon(Icons.play_circle_outline, size: 18),
-                label: Text(l.openPlayer),
-              ),
+                TextButton.icon(
+                  onPressed: controller.saveExisting,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: Text(l.download),
+                ),
+                TextButton.icon(
+                  onPressed: controller.shareLast,
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: Text(l.share),
+                ),
+              ],
             ),
           ],
         ],
