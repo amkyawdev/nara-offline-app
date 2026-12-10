@@ -1,0 +1,1006 @@
+package com.myanmar.tts.core
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Effect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.OverlaySettings
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.RgbAdjustment
+import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Renders the offline recap MP4 with Media3 Transformer: cuts the selected
+ * segments, burns subtitles/title/watermark, mixes the Nara narration and
+ * applies the chosen colour/motion effects. No network access.
+ *
+ * Subtitles are drawn into a full-frame bitmap overlay so the layout, size,
+ * colour and background can be controlled precisely; the bitmap is scaled by
+ * the final Presentation effect, matching the Media3 demo effect order.
+ */
+@OptIn(UnstableApi::class)
+class RecapRenderer(private val context: Context) {
+
+    data class Segment(val startMs: Long, val endMs: Long, val text: String)
+
+    data class MotionKeyframe(
+        val time: Float,
+        val scale: Float,
+        val dx: Float,
+        val dy: Float,
+        val rotation: Float,
+    )
+
+    data class Request(
+        val videoUri: String,
+        val outputPath: String,
+        val segments: List<Segment>,
+        val width: Int,
+        val height: Int,
+        val title: String,
+        val watermark: String,
+        val narrationPath: String?,
+        val narrationMs: Long,
+        val fontAsset: String?,
+        val subtitlePosition: String = "bottom",
+        val subtitleAlign: String = "center",
+        val subtitleSize: Float = 0.052f,
+        val subtitleMaxLines: Int = 2,
+        val backgroundOpacity: Float = 0.55f,
+        val textColor: Int = Color.WHITE,
+        val backgroundColor: Int = Color.BLACK,
+        val outlineColor: Int = Color.BLACK,
+        val sourceWidth: Int = 0,
+        val sourceHeight: Int = 0,
+        val sourceHasAudio: Boolean = true,
+        val subtitleAnimation: String = "fade",
+        val subtitleX: Float = -1f,
+        val subtitleY: Float = -1f,
+        val subtitleScale: Float = 1f,
+        val titleX: Float = -1f,
+        val titleY: Float = -1f,
+        val titleScale: Float = 1f,
+        val watermarkX: Float = -1f,
+        val watermarkY: Float = -1f,
+        val watermarkScale: Float = 1f,
+        val motionKeyframes: List<MotionKeyframe> = emptyList(),
+        val motionDurationMs: Long = 2000,
+        val effectIntensity: Float = 0.7f,
+        val effects: List<String>,
+        val onProgress: (Int, String) -> Unit,
+    )
+
+    @Volatile
+    private var cancelled = false
+    private var transformer: Transformer? = null
+
+    fun cancel() {
+        cancelled = true
+        Handler(Looper.getMainLooper()).post { transformer?.cancel() }
+    }
+
+    fun render(request: Request): Map<String, Any?> {
+        cancelled = false
+        require(request.segments.isNotEmpty()) { "no recap segments" }
+        val totalMs = request.segments.sumOf { (it.endMs - it.startMs).coerceAtLeast(1) }
+        val font = loadFont(request.fontAsset)
+        val sourceW = if (request.sourceWidth > 0) request.sourceWidth else request.width
+        val sourceH = if (request.sourceHeight > 0) request.sourceHeight else request.height
+        val outScale = min(
+            request.width.toFloat() / sourceW,
+            request.height.toFloat() / sourceH,
+        ).coerceAtLeast(0.01f)
+        val overlayW = min(sourceW, 720).coerceAtLeast(1)
+        val overlayH = (sourceH.toLong() * overlayW / sourceW).toInt().coerceAtLeast(1)
+        val k = overlayW.toFloat() / sourceW
+
+        val videoItems = request.segments.mapIndexed { index, segment ->
+            val mediaItem = MediaItem.Builder()
+                .setUri(Uri.parse(request.videoUri))
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(segment.startMs)
+                        .setEndPositionMs(segment.endMs)
+                        .build(),
+                )
+                .build()
+            EditedMediaItem.Builder(mediaItem)
+                .setFrameRate(30)
+                .setRemoveAudio(request.narrationPath != null)
+                .setEffects(
+                    Effects(
+                        emptyList<AudioProcessor>(),
+                        buildEffects(
+                            request = request,
+                            segment = segment,
+                            index = index,
+                            font = font,
+                            overlayW = overlayW,
+                            overlayH = overlayH,
+                            k = k,
+                            outScale = outScale,
+                        ),
+                    ),
+                )
+                .build()
+        }
+        val sequences = mutableListOf<EditedMediaItemSequence>()
+        sequences.add(
+            if (request.narrationPath != null || !request.sourceHasAudio) {
+                EditedMediaItemSequence.withVideoFrom(videoItems)
+            } else {
+                EditedMediaItemSequence.withAudioAndVideoFrom(videoItems)
+            },
+        )
+        if (request.narrationPath != null) {
+            val narration = EditedMediaItem.Builder(
+                MediaItem.Builder()
+                    .setUri(Uri.fromFile(File(request.narrationPath)))
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setEndPositionMs(totalMs)
+                            .build(),
+                    )
+                    .build(),
+            )
+                .setRemoveVideo(true)
+                .build()
+            val audio = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+            audio.addItem(narration)
+            val gap = totalMs - request.narrationMs
+            if (gap > 0) audio.addGap(gap * 1000)
+            sequences.add(audio.build())
+        }
+
+        val composition = Composition.Builder(sequences)
+            .experimentalSetForceAudioTrack(request.narrationPath != null)
+            .build()
+
+        val latch = CountDownLatch(1)
+        var failure: Throwable? = null
+        val handler = Handler(Looper.getMainLooper())
+        handler.post {
+            try {
+                val built = Transformer.Builder(context)
+                    .setVideoMimeType("video/avc")
+                    .setAudioMimeType("audio/mp4a-latm")
+                    .addListener(object : Transformer.Listener {
+                        override fun onCompleted(
+                            composition: Composition,
+                            exportResult: ExportResult,
+                        ) {
+                            request.onProgress(100, "Done")
+                            latch.countDown()
+                        }
+
+                        override fun onError(
+                            composition: Composition,
+                            exportResult: ExportResult,
+                            exportException: ExportException,
+                        ) {
+                            failure = IOException(
+                                "Media3 ${exportException.getErrorCodeName()}: " +
+                                    (exportException.message ?: "export failed"),
+                                exportException,
+                            )
+                            latch.countDown()
+                        }
+                    })
+                    .build()
+                transformer = built
+                built.start(composition, request.outputPath)
+                pollProgress(built, request.onProgress, handler, latch)
+            } catch (error: Throwable) {
+                failure = error
+                latch.countDown()
+            }
+        }
+
+        val deadline = System.currentTimeMillis() + 30 * 60 * 1000
+        while (!latch.await(300, TimeUnit.MILLISECONDS)) {
+            if (cancelled) {
+                handler.post { transformer?.cancel() }
+                throw IOException("recap cancelled")
+            }
+            if (System.currentTimeMillis() > deadline) {
+                handler.post { transformer?.cancel() }
+                throw IOException("recap render timed out")
+            }
+        }
+        transformer = null
+        failure?.let { throw it }
+        if (!File(request.outputPath).isFile) throw IOException("recap output missing")
+        return mapOf(
+            "path" to request.outputPath,
+            "durationMs" to totalMs,
+            "width" to request.width,
+            "height" to request.height,
+        )
+    }
+
+    private fun pollProgress(
+        transformer: Transformer,
+        onProgress: (Int, String) -> Unit,
+        handler: Handler,
+        latch: CountDownLatch,
+    ) {
+        val holder = ProgressHolder()
+        val tick = object : Runnable {
+            override fun run() {
+                if (cancelled || latch.count == 0L) return
+                val state = transformer.getProgress(holder)
+                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    onProgress(holder.progress.coerceIn(0, 99), "Rendering")
+                }
+                handler.postDelayed(this, 400)
+            }
+        }
+        handler.postDelayed(tick, 400)
+    }
+
+    private fun buildEffects(
+        request: Request,
+        segment: Segment,
+        index: Int,
+        font: Typeface?,
+        overlayW: Int,
+        overlayH: Int,
+        k: Float,
+        outScale: Float,
+    ): List<Effect> {
+        val effects = mutableListOf<Effect>()
+        val selected = request.effects.toSet()
+        val i = request.effectIntensity.coerceIn(0f, 1f)
+        if (request.motionKeyframes.size >= 2) {
+            effects.add(
+                KeyframeTransformation(
+                    keyframes = request.motionKeyframes,
+                    durationUs = request.motionDurationMs.coerceAtLeast(1) * 1000,
+                ),
+            )
+        }
+        if ("film_look" in selected) {
+            effects.add(
+                HslAdjustment.Builder()
+                    .adjustSaturation(-12f * i)
+                    .adjustLightness(-4f * i)
+                    .build(),
+            )
+            effects.add(Contrast(0.10f * i))
+        }
+        if ("cinematic_colours" in selected) {
+            effects.add(
+                HslAdjustment.Builder()
+                    .adjustSaturation(18f * i)
+                    .adjustHue(-6f * i)
+                    .build(),
+            )
+            effects.add(
+                RgbAdjustment.Builder()
+                    .setRedScale(1f + 0.05f * i)
+                    .setGreenScale(1f)
+                    .setBlueScale(1f - 0.03f * i)
+                    .build(),
+            )
+        }
+        if ("grade_slider" in selected) {
+            effects.add(Contrast(0.08f * i))
+            effects.add(HslAdjustment.Builder().adjustSaturation(12f * i).build())
+        }
+        if ("day_dial" in selected) {
+            effects.add(
+                HslAdjustment.Builder()
+                    .adjustLightness(10f * i)
+                    .adjustSaturation(-8f * i)
+                    .build(),
+            )
+        }
+        if ("light_effects" in selected) {
+            effects.add(
+                RgbAdjustment.Builder()
+                    .setRedScale(1f + 0.04f * i)
+                    .setGreenScale(1f + 0.02f * i)
+                    .setBlueScale(1f - 0.04f * i)
+                    .build(),
+            )
+        }
+        if ("impact_frame" in selected) {
+            effects.add(Contrast(0.45f * i))
+        }
+        if ("kinetic_hook" in selected) {
+            val scale = 1f + 0.06f * i
+            effects.add(
+                ScaleAndRotateTransformation.Builder()
+                    .setScale(scale, scale)
+                    .build(),
+            )
+        }
+        if ("jiggle_delete" in selected) {
+            val scale = 1f + 0.04f * i
+            effects.add(
+                ScaleAndRotateTransformation.Builder()
+                    .setScale(scale, scale)
+                    .build(),
+            )
+        }
+
+        val overlays = buildOverlayBitmaps(
+            request = request,
+            segment = segment,
+            index = index,
+            font = font,
+            overlayW = overlayW,
+            overlayH = overlayH,
+            k = k,
+            outScale = outScale,
+        )
+        if (overlays.base != null) {
+            effects.add(
+                OverlayEffect(
+                    listOf(
+                        BitmapOverlay.createStaticBitmapOverlay(
+                            overlays.base,
+                            fullFrameSettings(),
+                        ),
+                    ),
+                ),
+            )
+        }
+        if (overlays.subtitle != null) {
+            effects.add(
+                OverlayEffect(
+                    listOf(
+                        AnimatedBitmapOverlay(
+                            bitmap = overlays.subtitle,
+                            animation = request.subtitleAnimation,
+                            durationUs = (segment.endMs - segment.startMs)
+                                .coerceAtLeast(1) * 1000,
+                            base = fullFrameSettings(),
+                        ),
+                    ),
+                ),
+            )
+        }
+        effects.add(
+            Presentation.createForWidthAndHeight(
+                request.width,
+                request.height,
+                Presentation.LAYOUT_SCALE_TO_FIT,
+            ),
+        )
+        return effects
+    }
+
+    private data class OverlayBitmaps(val base: Bitmap?, val subtitle: Bitmap?)
+
+    /**
+     * Title, watermark and visual effects live in a static base overlay; only
+     * the subtitle is placed in its own bitmap so text transitions never move
+     * the title or watermark.
+     */
+    private fun buildOverlayBitmaps(
+        request: Request,
+        segment: Segment,
+        index: Int,
+        font: Typeface?,
+        overlayW: Int,
+        overlayH: Int,
+        k: Float,
+        outScale: Float,
+    ): OverlayBitmaps {
+        val selected = request.effects.toSet()
+        val margin = overlayW * 0.06f
+        val intensity = request.effectIntensity.coerceIn(0f, 1f)
+
+        val base = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
+        val baseCanvas = Canvas(base)
+        var baseDrawn = false
+        if ("playing_grid" in selected) {
+            drawGrid(baseCanvas, overlayW, overlayH, intensity)
+            baseDrawn = true
+        }
+        if ("video_overlay" in selected) {
+            drawVignette(baseCanvas, overlayW, overlayH, intensity)
+            baseDrawn = true
+        }
+        if ("scene_transitions" in selected) {
+            drawVignette(baseCanvas, overlayW, overlayH, intensity * 0.6f)
+            baseDrawn = true
+        }
+        if ("particle_effects" in selected) {
+            drawParticles(baseCanvas, overlayW, overlayH, intensity)
+            baseDrawn = true
+        }
+        if (request.watermark.isNotBlank()) {
+            drawTextBlock(
+                canvas = baseCanvas,
+                text = request.watermark,
+                typeface = font,
+                textPx = overlayTextPx(
+                    request.width * 0.026f * request.watermarkScale,
+                    k,
+                    outScale,
+                ),
+                color = Color.argb(220, 255, 255, 255),
+                outlineColor = Color.argb(180, 0, 0, 0),
+                backgroundColor = Color.TRANSPARENT,
+                backgroundOpacity = 0f,
+                align = "right",
+                position = "top",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.5f,
+                maxLines = 1,
+                bold = false,
+                centerX = request.watermarkX.takeIf { it >= 0f },
+                centerY = request.watermarkY.takeIf { it >= 0f },
+            )
+            baseDrawn = true
+        }
+        if (index == 0 && request.title.isNotBlank()) {
+            drawTextBlock(
+                canvas = baseCanvas,
+                text = request.title,
+                typeface = font,
+                textPx = overlayTextPx(
+                    request.width * 0.066f * request.titleScale,
+                    k,
+                    outScale,
+                ),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = 0.35f,
+                align = "center",
+                position = "top",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.9f,
+                maxLines = 2,
+                bold = true,
+                centerX = request.titleX.takeIf { it >= 0f },
+                centerY = request.titleY.takeIf { it >= 0f },
+            )
+            baseDrawn = true
+        }
+        if ("prompt_bar" in selected) {
+            drawTextBlock(
+                canvas = baseCanvas,
+                text = "ZERO RECAP",
+                typeface = font,
+                textPx = overlayTextPx(request.width * 0.032f, k, outScale),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = 0.45f,
+                align = "center",
+                position = "top",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.9f,
+                maxLines = 1,
+                bold = true,
+            )
+            baseDrawn = true
+        }
+        if ("comment_cta" in selected) {
+            drawTextBlock(
+                canvas = baseCanvas,
+                text = "Follow for more recaps",
+                typeface = font,
+                textPx = overlayTextPx(request.width * 0.034f, k, outScale),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = 0.45f,
+                align = "center",
+                position = "middle",
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.9f,
+                maxLines = 1,
+                bold = true,
+            )
+            baseDrawn = true
+        }
+
+        val subtitle = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
+        val subtitleCanvas = Canvas(subtitle)
+        var subtitleDrawn = false
+        if (segment.text.isNotBlank()) {
+            val giant = "giant_captions" in selected
+            drawTextBlock(
+                canvas = subtitleCanvas,
+                text = segment.text,
+                typeface = font,
+                textPx = overlayTextPx(
+                    request.width * request.subtitleSize *
+                        (if (giant) 1.6f else 1f) * request.subtitleScale,
+                    k,
+                    outScale,
+                ),
+                color = request.textColor,
+                outlineColor = request.outlineColor,
+                backgroundColor = request.backgroundColor,
+                backgroundOpacity = request.backgroundOpacity,
+                align = request.subtitleAlign,
+                position = if (giant) "middle" else request.subtitlePosition,
+                overlayW = overlayW,
+                overlayH = overlayH,
+                margin = margin,
+                maxWidth = overlayW * 0.92f,
+                maxLines = request.subtitleMaxLines,
+                bold = true,
+                centerX = request.subtitleX.takeIf { it >= 0f },
+                centerY = request.subtitleY.takeIf { it >= 0f },
+            )
+            subtitleDrawn = true
+        }
+        return OverlayBitmaps(
+            base = if (baseDrawn) base else {
+                base.recycle()
+                null
+            },
+            subtitle = if (subtitleDrawn) subtitle else {
+                subtitle.recycle()
+                null
+            },
+        )
+    }
+
+    private fun overlayTextPx(desiredOutputPx: Float, k: Float, outScale: Float): Float =
+        (desiredOutputPx * k / outScale).coerceAtLeast(8f)
+
+    private fun drawTextBlock(
+        canvas: Canvas,
+        text: String,
+        typeface: Typeface?,
+        textPx: Float,
+        color: Int,
+        outlineColor: Int,
+        backgroundColor: Int,
+        backgroundOpacity: Float,
+        align: String,
+        position: String,
+        overlayW: Int,
+        overlayH: Int,
+        margin: Float,
+        maxWidth: Float,
+        maxLines: Int,
+        bold: Boolean,
+        centerX: Float? = null,
+        centerY: Float? = null,
+    ) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            textSize = textPx
+            this.color = color
+            isFakeBoldText = bold
+        }
+        val lines = wrapText(text, fill, maxWidth, maxLines)
+        if (lines.isEmpty()) return
+        val lineHeight = textPx * 1.22f
+        val blockWidth = lines.maxOf { fill.measureText(it) }.coerceAtMost(maxWidth)
+        val blockHeight = lineHeight * lines.size
+        val x: Float
+        val topY: Float
+        if (centerX != null && centerY != null) {
+            val maxX = (overlayW - margin - blockWidth).coerceAtLeast(margin)
+            val maxY = (overlayH - margin - blockHeight).coerceAtLeast(margin)
+            x = (overlayW * centerX - blockWidth / 2f).coerceIn(margin, maxX)
+            topY = (overlayH * centerY - blockHeight / 2f).coerceIn(margin, maxY)
+        } else {
+            x = when (align) {
+                "left" -> margin
+                "right" -> (overlayW - margin - blockWidth).coerceAtLeast(margin)
+                else -> ((overlayW - blockWidth) / 2f).coerceAtLeast(margin)
+            }
+            topY = when (position) {
+                "top" -> overlayH * 0.06f
+                "middle" -> (overlayH - blockHeight) / 2f
+                else -> (overlayH * 0.92f - blockHeight).coerceAtLeast(overlayH * 0.4f)
+            }
+        }
+
+        if (backgroundOpacity > 0f && Color.alpha(backgroundColor) > 0) {
+            val padX = textPx * 0.35f
+            val padY = textPx * 0.18f
+            val rect = RectF(
+                x - padX,
+                topY - padY,
+                x + blockWidth + padX,
+                topY + blockHeight + padY,
+            )
+            val alpha = (Color.alpha(backgroundColor) * backgroundOpacity).toInt()
+                .coerceIn(0, 255)
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.argb(
+                    alpha,
+                    Color.red(backgroundColor),
+                    Color.green(backgroundColor),
+                    Color.blue(backgroundColor),
+                )
+            }
+            canvas.drawRoundRect(rect, textPx * 0.22f, textPx * 0.22f, bg)
+        }
+
+        val stroke = Paint(fill).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (textPx * 0.06f).coerceAtLeast(1f)
+            this.color = outlineColor
+        }
+        val baselineOffset = -fill.fontMetrics.top
+        for ((index, line) in lines.withIndex()) {
+            val baseline = topY + baselineOffset + index * lineHeight
+            canvas.drawText(line, x, baseline, stroke)
+            canvas.drawText(line, x, baseline, fill)
+        }
+    }
+
+    private fun wrapText(
+        text: String,
+        paint: Paint,
+        maxWidth: Float,
+        maxLines: Int,
+    ): List<String> {
+        val clean = text.replace('\n', ' ').trim()
+        if (clean.isEmpty()) return emptyList()
+        val lines = mutableListOf<String>()
+        val current = StringBuilder()
+        var lastSpace = -1
+        var truncated = false
+        for (ch in clean) {
+            current.append(ch)
+            if (ch == ' ') lastSpace = current.length - 1
+            if (paint.measureText(current.toString()) > maxWidth && current.length > 1) {
+                val breakAt = if (lastSpace > 0) lastSpace else current.length - 1
+                val line = current.substring(0, breakAt).trim()
+                if (line.isNotEmpty()) lines.add(line)
+                val rest = current.substring(breakAt).trim()
+                current.setLength(0)
+                current.append(rest)
+                lastSpace = -1
+                if (lines.size >= maxLines) {
+                    truncated = true
+                    break
+                }
+            }
+        }
+        if (lines.size < maxLines && current.isNotEmpty()) {
+            lines.add(current.toString().trim())
+        } else if (current.isNotEmpty()) {
+            truncated = true
+        }
+        if (lines.isEmpty()) return listOf(clean.take(1))
+        if (truncated) {
+            val last = lines[lines.lastIndex]
+            lines[lines.lastIndex] = if (last.length > 1) "${last.dropLast(1)}…" else last
+        }
+        return lines.take(maxLines)
+    }
+
+    private fun drawGrid(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb((64 * intensity).toInt().coerceIn(0, 255), 255, 255, 255)
+            strokeWidth = (width * 0.002f).coerceAtLeast(1f)
+        }
+        for (i in 1..2) {
+            val x = width * i / 3f
+            val y = height * i / 3f
+            canvas.drawLine(x, 0f, x, height.toFloat(), paint)
+            canvas.drawLine(0f, y, width.toFloat(), y, paint)
+        }
+    }
+
+    private fun drawVignette(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                width / 2f,
+                height / 2f,
+                maxOf(width, height) * 0.72f,
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                    Color.argb((170 * intensity).toInt().coerceIn(0, 255), 0, 0, 0),
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+
+    private fun drawParticles(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb((70 * intensity).toInt().coerceIn(0, 255), 255, 255, 255)
+        }
+        val random = java.util.Random(7L)
+        val radius = (width * 0.004f).coerceAtLeast(1.5f)
+        repeat(90) {
+            val x = random.nextFloat() * width
+            val y = random.nextFloat() * height
+            canvas.drawCircle(x, y, radius * (0.5f + random.nextFloat()), paint)
+        }
+    }
+
+    private fun drawGlow(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                width * 0.5f,
+                height * 0.38f,
+                width * 0.62f,
+                intArrayOf(
+                    Color.argb((90 * intensity).toInt().coerceIn(0, 255), 255, 214, 170),
+                    Color.argb((30 * intensity).toInt().coerceIn(0, 255), 255, 236, 210),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+
+    private fun drawGrain(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb((70 * intensity).toInt().coerceIn(0, 255), 255, 255, 255)
+        }
+        val random = java.util.Random(11L)
+        repeat(900) {
+            val x = random.nextFloat() * width
+            val y = random.nextFloat() * height
+            canvas.drawCircle(x, y, 0.8f + random.nextFloat() * 1.2f, paint)
+        }
+    }
+
+    private fun drawLightLeak(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                0f,
+                width * 0.85f,
+                height * 0.7f,
+                intArrayOf(
+                    Color.argb((120 * intensity).toInt().coerceIn(0, 255), 255, 160, 60),
+                    Color.argb((40 * intensity).toInt().coerceIn(0, 255), 255, 80, 30),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+
+    private fun drawBokeh(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val random = java.util.Random(23L)
+        repeat(28) {
+            val radius = width * (0.012f + random.nextFloat() * 0.045f)
+            val x = random.nextFloat() * width
+            val y = random.nextFloat() * height
+            val alpha = ((20 + random.nextFloat() * 45) * intensity).toInt().coerceIn(0, 255)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(alpha, 255, 236, 200)
+                maskFilter = android.graphics.BlurMaskFilter(
+                    radius * 0.35f,
+                    android.graphics.BlurMaskFilter.Blur.NORMAL,
+                )
+            }
+            canvas.drawCircle(x, y, radius, paint)
+        }
+    }
+
+    private fun drawLensFlare(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val cx = width * 0.72f
+        val cy = height * 0.28f
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx,
+                cy,
+                width * 0.28f,
+                intArrayOf(
+                    Color.argb((140 * intensity).toInt().coerceIn(0, 255), 255, 240, 210),
+                    Color.argb((40 * intensity).toInt().coerceIn(0, 255), 255, 200, 140),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.4f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, width * 0.28f, glow)
+        val streak = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                cx - width * 0.35f,
+                cy,
+                cx + width * 0.35f,
+                cy,
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((90 * intensity).toInt().coerceIn(0, 255), 255, 245, 220),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(
+            cx - width * 0.35f,
+            cy - height * 0.012f,
+            cx + width * 0.35f,
+            cy + height * 0.012f,
+            streak,
+        )
+    }
+
+    private fun fullFrameSettings(): StaticOverlaySettings =
+        StaticOverlaySettings.Builder()
+            .setScale(1f, 1f)
+            .setBackgroundFrameAnchor(0f, 0f)
+            .setOverlayFrameAnchor(0f, 0f)
+            .build()
+
+    private fun loadFont(asset: String?): Typeface? {
+        if (asset.isNullOrBlank()) return null
+        return try {
+            Typeface.createFromAsset(context.assets, "flutter_assets/$asset")
+        } catch (error: Exception) {
+            try {
+                Typeface.createFromAsset(context.assets, asset)
+            } catch (error: Exception) {
+                null
+            }
+        }
+    }
+
+    /**
+     * Animates the burned-in subtitle overlay. Media3 calls these methods per
+     * frame, so the transform is derived from the frame timestamp. The
+     * timestamp is the composition time for concatenated clips, so the
+     * segment-local time is the remainder of the clip duration.
+     */
+    private class AnimatedBitmapOverlay(
+        private val bitmap: Bitmap,
+        private val animation: String,
+        private val durationUs: Long,
+        private val base: StaticOverlaySettings,
+    ) : BitmapOverlay() {
+
+        override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap
+
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+            if (animation == "none") return base
+            // The timestamp is the composition time for concatenated clips, so
+            // the segment-local time is the remainder of the clip duration.
+            val local = if (durationUs <= 0L) {
+                0L
+            } else {
+                presentationTimeUs % durationUs
+            }
+            val introUs = when (animation) {
+                "typewriter" -> 900_000L
+                "wave" -> durationUs.coerceAtLeast(1L)
+                else -> 450_000L
+            }
+            val t = (local.toFloat() / introUs.toFloat()).coerceIn(0f, 1f)
+            val eased = 1f - (1f - t) * (1f - t)
+            return when (animation) {
+                "fade" -> StaticOverlaySettings.Builder().setAlphaScale(t).build()
+                "slide_up" -> StaticOverlaySettings.Builder()
+                    .setAlphaScale(t)
+                    .setOverlayFrameAnchor(0f, -0.18f * (1f - eased))
+                    .build()
+                "pop" -> {
+                    val scale = 0.78f + 0.22f * eased
+                    StaticOverlaySettings.Builder()
+                        .setAlphaScale(t)
+                        .setScale(scale, scale)
+                        .build()
+                }
+                "wave" -> StaticOverlaySettings.Builder()
+                    .setRotationDegrees(2.2f * sin(local / 250_000.0).toFloat())
+                    .build()
+                // A baked bitmap cannot reveal characters progressively, so the
+                // renderer uses a quick fade; the live editor shows the real
+                // typewriter animation.
+                "typewriter" -> StaticOverlaySettings.Builder().setAlphaScale(t).build()
+                else -> base
+            }
+        }
+    }
+
+    /**
+     * Alight Motion-style camera keyframes: scale, pan and rotation are
+     * interpolated per frame. The timestamp is the composition time, so the
+     * clip-local time is the remainder of the motion duration.
+     */
+    private class KeyframeTransformation(
+        private val keyframes: List<MotionKeyframe>,
+        private val durationUs: Long,
+    ) : MatrixTransformation {
+
+        private var width = 1
+        private var height = 1
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            width = inputWidth
+            height = inputHeight
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun getMatrix(presentationTimeUs: Long): Matrix {
+            val local = if (durationUs <= 0L) 0L else presentationTimeUs % durationUs
+            val t = (local.toFloat() / durationUs.toFloat().coerceAtLeast(1f))
+                .coerceIn(0f, 1f)
+            val frame = interpolate(t)
+            val matrix = Matrix()
+            matrix.postScale(frame.scale, frame.scale, width / 2f, height / 2f)
+            matrix.postRotate(frame.rotation, width / 2f, height / 2f)
+            matrix.postTranslate(frame.dx * width, frame.dy * height)
+            return matrix
+        }
+
+        private fun interpolate(t: Float): MotionKeyframe {
+            val sorted = keyframes.sortedBy { it.time }
+            if (sorted.isEmpty()) return MotionKeyframe(0f, 1f, 0f, 0f, 0f)
+            if (t <= sorted.first().time) return sorted.first()
+            if (t >= sorted.last().time) return sorted.last()
+            for (i in 0 until sorted.size - 1) {
+                val a = sorted[i]
+                val b = sorted[i + 1]
+                if (t in a.time..b.time) {
+                    val span = (b.time - a.time).coerceAtLeast(1e-6f)
+                    val f = (t - a.time) / span
+                    return MotionKeyframe(
+                        time = t,
+                        scale = a.scale + (b.scale - a.scale) * f,
+                        dx = a.dx + (b.dx - a.dx) * f,
+                        dy = a.dy + (b.dy - a.dy) * f,
+                        rotation = a.rotation + (b.rotation - a.rotation) * f,
+                    )
+                }
+            }
+            return sorted.last()
+        }
+    }
+}

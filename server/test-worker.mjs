@@ -112,7 +112,9 @@ try {
   tgCalls.length = 0;
   res = await post('/api/register', { email: 'Miniflare.Test.2026@gmail.com', deviceId: 'dev-1' });
   json = await bodyOf(res);
-  check('gmail register -> pending', res.status === 200 && json.status === 'pending', JSON.stringify(json));
+  check('gmail register -> auto-approved with code',
+    res.status === 200 && json.status === 'approved' && /^\d{6}$/.test(String(json.code || '')),
+    JSON.stringify(json));
   const requestId = json.requestId;
   const userId = json.userId;
   check('register returns a numeric USER_ID', Number.isInteger(userId), String(userId));
@@ -134,8 +136,8 @@ try {
   tgCalls.length = 0;
   res = await post('/api/register', { email: 'miniflare.test.2026@gmail.com', deviceId: 'dev-1' });
   json = await bodyOf(res);
-  check('duplicate register reuses the pending row',
-    json.status === 'pending' && json.reused === true && tgCalls.length === 0, JSON.stringify(json));
+  check('duplicate register reuses the approved row',
+    json.status === 'approved' && json.reused === true && tgCalls.length === 0, JSON.stringify(json));
 
   // 8. verify before approval
   res = await post('/api/verify', {
@@ -145,7 +147,8 @@ try {
     deviceId: 'dev-1',
   });
   json = await bodyOf(res);
-  check('verify before approval -> pending', res.status === 409 && json.status === 'pending', json.error);
+  check('wrong code is rejected before activation',
+    res.status === 401 && json.error === 'wrong_code', json.error);
 
   // 9. webhook rejects a wrong path secret
   res = await post('/tg/wrong-secret', {});
@@ -217,12 +220,66 @@ try {
   check('same code rejected on a second phone',
     res.status === 409 && json.error === 'device_mismatch', json.error);
 
+  // 13b2. 3-day free trial expires and blocks re-entry
+  await d1.prepare(
+    'UPDATE registrations SET trial_expires = ? WHERE rowid = ?',
+  ).bind(Date.now() - 1000, userId).run();
+  res = await post('/api/status', { email: 'miniflare.test.2026@gmail.com' });
+  json = await bodyOf(res);
+  check('expired free trial reports expired',
+    json.status === 'expired' && json.trialExpired === true,
+    JSON.stringify(json));
+  res = await post('/api/verify', {
+    email: 'miniflare.test.2026@gmail.com',
+    userId,
+    code,
+    deviceId: 'dev-1',
+  });
+  json = await bodyOf(res);
+  check('expired free trial cannot re-enter',
+    res.status === 403 && json.error === 'trial_expired', json.error);
+  await d1.prepare(
+    'UPDATE registrations SET trial_expires = ?, subscription_status = ? WHERE rowid = ?',
+  ).bind(Date.now() + 3 * 86400000, 'none', userId).run();
+
+  // 13c. device lock: a new e-mail on an already-used phone is rejected
+  res = await post('/api/register', { email: 'another.person.2026@outlook.com', deviceId: 'dev-1' });
+  json = await bodyOf(res);
+  check('used device blocks a new account',
+    res.status === 409 && json.error === 'device_used', JSON.stringify(json));
+
+  res = await post('/api/device', { deviceId: 'dev-1' });
+  json = await bodyOf(res);
+  check('/api/device reports the used phone',
+    json.ok && json.status === 'used', JSON.stringify(json));
+
+  res = await post('/api/device', { deviceId: 'dev-free' });
+  json = await bodyOf(res);
+  check('/api/device reports a free phone',
+    json.ok && json.status === 'free', JSON.stringify(json));
+
+  // 13d. translation endpoint auth + configuration
+  res = await post('/api/translate', { texts: ['Hello'] });
+  json = await bodyOf(res);
+  check('translation requires a license',
+    res.status === 403 && json.error === 'auth_required', json.error);
+
+  res = await post('/api/translate', {
+    email: 'miniflare.test.2026@gmail.com',
+    license,
+    texts: ['Hello'],
+  });
+  json = await bodyOf(res);
+  check('translation needs the worker API key',
+    res.status === 503 && json.error === 'not_configured', json.error);
+
   // 14. reject flow
   res = await post('/api/register', { email: 'second.person.2026@outlook.com', deviceId: 'dev-2' });
   json = await bodyOf(res);
   const secondId = json.requestId;
   const secondUserId = json.userId;
-  check('second registration -> pending', json.status === 'pending', JSON.stringify(json));
+  check('second registration -> auto-approved',
+    json.status === 'approved' && /^\d{6}$/.test(String(json.code || '')), JSON.stringify(json));
 
   res = await post(`/tg/${SECRET}`, {
     callback_query: {
@@ -387,10 +444,170 @@ try {
   reply = await adminCommand('user 2');
   check('after /cancel a bare user selection is ignored', reply === '', reply.slice(0, 60));
 
+  // 18b. payment flow (user -> admin approve -> expiry)
+  const userChat = '555001';
+  const userSend = async (payload) => {
+    tgCalls.length = 0;
+    await post(`/tg/${SECRET}`, payload);
+    return tgCalls;
+  };
+
+  let calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: `/pay ${secondUserId}` },
+  });
+  const planMessage = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('user /pay USER_ID shows the three plans',
+    Boolean(planMessage) &&
+      planMessage.body.text.includes('KBZPay') &&
+      planMessage.body.reply_markup?.inline_keyboard?.[0]?.length === 3,
+    planMessage?.body.text?.slice(0, 100));
+
+  calls = await userSend({
+    callback_query: {
+      id: 'pay-cb-1',
+      from: { id: Number(userChat) },
+      message: { chat: { id: Number(userChat) }, message_id: 5 },
+      data: 'payplan:1m',
+    },
+  });
+  const usernameAsk = calls.filter((c) => c.method === 'editMessageText').at(-1);
+  check('plan selection asks for the payer name',
+    Boolean(usernameAsk) && usernameAsk.body.text.includes('ငွေလွှဲသူနာမည်'),
+    usernameAsk?.body.text?.slice(0, 100));
+
+  calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: 'U Aung Myo Kyaw' },
+  });
+  const screenshotAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('payer name is stored and the screenshot is requested',
+    Boolean(screenshotAsk) && screenshotAsk.body.text.includes('ပြေစာ'),
+    screenshotAsk?.body.text?.slice(0, 80));
+
+  calls = await userSend({
+    message: {
+      chat: { id: Number(userChat) },
+      photo: [{ file_id: 'receipt-file-id' }],
+    },
+  });
+  const last6Ask = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('receipt photo is stored and the last 6 digits are requested',
+    Boolean(last6Ask) && last6Ask.body.text.includes('၆ လုံး'),
+    last6Ask?.body.text?.slice(0, 80));
+
+  calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: '123456' },
+  });
+  const adminPhoto = calls.find((c) => c.method === 'sendPhoto');
+  check('admin receives the receipt with Approve/Reject buttons',
+    Boolean(adminPhoto) &&
+      adminPhoto.body.chat_id === ADMIN &&
+      adminPhoto.body.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ===
+        `payapprove:${secondUserId}:1m`,
+    adminPhoto?.body.caption?.split('\n')[0]);
+  const userConfirm = calls
+    .filter((c) => c.method === 'sendMessage')
+    .find((c) => c.body.chat_id === userChat && c.body.text.includes('ရောက်ပါပြီ'));
+  check('user receives a receipt confirmation', Boolean(userConfirm));
+
+  let paymentRow = await d1.prepare(
+    'SELECT payment_status, plan, payment_username, payment_last6, telegram_chat_id FROM registrations WHERE rowid = ?',
+  ).bind(secondUserId).first();
+  check('payment is stored as pending with the receipt details',
+    paymentRow?.payment_status === 'pending' &&
+      paymentRow?.plan === '1m' &&
+      paymentRow?.payment_username === 'U Aung Myo Kyaw' &&
+      paymentRow?.payment_last6 === '123456' &&
+      paymentRow?.telegram_chat_id === userChat,
+    JSON.stringify(paymentRow));
+
+  reply = await adminCommand('/payments');
+  check('/payments lists the pending request',
+    reply.includes('second.person.2026@outlook.com') && reply.includes('1m'),
+    reply.slice(0, 120));
+
+  tgCalls.length = 0;
+  await post(`/tg/${SECRET}`, {
+    callback_query: {
+      id: 'pay-cb-2',
+      from: { id: Number(ADMIN) },
+      message: { chat: { id: Number(ADMIN) }, message_id: 6 },
+      data: `payapprove:${secondUserId}:1m`,
+    },
+  });
+  const approveMsg = tgCalls
+    .filter((c) => c.method === 'editMessageText')
+    .find((c) => String(c.body.chat_id) === String(ADMIN) && c.body.text.includes('ငွေပေးချေမှု အတည်ပြု'));
+  check('payment approve sends a code and expiry',
+    Boolean(approveMsg) && /<code>\d{6}<\/code>/.test(approveMsg.body.text),
+    approveMsg?.body.text?.slice(0, 140));
+
+  paymentRow = await d1.prepare(
+    'SELECT payment_status, plan, expiry_date, start_date, subscription_status FROM registrations WHERE rowid = ?',
+  ).bind(secondUserId).first();
+  const expectedExpiry = Date.now() + 30 * 86400000;
+  check('payment approve sets a 30-day expiry from approval',
+    paymentRow?.payment_status === 'approved' &&
+      paymentRow?.plan === '1m' &&
+      paymentRow?.subscription_status === 'active' &&
+      Math.abs(Number(paymentRow.expiry_date) - expectedExpiry) < 5 * 60 * 1000,
+    JSON.stringify(paymentRow));
+
+  res = await post('/api/status', { email: 'second.person.2026@outlook.com' });
+  json = await bodyOf(res);
+  check('/api/status returns plan, expiry and days left',
+    json.ok &&
+      json.plan === '1m' &&
+      Number(json.expiryDate) > Date.now() &&
+      Number(json.daysLeft) >= 29 &&
+      json.subscriptionStatus === 'active',
+    JSON.stringify(json));
+
+  await d1.prepare(
+    "UPDATE registrations SET expiry_date = ?, subscription_status = 'active' WHERE rowid = ?",
+  ).bind(Date.now() - 1000, secondUserId).run();
+  res = await post('/api/status', { email: 'second.person.2026@outlook.com' });
+  json = await bodyOf(res);
+  check('/api/status reports an expired subscription',
+    json.status === 'expired' && json.subscriptionStatus === 'expired',
+    JSON.stringify(json));
+
+  // 18c. admin e-mail is unlimited
+  res = await post('/api/register', {
+    email: 'aung.thuyrain.at449@gmail.com',
+    deviceId: 'dev-admin',
+  });
+  json = await bodyOf(res);
+  check('admin register -> approved with code',
+    res.status === 200 && json.admin === true && /^\d{6}$/.test(String(json.code || '')),
+    JSON.stringify(json));
+  const adminUserId = json.userId;
+  const adminCode = json.code;
+  res = await post('/api/verify', {
+    email: 'aung.thuyrain.at449@gmail.com',
+    userId: adminUserId,
+    code: adminCode,
+    deviceId: 'dev-admin',
+  });
+  json = await bodyOf(res);
+  check('admin verify -> active unlimited',
+    json.ok === true && json.admin === true && json.trialExpires === null &&
+      json.paymentStatus === 'approved',
+    JSON.stringify(json));
+  const adminLicense = json.license;
+  res = await post('/api/status', {
+    email: 'aung.thuyrain.at449@gmail.com',
+    license: adminLicense,
+  });
+  json = await bodyOf(res);
+  check('admin status -> active unlimited',
+    json.status === 'active' && json.admin === true && json.subscriptionStatus === 'active',
+    JSON.stringify(json));
+  await d1.prepare('DELETE FROM registrations WHERE rowid = ?').bind(adminUserId).run();
+
   // 19. rate limit by IP: 5 rows per 10 min, the same client IP is used throughout
   const seen = [];
   for (let i = 0; i < 6; i += 1) {
-    res = await post('/api/register', { email: `rate.limit.${i}.2026@outlook.com`, deviceId: 'dev-rl' });
+    res = await post('/api/register', { email: `rate.limit.${i}.2026@outlook.com`, deviceId: `dev-rl-${i}` });
     json = await bodyOf(res);
     seen.push(res.status + ':' + (json.error || json.status));
   }

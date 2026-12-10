@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
@@ -111,7 +112,7 @@ class AboutPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    _InfoRow(label: l.version, value: '1.0.0 (1)'),
+                    _InfoRow(label: l.version, value: kAppVersion),
                     _InfoRow(label: l.engine, value: 'Nara Model Engine'),
                     _InfoRow(label: l.license, value: 'Apache-2.0'),
                     _InfoRow(label: l.offline, value: l.yes),

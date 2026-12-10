@@ -38,6 +38,91 @@ class EncodedChunk {
       };
 }
 
+/// One selected recap segment, in the source video timeline.
+class RecapSegmentInput {
+  const RecapSegmentInput({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+  });
+
+  final int startMs;
+  final int endMs;
+  final String text;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+        'startMs': startMs,
+        'endMs': endMs,
+        'text': text,
+      };
+}
+
+/// The MP4 written by the native recap renderer.
+class RecapRenderResult {
+  const RecapRenderResult({
+    required this.path,
+    required this.durationMs,
+    required this.width,
+    required this.height,
+  });
+
+  final String path;
+  final int durationMs;
+  final int width;
+  final int height;
+}
+
+/// Basic video metadata read by the native bridge.
+class VideoInfo {
+  const VideoInfo({
+    required this.durationMs,
+    required this.width,
+    required this.height,
+    required this.hasAudio,
+  });
+
+  final int durationMs;
+  final int width;
+  final int height;
+  final bool hasAudio;
+
+  factory VideoInfo.fromMap(Map<Object?, Object?> map) => VideoInfo(
+        durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
+        width: (map['width'] as num?)?.toInt() ?? 0,
+        height: (map['height'] as num?)?.toInt() ?? 0,
+        hasAudio: map['hasAudio'] == true,
+      );
+}
+
+/// One subtitle cue read from the video's embedded text track.
+class EmbeddedSubtitle {
+  const EmbeddedSubtitle({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
+  });
+
+  final int startMs;
+  final int endMs;
+  final String text;
+
+  factory EmbeddedSubtitle.fromMap(Map<Object?, Object?> map) => EmbeddedSubtitle(
+        startMs: (map['startMs'] as num?)?.toInt() ?? 0,
+        endMs: (map['endMs'] as num?)?.toInt() ?? 0,
+        text: '${map['text'] ?? ''}',
+      );
+}
+
+/// Whether the on-device Burmese ASR model is installed.
+class AsrStatus {
+  const AsrStatus({required this.ready});
+
+  final bool ready;
+
+  factory AsrStatus.fromMap(Map<Object?, Object?> map) =>
+      AsrStatus(ready: map['ready'] == true);
+}
+
 /// Playback / synthesis state pushed from the native engine.
 class EngineEvent {
   const EngineEvent({
@@ -47,6 +132,9 @@ class EngineEvent {
     this.index,
     this.total,
     this.elapsedMs,
+    this.file,
+    this.done,
+    this.bytesTotal,
   });
 
   final String type;
@@ -55,6 +143,9 @@ class EngineEvent {
   final int? index;
   final int? total;
   final int? elapsedMs;
+  final String? file;
+  final int? done;
+  final int? bytesTotal;
 
   static EngineEvent? fromEvent(dynamic raw) {
     if (raw is! Map) return null;
@@ -67,8 +158,56 @@ class EngineEvent {
       total: map['total'] is num ? (map['total'] as num).toInt() : null,
       elapsedMs:
           map['elapsedMs'] is num ? (map['elapsedMs'] as num).toInt() : null,
+      file: map['file'] == null ? null : '${map['file']}',
+      done: map['done'] is num ? (map['done'] as num).toInt() : null,
+      bytesTotal:
+          map['total'] is num && map['done'] != null ? (map['total'] as num).toInt() : null,
     );
   }
+}
+
+/// One saved voice-clone profile.
+class CloneProfileInfo {
+  const CloneProfileInfo({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    this.reference,
+  });
+
+  final String id;
+  final String name;
+  final String createdAt;
+  final String? reference;
+
+  factory CloneProfileInfo.fromMap(Map<Object?, Object?> map) =>
+      CloneProfileInfo(
+        id: '${map['id'] ?? ''}',
+        name: '${map['name'] ?? ''}',
+        createdAt: '${map['createdAt'] ?? ''}',
+        reference: (map['reference'] as String?)?.isEmpty ?? true
+            ? null
+            : map['reference'] as String?,
+      );
+}
+
+/// Clone model/profile status.
+class CloneStatus {
+  const CloneStatus({
+    required this.modelsReady,
+    required this.profiles,
+    required this.engineReady,
+  });
+
+  final bool modelsReady;
+  final int profiles;
+  final bool engineReady;
+
+  factory CloneStatus.fromMap(Map<Object?, Object?> map) => CloneStatus(
+        modelsReady: map['modelsReady'] == true,
+        profiles: (map['profiles'] as num?)?.toInt() ?? 0,
+        engineReady: map['engineReady'] == true,
+      );
 }
 
 /// Result of rendering the same PCM to both WAV and MP3.
@@ -277,6 +416,123 @@ class NaraEngine {
     );
   }
 
+  /// Render the selected video segments to an MP4 with burned subtitles,
+  /// title/watermark and optional narration. Progress arrives as
+  /// `recapProgress` engine events (index = 0..100).
+  Future<RecapRenderResult> renderRecap({
+    required String videoUri,
+    required String outputPath,
+    required List<RecapSegmentInput> segments,
+    required int width,
+    required int height,
+    required String title,
+    required String watermark,
+    String? narrationPath,
+    int narrationMs = 0,
+    String? fontAsset,
+    String subtitlePosition = 'bottom',
+    String subtitleAlign = 'center',
+    double subtitleSize = 0.052,
+    int subtitleMaxLines = 2,
+    double backgroundOpacity = 0.55,
+    int textColor = 0xFFFFFFFF,
+    int backgroundColor = 0xFF000000,
+    int outlineColor = 0xFF000000,
+    int sourceWidth = 0,
+    int sourceHeight = 0,
+    bool sourceHasAudio = true,
+    String subtitleAnimation = 'fade',
+    double subtitleX = -1,
+    double subtitleY = -1,
+    double subtitleScale = 1,
+    double titleX = -1,
+    double titleY = -1,
+    double titleScale = 1,
+    double watermarkX = -1,
+    double watermarkY = -1,
+    double watermarkScale = 1,
+    List<Map<String, Object?>> motionKeyframes =
+        const <Map<String, Object?>>[],
+    int motionDurationMs = 2000,
+    double effectIntensity = 0.7,
+    List<String> effects = const <String>[],
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderRecap',
+      <String, Object?>{
+        'videoUri': videoUri,
+        'outputPath': outputPath,
+        'segments': segments.map((RecapSegmentInput s) => s.toMap()).toList(),
+        'width': width,
+        'height': height,
+        'title': title,
+        'watermark': watermark,
+        'narrationPath': narrationPath,
+        'narrationMs': narrationMs,
+        'fontAsset': fontAsset,
+        'subtitlePosition': subtitlePosition,
+        'subtitleAlign': subtitleAlign,
+        'subtitleSize': subtitleSize,
+        'subtitleMaxLines': subtitleMaxLines,
+        'backgroundOpacity': backgroundOpacity,
+        'textColor': textColor,
+        'backgroundColor': backgroundColor,
+        'outlineColor': outlineColor,
+        'sourceWidth': sourceWidth,
+        'sourceHeight': sourceHeight,
+        'sourceHasAudio': sourceHasAudio,
+        'subtitleAnimation': subtitleAnimation,
+        'subtitleX': subtitleX,
+        'subtitleY': subtitleY,
+        'subtitleScale': subtitleScale,
+        'titleX': titleX,
+        'titleY': titleY,
+        'titleScale': titleScale,
+        'watermarkX': watermarkX,
+        'watermarkY': watermarkY,
+        'watermarkScale': watermarkScale,
+        'motionKeyframes': motionKeyframes,
+        'motionDurationMs': motionDurationMs,
+        'effectIntensity': effectIntensity,
+        'effects': effects,
+      },
+    );
+    if (raw == null) throw StateError('Recap render returned no result');
+    return RecapRenderResult(
+      path: '${raw['path'] ?? outputPath}',
+      durationMs: (raw['durationMs'] as num?)?.toInt() ?? 0,
+      width: (raw['width'] as num?)?.toInt() ?? width,
+      height: (raw['height'] as num?)?.toInt() ?? height,
+    );
+  }
+
+  Future<void> cancelRecap() => _channel.invokeMethod<void>('cancelRecap');
+
+  Future<AsrStatus> asrStatus() async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>('asrStatus');
+    return AsrStatus.fromMap(raw ?? const <Object?, Object?>{});
+  }
+
+  Future<AsrStatus> downloadAsrModels() async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>('downloadAsrModels');
+    return AsrStatus.fromMap(raw ?? const <Object?, Object?>{});
+  }
+
+  /// Transcribe the video's audio track on-device (Burmese ASR).
+  Future<List<EmbeddedSubtitle>> transcribeVideo(String videoUri) async {
+    final List<Object?>? raw = await _channel.invokeListMethod<Object?>(
+      'transcribeVideo',
+      <String, Object?>{'videoUri': videoUri},
+    );
+    return (raw ?? const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
+        .map(EmbeddedSubtitle.fromMap)
+        .toList(growable: false);
+  }
+
   /// Start playing a rendered WAV/MP3 file from the beginning.
   Future<PlaybackState> playFile(String path) async => PlaybackState.fromMap(
         await _channel.invokeMethod<Map<Object?, Object?>>(
@@ -308,6 +564,30 @@ class NaraEngine {
 
   Future<void> shareFile(String path) =>
       _channel.invokeMethod<void>('share', <String, Object?>{'path': path});
+
+  Future<void> playVideo(String path) =>
+      _channel.invokeMethod<void>('playVideo', <String, Object?>{'path': path});
+
+  Future<VideoInfo> videoInfo(String uri) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'videoInfo',
+      <String, Object?>{'uri': uri},
+    );
+    return VideoInfo.fromMap(raw ?? const <Object?, Object?>{});
+  }
+
+  /// Read the first embedded subtitle track (SRT/ASS/VTT/tx3g) from a video.
+  Future<List<EmbeddedSubtitle>> extractSubtitles(String uri) async {
+    final List<Object?>? raw = await _channel.invokeListMethod<Object?>(
+      'extractSubtitles',
+      <String, Object?>{'uri': uri},
+    );
+    return (raw ?? const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
+        .map(EmbeddedSubtitle.fromMap)
+        .toList(growable: false);
+  }
 
   /// Copy a rendered file into Downloads/Myanmar TTS App and return its
   /// user-visible path.
@@ -348,4 +628,75 @@ class NaraEngine {
         'path': path,
       }) ??
       0;
+
+  Future<bool> cloneModelsReady() async =>
+      await _channel.invokeMethod<bool>('cloneModelsReady') ?? false;
+
+  Future<CloneStatus> cloneStatus() async => CloneStatus.fromMap(
+        await _channel.invokeMethod<Map<Object?, Object?>>('cloneStatus') ??
+            const <Object?, Object?>{},
+      );
+
+  Future<void> downloadCloneModels() =>
+      _channel.invokeMethod<void>('downloadCloneModels');
+
+  Future<List<CloneProfileInfo>> cloneProfiles() async {
+    final List<Object?> raw =
+        await _channel.invokeListMethod<Object?>('cloneProfiles') ?? const [];
+    return raw
+        .whereType<Map<Object?, Object?>>()
+        .map(CloneProfileInfo.fromMap)
+        .toList(growable: false);
+  }
+
+  Future<void> deleteClone(String id) =>
+      _channel.invokeMethod<void>('deleteClone', <String, Object?>{'id': id});
+
+  Future<CloneProfileInfo> enrollClone({
+    required String path,
+    required String name,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'enrollClone',
+      <String, Object?>{'path': path, 'name': name},
+    );
+    if (raw == null) throw StateError('Enrollment returned no profile');
+    return CloneProfileInfo.fromMap(raw);
+  }
+
+  Future<List<double>> enrollTone(String path) async {
+    final List<Object?> raw =
+        await _channel.invokeListMethod<Object?>(
+          'enrollTone',
+          <String, Object?>{'path': path},
+        ) ??
+        const [];
+    return raw.map((Object? e) => (e as num).toDouble()).toList(growable: false);
+  }
+
+  Future<RenderResult> renderCloneWav({
+    required List<EncodedChunk> chunks,
+    required List<double> srcTone,
+    required List<double> destTone,
+    required String path,
+    required double speed,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'renderCloneWav',
+      <String, Object?>{
+        'chunks': chunks.map((EncodedChunk c) => c.toMap()).toList(),
+        'srcTone': srcTone,
+        'destTone': destTone,
+        'path': path,
+        'speed': speed,
+      },
+    );
+    return RenderResult(
+      path: '${raw?['path'] ?? path}',
+      seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
+      bytes: (raw?['bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
 }

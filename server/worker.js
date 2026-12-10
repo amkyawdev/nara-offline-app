@@ -29,7 +29,39 @@ const PENDING_REUSE_MS = 12 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT = 5;
 const DEFAULT_CODE_MINUTES = 30;
+
+// Free ChatAnywhere text models that may be selected for subtitle translation.
+const TRANSLATE_MODELS = new Set([
+  'gpt-5.4-mini',
+  'gpt-5-mini',
+  'gpt-5.4-nano',
+  'gpt-5.4',
+  'gpt-4.1-mini',
+  'gpt-4o-mini',
+  'deepseek-v4.1-flash',
+  'deepseek-v4-pro',
+]);
 const MAX_CODE_MINUTES = 24 * 60;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TRIAL_DAYS = 3;
+const ADMIN_EMAILS = new Set(['aungthuyrainat449@gmail.com']);
+const EXPIRY_WARNING_DAYS = 3;
+
+// Subscription plans. Expiry is calculated from the approval time, not the
+// payment time, as requested.
+const PLANS = {
+  '1m': { days: 30, label: '၁ လ (ရက် ၃၀)' },
+  '6m': { days: 180, label: '၆ လ (ရက် ၁၈၀)' },
+  '12m': { days: 365, label: '၁၂ လ (ရက် ၃၆၅)' },
+};
+
+// KBZPay account shown to users in the bot and the app.
+const PAYMENT = {
+  name: 'U Aung Myo Kyaw',
+  kpay: '09677740154',
+  note: 'မလွှဲခင် ဖုန်းကြိုဆက်ပါ',
+};
 
 const ADMIN_COMMANDS = [
   ['start', 'Bot အကြောင်း'],
@@ -44,6 +76,10 @@ const ADMIN_COMMANDS = [
   ['reset', 'Reset + Code — user list'],
   ['stats', 'စာရင်း အနှစ်ချုပ်'],
   ['logs', 'နောက်ဆုံး logs'],
+  ['payments', 'ငွေပေးချေမှု စောင့်ဆိုင်းနေသူများ'],
+  ['payapprove', 'ငွေပေးချေမှု Approve — /payapprove USER_ID plan [amount]'],
+  ['payreject', 'ငွေပေးချေမှု Reject — /payreject USER_ID'],
+  ['expiry', 'သက်တမ်း ကြည့်ရန် — /expiry USER_ID'],
   ['myid', 'သင့် Chat ID ကြည့်ရန်'],
   ['cancel', 'လုပ်ဆောင်ချက် ပယ်ဖျက်'],
 ];
@@ -109,11 +145,27 @@ const SCHEMA = [
      updated_at INTEGER NOT NULL,
      approved_at INTEGER,
      used_at INTEGER,
-     license TEXT
+     license TEXT,
+     plan TEXT,
+     amount INTEGER,
+     payment_status TEXT NOT NULL DEFAULT 'none',
+     payment_username TEXT,
+     payment_last6 TEXT,
+     payment_screenshot TEXT,
+     payment_requested_at INTEGER,
+     payment_approved_at INTEGER,
+     payment_token TEXT,
+     trial_expires INTEGER,
+     start_date INTEGER,
+     expiry_date INTEGER,
+     subscription_status TEXT NOT NULL DEFAULT 'none',
+     notified_expiry INTEGER NOT NULL DEFAULT 0,
+     telegram_chat_id TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS idx_reg_email ON registrations (email_norm, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_reg_ip ON registrations (ip_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_reg_status ON registrations (status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_reg_device ON registrations (device_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS admin_logs (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      action TEXT NOT NULL,
@@ -127,6 +179,16 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS bot_sessions (
      chat_id TEXT PRIMARY KEY,
      action TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS payment_sessions (
+     chat_id TEXT PRIMARY KEY,
+     user_id INTEGER NOT NULL,
+     step TEXT NOT NULL,
+     plan TEXT,
+     username TEXT,
+     last6 TEXT,
+     screenshot TEXT,
      created_at INTEGER NOT NULL
    )`,
 ];
@@ -155,6 +217,8 @@ export default {
       if (url.pathname === '/api/register') return await handleRegister(request, env);
       if (url.pathname === '/api/verify') return await handleVerify(request, env);
       if (url.pathname === '/api/status') return await handleStatus(request, env);
+      if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
+      if (url.pathname === '/api/translate') return await handleTranslate(request, env);
       if (url.pathname === '/tg' || url.pathname.startsWith('/tg/')) {
         return await handleTelegram(request, env, url);
       }
@@ -163,9 +227,146 @@ export default {
       return json({ error: 'server_error', message: String(error && error.message ? error.message : error) }, 500);
     }
   },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(expireSubscriptions(env));
+  },
 };
 
 /* ------------------------------------------------------------------ routes */
+
+async function handleTranslate(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const body = await readJson(request);
+  const email = String(body.email || '').trim().toLowerCase();
+  const license = String(body.license || '').trim();
+  const texts = Array.isArray(body.texts)
+    ? body.texts.map((item) => String(item)).slice(0, 80)
+    : [];
+  if (!email || !license) {
+    return json({ error: 'auth_required', message: 'Active license required.' }, 403);
+  }
+  if (
+    texts.length === 0 ||
+    texts.some((text) => text.length > 2000) ||
+    texts.join('').length > 20000
+  ) {
+    return json({ error: 'invalid_text', message: 'Text is too long.' }, 400);
+  }
+
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    "SELECT rowid AS user_id, status, license FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(normaliseEmail(email), license).first();
+  if (!row || row.status !== 'used' || !row.license) {
+    return json({ error: 'not_authorized', message: 'Active license required.' }, 403);
+  }
+  if (!env.CHATANYWHERE_API_KEY) {
+    return json(
+      {
+        error: 'not_configured',
+        message: 'ဘာသာပြန် ဝန်ဆောင်မှု မဖွင့်ထားပါ။ Admin ကို ဆက်သွယ်ပါ။',
+      },
+      503,
+    );
+  }
+
+  const requestedModel = String(body.model || '').trim();
+  const model = TRANSLATE_MODELS.has(requestedModel)
+    ? requestedModel
+    : (env.CHATANYWHERE_MODEL || 'gpt-5.4-mini');
+
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `translate:${row.user_id}:${day}`;
+  const count = Number(await env.NARA_KV.get(key)) || 0;
+  if (count >= 10) {
+    return json(
+      {
+        error: 'rate_limited',
+        message: 'ယနေ့ ဘာသာပြန် အသုံးပြုခွင့် ၁၀ ကြိမ် ပြည့်ပါပြီ။',
+      },
+      429,
+    );
+  }
+
+  let response;
+  try {
+    response = await fetch('https://api.chatanywhere.tech/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.',
+          },
+          { role: 'user', content: JSON.stringify(texts) },
+        ],
+        max_tokens: Math.min(4000, 200 + texts.length * 120),
+        temperature: 0.2,
+      }),
+    });
+  } catch (error) {
+    return json({ error: 'upstream_unreachable', message: String(error) }, 502);
+  }
+  if (!response.ok) {
+    return json({ error: 'upstream', status: response.status }, 502);
+  }
+  const data = await response.json();
+  const content = data?.choices?.[0]?.message?.content || '';
+  let translations = [];
+  try {
+    const match = content.match(/\[[\s\S]*\]/);
+    translations = JSON.parse(match ? match[0] : content);
+  } catch (error) {
+    translations = [];
+  }
+  if (!Array.isArray(translations) || translations.length !== texts.length) {
+    return json(
+      { error: 'bad_response', message: 'Translation response was not a matching array.' },
+      502,
+    );
+  }
+  await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
+  return json({ ok: true, translations, model, count: count + 1, limit: 10 });
+}
+
+async function handleDeviceStatus(request, env) {
+  const url = new URL(request.url);
+  let deviceId = (url.searchParams.get('deviceId') || '').slice(0, 128);
+  if (!deviceId && request.method === 'POST') {
+    const body = await readJson(request);
+    deviceId = String(body.deviceId || '').slice(0, 128);
+  }
+  if (!deviceId) return json({ ok: false, error: 'device_required' }, 400);
+
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    "SELECT rowid AS user_id, email, status FROM registrations WHERE device_id = ? AND status IN ('used', 'approved', 'pending', 'locked') ORDER BY created_at DESC LIMIT 1",
+  ).bind(deviceId).first();
+  if (!row) return json({ ok: true, status: 'free' });
+  if (row.status === 'used') {
+    return json({
+      ok: true,
+      status: 'used',
+      userId: row.user_id,
+      message: 'ဤစက်တွင်အကောင့်တစ်ခု အသုံးပြုပြီးဖြစ်သည်။ ထပ်မံအသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+    });
+  }
+  return json({
+    ok: true,
+    status: row.status,
+    userId: row.user_id,
+    message: 'ဤစက်တွင် မှတ်ပုံတင်မှု ရှိနေပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+  });
+}
 
 async function handleRegister(request, env) {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -204,6 +405,23 @@ async function handleRegister(request, env) {
     'SELECT rowid AS user_id, id, status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
   ).bind(norm).first();
 
+  if (existing && isAdminEmail(email)) {
+    const code = sixDigits();
+    const now = Date.now();
+    const expiresAt = now + DEFAULT_CODE_MINUTES * 60 * 1000;
+    await db.prepare(
+      "UPDATE registrations SET status='approved', code=?, code_expires_at=?, attempts=0, payment_status='approved', subscription_status='active', trial_expires=NULL, updated_at=? WHERE id=?",
+    ).bind(code, expiresAt, now, existing.id).run();
+    return json({
+      ok: true,
+      status: 'approved',
+      requestId: existing.id,
+      userId: existing.user_id,
+      code,
+      admin: true,
+      message: 'Admin account — unlimited access.',
+    });
+  }
   if (existing) {
     if (existing.status === 'blocked') {
       return json({
@@ -253,6 +471,37 @@ async function handleRegister(request, env) {
     }
   }
 
+  // One activation per device: uninstalling and registering a new e-mail on
+  // the same phone must go through the admin reset.
+  if (deviceId && !isAdminEmail(email)) {
+    const deviceRow = await db.prepare(
+      "SELECT rowid AS user_id, id, email, status FROM registrations WHERE device_id = ? AND status IN ('used', 'approved', 'pending', 'locked') ORDER BY created_at DESC LIMIT 1",
+    ).bind(deviceId).first();
+    if (deviceRow) {
+      if (deviceRow.status === 'used') {
+        return json({
+          error: 'device_used',
+          status: 'device_used',
+          userId: deviceRow.user_id,
+          message: 'ဤစက်တွင်အကောင့်တစ်ခု အသုံးပြုပြီးဖြစ်သည်။ ထပ်မံအသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+        }, 409);
+      }
+      if (deviceRow.status === 'locked') {
+        return json({
+          error: 'locked',
+          status: 'locked',
+          message: 'ဤစက်တွင် ကြိုးစားမှု များလွန်းပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+        }, 429);
+      }
+      return json({
+        error: 'device_pending',
+        status: deviceRow.status,
+        userId: deviceRow.user_id,
+        message: 'ဤစက်တွင် မှတ်ပုံတင်မှု ရှိနေပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+      }, 409);
+    }
+  }
+
   const id = randomHex(6);
   await db.prepare(
     `INSERT INTO registrations (id, email, email_norm, device_id, status, ip_hash, created_at, updated_at)
@@ -266,6 +515,25 @@ async function handleRegister(request, env) {
   await logEvent(env, 'register', { userId, email, actor: 'app', detail: id });
 
   const sent = await notifyAdmin(env, id, email, request, userId);
+  // Free registrations are accepted automatically; the 3-day trial starts
+  // when the app verifies the issued code.
+  const auto = await approveRegistration(
+    env,
+    { id, user_id: userId, email, status: 'pending' },
+    { actor: 'auto' },
+  );
+  if (auto.ok) {
+    return json({
+      ok: true,
+      status: 'approved',
+      requestId: id,
+      userId,
+      code: auto.code,
+      admin: isAdminEmail(email),
+      notified: sent.ok,
+      message: 'မှတ်ပုံတင်မှုကို အလိုအလျောက် လက်ခံပြီးပါပြီ။',
+    });
+  }
   return json({
     ok: true,
     status: 'pending',
@@ -325,12 +593,35 @@ async function handleVerify(request, env) {
   if (row.status === 'used' && row.license) {
     // A code/license is bound to the first phone that activated it.
     if (row.license_device_id && safeEqual(String(row.license_device_id), deviceId)) {
+      const admin = isAdminEmail(row.email);
+      const trialExpires = row.trial_expires ? Number(row.trial_expires) : null;
+      if (
+        !admin &&
+        trialExpires !== null &&
+        trialExpires <= Date.now() &&
+        row.payment_status !== 'approved'
+      ) {
+        return json(
+          {
+            error: 'trial_expired',
+            status: 'expired',
+            message: '၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ Payment လုပ်ပြီး Admin ကို ဆက်သွယ်ပါ။',
+          },
+          403,
+        );
+      }
       return json({
         ok: true,
         status: 'active',
         email: row.email,
         userId: row.user_id,
         license: row.license,
+        trialExpires: admin ? null : trialExpires,
+        paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+        admin,
+        ...subscriptionFields(row),
+        paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+        subscriptionStatus: admin ? 'active' : row.subscription_status,
         message: 'ဤစက်တွင် အသုံးပြုနိုင်ပါပြီ။',
       });
     }
@@ -381,9 +672,15 @@ async function handleVerify(request, env) {
 
   const license = randomHex(24);
   const now = Date.now();
+  const admin = isAdminEmail(row.email);
+  const trialExpires = admin
+    ? null
+    : row.trial_expires
+      ? Number(row.trial_expires)
+      : now + TRIAL_DAYS * DAY_MS;
   await db.prepare(
-    "UPDATE registrations SET status = 'used', used_at = ?, license = ?, license_device_id = ?, device_id = ?, updated_at = ? WHERE id = ?",
-  ).bind(now, license, deviceId, deviceId, now, row.id).run();
+    "UPDATE registrations SET status = 'used', used_at = ?, license = ?, license_device_id = ?, device_id = ?, trial_expires = ?, updated_at = ? WHERE id = ?",
+  ).bind(now, license, deviceId, deviceId, trialExpires, now, row.id).run();
   await logEvent(env, 'activate', {
     userId: row.user_id,
     email: row.email,
@@ -397,6 +694,12 @@ async function handleVerify(request, env) {
     email: row.email,
     userId: row.user_id,
     license,
+    trialExpires,
+    paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+    admin,
+    ...subscriptionFields(row),
+    paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
+    subscriptionStatus: admin ? 'active' : row.subscription_status,
     message: 'အတည်ပြုပြီးပါပြီ။ ဤဖုန်းတစ်လုံးအတွက်သာ အသုံးပြုနိုင်ပါသည်။',
   });
 }
@@ -413,11 +716,11 @@ async function handleStatus(request, env) {
   let row = null;
   if (license) {
     row = await db.prepare(
-      'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE license = ? AND email_norm = ? ORDER BY created_at DESC LIMIT 1',
+      'SELECT rowid AS user_id, id, status, email, license, plan, amount, payment_token, expiry_date, trial_expires, subscription_status, payment_status, created_at FROM registrations WHERE license = ? AND email_norm = ? ORDER BY created_at DESC LIMIT 1',
     ).bind(license, normaliseEmail(email)).first();
     if (!row) {
       const byEmail = await db.prepare(
-        'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+        'SELECT rowid AS user_id, id, status, email, license, plan, amount, payment_token, expiry_date, trial_expires, subscription_status, payment_status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
       ).bind(normaliseEmail(email)).first();
       if (!byEmail) return json({ ok: true, status: 'unknown' });
       return json({
@@ -429,16 +732,50 @@ async function handleStatus(request, env) {
     }
   } else {
     row = await db.prepare(
-      'SELECT rowid AS user_id, status, email, license, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+      'SELECT rowid AS user_id, id, status, email, license, plan, amount, payment_token, expiry_date, trial_expires, subscription_status, payment_status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
     ).bind(normaliseEmail(email)).first();
     if (!row) return json({ ok: true, status: 'unknown' });
   }
 
+  const now = Date.now();
+  const admin = isAdminEmail(row.email);
+  const expiryDate = row.expiry_date ? Number(row.expiry_date) : null;
+  const trialExpires = row.trial_expires ? Number(row.trial_expires) : null;
+  const trialExpired =
+    !admin &&
+    trialExpires !== null &&
+    trialExpires <= now &&
+    (row.payment_status || 'none') !== 'approved';
+  const expired =
+    !admin && ((expiryDate !== null && expiryDate <= now) || trialExpired);
+  if (expired && row.subscription_status !== 'expired') {
+    await db.prepare(
+      "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
+    ).bind(now, row.id).run();
+  }
+  const daysLeft = expiryDate === null
+    ? null
+    : Math.max(0, Math.ceil((expiryDate - now) / DAY_MS));
+
   return json({
     ok: true,
-    status: row.status === 'used' ? 'active' : row.status,
+    status: admin
+      ? 'active'
+      : (expired ? 'expired' : (row.status === 'used' ? 'active' : row.status)),
     email: row.email,
     userId: row.user_id,
+    plan: row.plan || (admin ? 'admin' : null),
+    amount: row.amount == null ? 0 : Number(row.amount),
+    paymentToken: row.payment_token || null,
+    trialExpires: admin ? null : trialExpires,
+    trialExpired,
+    expiryDate,
+    daysLeft,
+    admin,
+    subscriptionStatus: admin
+      ? 'active'
+      : (expired ? 'expired' : (row.subscription_status || 'none')),
+    paymentStatus: admin ? 'approved' : (row.payment_status || 'none'),
   });
 }
 
@@ -462,11 +799,27 @@ async function handleTelegram(request, env, url) {
   const query = update.callback_query;
   if (query && typeof query.data === 'string') {
     const actorId = query.from?.id ?? query.message?.chat?.id;
+    const data = query.data;
+    if (data.startsWith('payplan:')) {
+      const chatId = String(query.message?.chat?.id ?? actorId);
+      await handlePayPlanCallback(env, chatId, data.split(':')[1], query);
+      return json({ ok: true });
+    }
     if (!isAdmin(env, actorId)) {
       await answerCallback(env, query.id, 'Admin မဟုတ်ပါ');
       return json({ ok: true });
     }
-    const [action, ident] = query.data.split(':');
+    if (data.startsWith('payapprove:')) {
+      const [, ident, plan] = data.split(':');
+      await adminPayApproveCallback(env, query, ident, plan);
+      return json({ ok: true });
+    }
+    if (data.startsWith('payreject:')) {
+      const [, ident] = data.split(':');
+      await adminPayRejectCallback(env, query, ident);
+      return json({ ok: true });
+    }
+    const [action, ident] = data.split(':');
     const row = ident ? await findRegistration(env, ident) : null;
     if (!row) {
       await answerCallback(env, query.id, 'တောင်းဆိုမှု မတွေ့ပါ');
@@ -501,27 +854,39 @@ async function handleTelegram(request, env, url) {
   }
 
   const message = update.message;
-  if (!message || typeof message.text !== 'string') return json({ ok: true });
+  if (!message) return json({ ok: true });
   const chatId = String(message.chat.id);
-  const { command, args } = parseCommand(message.text);
-
-  if (command === 'myid') {
-    await sendMessage(env, chatId, `သင့် Chat ID: <code>${chatId}</code>`);
-    return json({ ok: true });
-  }
+  const text = typeof message.text === 'string' ? message.text : '';
+  const { command, args } = parseCommand(text);
 
   if (!isAdmin(env, chatId)) {
+    if (await handlePaymentMessage(env, chatId, message)) return json({ ok: true });
+    if (command === 'pay') {
+      await startPayment(env, chatId, args[0]);
+      return json({ ok: true });
+    }
+    if (command === 'myid') {
+      await sendMessage(env, chatId, `သင့် Chat ID: <code>${chatId}</code>`);
+      return json({ ok: true });
+    }
     if (command === 'start' || command === 'help') {
       await sendMessage(env, chatId, userHelpText(chatId));
     } else {
       await sendMessage(
         env,
         chatId,
-        `ဤ bot သည် Nara TTS Admin အတွက်သာ ဖြစ်ပါသည်။\n` +
+        `ဤ bot သည် Zero Recap Admin အတွက်သာ ဖြစ်ပါသည်။\n` +
           `သင့် Chat ID: <code>${chatId}</code>\n` +
           'Admin: @amkyaw.dev.1 (TikTok)',
       );
     }
+    return json({ ok: true });
+  }
+
+  if (typeof message.text !== 'string') return json({ ok: true });
+
+  if (command === 'myid') {
+    await sendMessage(env, chatId, `သင့် Chat ID: <code>${chatId}</code>`);
     return json({ ok: true });
   }
 
@@ -572,6 +937,15 @@ async function handleTelegram(request, env, url) {
         return json({ ok: true });
       }
       return runAdminAction(env, chatId, command, args[0], args[1]);
+    case 'payments':
+      await sendMessage(env, chatId, await paymentsText(env));
+      return json({ ok: true });
+    case 'payapprove':
+      return adminPayApprove(env, chatId, args[0], args[1], args[2]);
+    case 'payreject':
+      return adminPayReject(env, chatId, args[0]);
+    case 'expiry':
+      return adminExpiry(env, chatId, args[0]);
     case 'stats':
       await sendMessage(env, chatId, await statsText(env));
       return json({ ok: true });
@@ -785,6 +1159,647 @@ async function resetRegistration(env, row, { actor = 'admin' } = {}) {
   ).bind(Date.now(), row.id).run();
   await logEvent(env, 'reset', { userId: row.user_id, email: row.email, actor });
   return { ok: true };
+}
+
+function planDays(plan) {
+  return PLANS[plan]?.days || 0;
+}
+
+function planLabel(plan) {
+  return PLANS[plan]?.label || plan || '—';
+}
+
+function formatDate(ms) {
+  return new Date(Number(ms)).toLocaleString('en-GB', {
+    timeZone: 'Asia/Yangon',
+  });
+}
+
+function daysLeft(expiry) {
+  if (!expiry) return null;
+  return Math.max(0, Math.ceil((Number(expiry) - Date.now()) / DAY_MS));
+}
+
+function subscriptionFields(row) {
+  const now = Date.now();
+  const expiry = row.expiry_date ? Number(row.expiry_date) : null;
+  const expired = expiry !== null && expiry <= now;
+  return {
+    plan: row.plan || null,
+    expiryDate: expiry,
+    daysLeft: expiry === null ? null : Math.max(0, Math.ceil((expiry - now) / DAY_MS)),
+    subscriptionStatus: expired ? 'expired' : (row.subscription_status || 'none'),
+    paymentStatus: row.payment_status || 'none',
+  };
+}
+
+async function getPaymentSession(env, chatId) {
+  const row = await dbOf(env).prepare(
+    'SELECT * FROM payment_sessions WHERE chat_id = ?',
+  ).bind(String(chatId)).first();
+  if (!row) return null;
+  if (Date.now() - Number(row.created_at) > 15 * 60 * 1000) {
+    await clearPaymentSession(env, chatId);
+    return null;
+  }
+  return row;
+}
+
+async function putPaymentSession(env, session) {
+  await dbOf(env).prepare(
+    `INSERT OR REPLACE INTO payment_sessions
+       (chat_id, user_id, step, plan, username, last6, screenshot, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(
+    String(session.chat_id),
+    Number(session.user_id),
+    String(session.step),
+    session.plan || null,
+    session.username || null,
+    session.last6 || null,
+    session.screenshot || null,
+    Number(session.created_at || Date.now()),
+  ).run();
+}
+
+async function clearPaymentSession(env, chatId) {
+  await dbOf(env).prepare('DELETE FROM payment_sessions WHERE chat_id = ?')
+    .bind(String(chatId)).run();
+}
+
+function paymentAccountText() {
+  return [
+    `💳 <b>KBZPay</b>`,
+    `အမည်: <b>${escapeHtml(PAYMENT.name)}</b>`,
+    `ဖုန်း: <code>${escapeHtml(PAYMENT.kpay)}</code>`,
+    `⚠️ ${escapeHtml(PAYMENT.note)}`,
+  ].join('\n');
+}
+
+function payPlanText() {
+  return [
+    '💳 <b>ငွေပေးချေမှု — အစီအစဉ် ရွေးပါ</b>',
+    '',
+    paymentAccountText(),
+    '',
+    'အစီအစဉ် ရွေးပြီးရင် ငွေလွှဲသူနာမည်၊ ပြေစာပုံနဲ့ နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။',
+  ].join('\n');
+}
+
+function payUsernameText(plan) {
+  return [
+    `💳 <b>ငွေပေးချေမှု — ${planLabel(plan)}</b>`,
+    '',
+    paymentAccountText(),
+    '',
+    'ငွေလွှဲပြီးရင် <b>ငွေလွှဲသူနာမည်</b> ကို ရိုက်ပါ။',
+  ].join('\n');
+}
+
+function payScreenshotText() {
+  return '📸 ငွေလွှဲပြေစာ <b>ဓာတ်ပုံ</b> ကို ပို့ပါ။';
+}
+
+function payLast6Text() {
+  return '🔢 ငွေလွှဲမှတ်တမ်း ID ရဲ့ <b>နောက်ဆုံး ဂဏန်း ၆ လုံး</b> ကို ရိုက်ပါ။';
+}
+
+function paymentAdminText(row, session) {
+  return [
+    '💳 <b>ငွေပေးချေမှု တောင်းဆိုမှု</b>',
+    `📧 <code>${escapeHtml(row.email)}</code>`,
+    `👤 USER_ID: <code>${row.user_id}</code>`,
+    `📦 Plan: <b>${escapeHtml(planLabel(session.plan))}</b>`,
+    `🙍 User Name: <b>${escapeHtml(session.username)}</b>`,
+    `🔢 Last 6: <code>${escapeHtml(session.last6)}</code>`,
+    `🕒 ${formatDate(Date.now())} (MMT)`,
+    '',
+    'KBZPay မှတ်တမ်းကို ကိုယ်တိုင်စစ်ပြီး Approve / Reject နှိပ်ပါ။',
+  ].join('\n');
+}
+
+function paymentApprovedAdminText(row, plan, result) {
+  const lines = [
+    '✅ <b>ငွေပေးချေမှု အတည်ပြု</b>',
+    `📧 <code>${escapeHtml(row.email)}</code>`,
+    `👤 USER_ID: <code>${row.user_id}</code>`,
+    `📦 Plan: <b>${escapeHtml(planLabel(plan))}</b>`,
+    `💰 Amount: <b>${result.amount ?? 0}</b> MMK`,
+    `🔖 Token: <code>${escapeHtml(result.paymentToken || '—')}</code>`,
+    `📅 သက်တမ်းကုန်: <b>${formatDate(result.expiry)}</b> (MMT)`,
+  ];
+  if (result.code) lines.push(`🔑 Code: <code>${result.code}</code>`);
+  lines.push('Code ကို user ထံ ပေးပို့ပါ။');
+  return lines.join('\n');
+}
+
+function paymentApprovedUserText(email, userId, plan, expiry, code) {
+  const lines = [
+    '✅ <b>ငွေပေးချေမှု အတည်ပြုပြီး</b>',
+    `📦 Plan: <b>${escapeHtml(planLabel(plan))}</b>`,
+    `📅 သက်တမ်းကုန်: <b>${formatDate(expiry)}</b> (MMT)`,
+  ];
+  if (code) {
+    lines.push(`🔑 Code: <code>${code}</code>`, 'ဒီ Code ကို App ထဲ ထည့်ပါ။');
+  } else {
+    lines.push('သက်တမ်း သက်တမ်းတိုးပြီးပါပြီ။ App ကို ပြန်ဖွင့်ပါ။');
+  }
+  return lines.join('\n');
+}
+
+async function startPayment(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(
+      env,
+      chatId,
+      'အသုံးပြုနည်း: <code>/pay USER_ID</code>\nUSER_ID ကို App ရဲ့ Settings > Account မှာ ကြည့်ပါ။',
+    );
+    return;
+  }
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident)}</code> မတွေ့ပါ။`);
+    return;
+  }
+  if (row.status === 'blocked') {
+    await sendMessage(env, chatId, 'ဤအကောင့်ကို Admin က ပိတ်ထားပါသည်။');
+    return;
+  }
+  await putPaymentSession(env, {
+    chat_id: String(chatId),
+    user_id: row.user_id,
+    step: 'plan',
+    created_at: Date.now(),
+  });
+  await sendMessage(env, chatId, payPlanText(), {
+    reply_markup: {
+      inline_keyboard: [[
+        { text: '၁ လ (ရက် ၃၀)', callback_data: 'payplan:1m' },
+        { text: '၆ လ (ရက် ၁၈၀)', callback_data: 'payplan:6m' },
+        { text: '၁၂ လ (ရက် ၃၆၅)', callback_data: 'payplan:12m' },
+      ]],
+    },
+  });
+}
+
+async function handlePaymentMessage(env, chatId, message) {
+  const session = await getPaymentSession(env, chatId);
+  if (!session) return false;
+  if (session.step === 'username') {
+    const value = typeof message.text === 'string' ? message.text.trim() : '';
+    if (!value) {
+      await sendMessage(env, chatId, 'ငွေလွှဲသူနာမည် ကို ရိုက်ပါ။');
+      return true;
+    }
+    session.username = value.slice(0, 80);
+    session.step = 'screenshot';
+    await putPaymentSession(env, session);
+    await sendMessage(env, chatId, payScreenshotText());
+    return true;
+  }
+  if (session.step === 'screenshot') {
+    const photo = Array.isArray(message.photo) && message.photo.length > 0
+      ? message.photo[message.photo.length - 1].file_id
+      : null;
+    const doc = message.document?.file_id || null;
+    if (!photo && !doc) {
+      await sendMessage(env, chatId, payScreenshotText());
+      return true;
+    }
+    session.screenshot = photo || doc;
+    session.step = 'last6';
+    await putPaymentSession(env, session);
+    await sendMessage(env, chatId, payLast6Text());
+    return true;
+  }
+  if (session.step === 'last6') {
+    const value = typeof message.text === 'string' ? message.text.trim() : '';
+    if (!/^\d{6}$/.test(value)) {
+      await sendMessage(env, chatId, 'ဂဏန်း ၆ လုံး ရိုက်ပါ။');
+      return true;
+    }
+    session.last6 = value;
+    await finalizePayment(env, chatId, session);
+    await clearPaymentSession(env, chatId);
+    return true;
+  }
+  return true;
+}
+
+async function handlePayPlanCallback(env, chatId, plan, query) {
+  const session = await getPaymentSession(env, chatId);
+  if (!session) {
+    await answerCallback(env, query.id, 'Session သက်တမ်းကုန်ပါပြီ။ /pay USER_ID ပြန်ရိုက်ပါ။');
+    return;
+  }
+  if (!PLANS[plan]) {
+    await answerCallback(env, query.id, 'Plan မမှန်ပါ');
+    return;
+  }
+  session.plan = plan;
+  session.step = 'username';
+  await putPaymentSession(env, session);
+  await answerCallback(env, query.id, 'Plan ရွေးပြီး');
+  await editMessage(env, query.message, payUsernameText(plan));
+}
+
+async function finalizePayment(env, chatId, session) {
+  const row = await findRegistration(env, session.user_id);
+  if (!row) {
+    await sendMessage(env, chatId, 'USER_ID မတွေ့ပါ။ /pay USER_ID ပြန်ရိုက်ပါ။');
+    return;
+  }
+  const now = Date.now();
+  await dbOf(env).prepare(
+    `UPDATE registrations SET
+       payment_status = 'pending',
+       plan = ?,
+       payment_username = ?,
+       payment_last6 = ?,
+       payment_screenshot = ?,
+       payment_requested_at = ?,
+       telegram_chat_id = ?,
+       updated_at = ?
+     WHERE id = ?`,
+  ).bind(
+    session.plan,
+    session.username,
+    session.last6,
+    session.screenshot,
+    now,
+    String(chatId),
+    now,
+    row.id,
+  ).run();
+
+  const admin = String(env.ADMIN_CHAT_ID || '');
+  if (admin) {
+    const caption = paymentAdminText(row, session);
+    const keyboard = {
+      inline_keyboard: [[
+        { text: '✅ Approve', callback_data: `payapprove:${row.user_id}:${session.plan}` },
+        { text: '❌ Reject', callback_data: `payreject:${row.user_id}` },
+      ]],
+    };
+    const sent = await sendPhoto(env, admin, session.screenshot, caption, {
+      reply_markup: keyboard,
+    });
+    if (!sent.ok) {
+      await sendMessage(
+        env,
+        admin,
+        `${caption}\n\n🖼 <code>${escapeHtml(session.screenshot)}</code>`,
+        { reply_markup: keyboard },
+      );
+    }
+  }
+  await sendMessage(
+    env,
+    chatId,
+    '📨 ငွေလွှဲပြေစာ ရောက်ပါပြီ။ Admin စစ်ဆေးပြီး အတည်ပြုပါမည်။',
+  );
+  await logEvent(env, 'payment_request', {
+    userId: row.user_id,
+    email: row.email,
+    actor: 'user',
+    detail: `${session.plan} · ${session.username} · ${session.last6}`,
+  });
+}
+
+async function approvePayment(env, row, plan, { amount = 0, actor = 'admin' } = {}) {
+  const spec = PLANS[plan];
+  if (!spec) return { ok: false, message: 'Plan မမှန်ပါ။ 1m / 6m / 12m သုံးပါ။' };
+  const now = Date.now();
+  const base = Math.max(now, Number(row.expiry_date || 0));
+  const expiry = base + spec.days * DAY_MS;
+  const paymentToken = `pay_${randomHex(8)}`;
+  await dbOf(env).prepare(
+    `UPDATE registrations SET
+       plan = ?,
+       amount = ?,
+       payment_status = 'approved',
+       payment_approved_at = ?,
+       payment_token = ?,
+       start_date = ?,
+       expiry_date = ?,
+       subscription_status = 'active',
+       notified_expiry = 0,
+       updated_at = ?
+     WHERE id = ?`,
+  ).bind(plan, Number(amount) || 0, now, paymentToken, now, expiry, now, row.id).run();
+
+  let code = null;
+  if (row.status !== 'used') {
+    const approved = await approveRegistration(env, row, { actor });
+    if (approved.ok) code = approved.code;
+  }
+  if (row.telegram_chat_id) {
+    await sendMessage(
+      env,
+      row.telegram_chat_id,
+      paymentApprovedUserText(row.email, row.user_id, plan, expiry, code),
+    );
+  }
+  await logEvent(env, 'payment_approve', {
+    userId: row.user_id,
+    email: row.email,
+    actor,
+    detail: `${plan} · ${formatDate(expiry)}${code ? ' · code issued' : ''}`,
+  });
+  return { ok: true, code, expiry, plan, amount: Number(amount) || 0, paymentToken };
+}
+
+async function rejectPayment(env, row, { actor = 'admin' } = {}) {
+  await dbOf(env).prepare(
+    "UPDATE registrations SET payment_status = 'rejected', payment_approved_at = NULL, updated_at = ? WHERE id = ?",
+  ).bind(Date.now(), row.id).run();
+  if (row.telegram_chat_id) {
+    await sendMessage(
+      env,
+      row.telegram_chat_id,
+      '❌ ငွေပေးချေမှုကို Admin က ပယ်ချထားပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+    );
+  }
+  await logEvent(env, 'payment_reject', {
+    userId: row.user_id,
+    email: row.email,
+    actor,
+  });
+  return { ok: true };
+}
+
+async function adminPayApproveCallback(env, query, ident, plan) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await answerCallback(env, query.id, 'USER_ID မတွေ့ပါ');
+    return;
+  }
+  const result = await approvePayment(env, row, plan, {
+    amount: 0,
+    actor: 'telegram',
+  });
+  if (!result.ok) {
+    await answerCallback(env, query.id, result.message);
+    return;
+  }
+  await answerCallback(env, query.id, 'အတည်ပြုပြီး');
+  await editMessage(env, query.message, paymentApprovedAdminText(row, plan, result));
+}
+
+async function adminPayRejectCallback(env, query, ident) {
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await answerCallback(env, query.id, 'USER_ID မတွေ့ပါ');
+    return;
+  }
+  await rejectPayment(env, row, { actor: 'telegram' });
+  await answerCallback(env, query.id, 'ပယ်ချပြီး');
+  await editMessage(
+    env,
+    query.message,
+    `❌ ငွေပေးချေမှု ပယ်ချထားသည်\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+  );
+}
+
+async function adminPayApprove(env, chatId, ident, plan, amount) {
+  if (!ident || !plan) {
+    await sendMessage(env, chatId, usageText('payapprove'));
+    return json({ ok: true });
+  }
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident)}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  const result = await approvePayment(env, row, plan, {
+    amount: Number(amount) || 0,
+    actor: 'admin',
+  });
+  if (!result.ok) {
+    await sendMessage(env, chatId, result.message);
+    return json({ ok: true });
+  }
+  await sendMessage(env, chatId, paymentApprovedAdminText(row, plan, result));
+  return json({ ok: true });
+}
+
+async function adminPayReject(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('payreject'));
+    return json({ ok: true });
+  }
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident)}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  await rejectPayment(env, row, { actor: 'admin' });
+  await sendMessage(env, chatId, `❌ ငွေပေးချေမှု ပယ်ချပြီး — USER_ID <code>${row.user_id}</code>`);
+  return json({ ok: true });
+}
+
+async function adminExpiry(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, 'အသုံးပြုနည်း: <code>/expiry USER_ID</code>');
+    return json({ ok: true });
+  }
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident)}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  const left = daysLeft(row.expiry_date);
+  await sendMessage(
+    env,
+    chatId,
+    [
+      `👤 USER_ID: <code>${row.user_id}</code>`,
+      `📧 <code>${escapeHtml(row.email)}</code>`,
+      `📦 Plan: <b>${escapeHtml(planLabel(row.plan))}</b>`,
+      `💰 Amount: <b>${row.amount == null ? '—' : row.amount}</b> MMK`,
+      `🔖 Payment token: <code>${escapeHtml(row.payment_token || '—')}</code>`,
+      `💳 Payment: ${row.payment_status || 'none'}`,
+      `📅 Expiry: <b>${row.expiry_date ? formatDate(row.expiry_date) : '—'}</b>`,
+      `⏳ Days left: <b>${left === null ? '—' : left}</b>`,
+      `📊 Subscription: ${row.subscription_status || 'none'}`,
+    ].join('\n'),
+  );
+  return json({ ok: true });
+}
+
+async function paymentsText(env) {
+  const rows = await dbOf(env).prepare(
+    `SELECT rowid AS user_id, email, plan, amount, payment_username, payment_last6,
+            payment_requested_at
+       FROM registrations
+      WHERE payment_status = 'pending'
+      ORDER BY payment_requested_at DESC
+      LIMIT 15`,
+  ).all();
+  const list = rows.results || [];
+  if (list.length === 0) return '💳 ငွေပေးချေမှု စောင့်ဆိုင်းနေသူ မရှိပါ။';
+  const lines = list.map((row, index) => {
+    const when = row.payment_requested_at
+      ? formatDate(row.payment_requested_at)
+      : '—';
+    return (
+      `${index + 1}. 👤 #${row.user_id} · ${escapeHtml(row.email)}\n` +
+      `   ${escapeHtml(planLabel(row.plan))} · ${escapeHtml(row.payment_username || '—')} · ` +
+      `****${escapeHtml(row.payment_last6 || '')} · ${when} · ` +
+      `💰 ${row.amount == null ? '—' : row.amount}\n` +
+      `   <code>/payapprove ${row.user_id} ${row.plan || '1m'} [amount]</code>`
+    );
+  });
+  return ['💳 <b>ငွေပေးချေမှု စောင့်ဆိုင်းနေသူများ</b>', '', ...lines].join('\n');
+}
+
+async function expireSubscriptions(env) {
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const now = Date.now();
+  const expired = await db.prepare(
+    `SELECT rowid AS user_id, id, email, telegram_chat_id, plan, expiry_date
+       FROM registrations
+      WHERE expiry_date IS NOT NULL
+        AND expiry_date <= ?
+        AND subscription_status = 'active'`,
+  ).bind(now).all();
+  for (const row of expired.results || []) {
+    if (isAdminEmail(row.email)) continue;
+    await db.prepare(
+      "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
+    ).bind(now, row.id).run();
+    if (row.telegram_chat_id) {
+      await sendMessage(
+        env,
+        row.telegram_chat_id,
+        '⏳ သက်တမ်း ကုန်ဆုံးပါပြီ။ ဆက်လက်အသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+      );
+    }
+    const adminChat = String(env.ADMIN_CHAT_ID || '');
+    if (adminChat) {
+      await sendMessage(
+        env,
+        adminChat,
+        '⏳ <b>သက်တမ်း ကုန်ဆုံးသွားပါပြီ</b>\n' +
+          `📧 <code>${escapeHtml(row.email)}</code>\n` +
+          `👤 USER_ID: <code>${row.user_id}</code>\n` +
+          `📦 Plan: <b>${escapeHtml(row.plan || '—')}</b>\n` +
+          `📅 Expiry: ${formatDate(row.expiry_date)}\n` +
+          'ဆက်လက်အသုံးပြုရန် /payapprove ဖြင့် သက်တမ်းတိုးပါ။',
+      );
+    }
+    await logEvent(env, 'subscription_expired', {
+      userId: row.user_id,
+      email: row.email,
+      actor: 'cron',
+      detail: formatDate(row.expiry_date),
+    });
+  }
+
+  const warning = await db.prepare(
+    `SELECT rowid AS user_id, id, email, telegram_chat_id, plan, expiry_date
+       FROM registrations
+      WHERE expiry_date IS NOT NULL
+        AND expiry_date > ?
+        AND expiry_date <= ?
+        AND subscription_status = 'active'
+        AND (notified_expiry IS NULL OR notified_expiry = 0)`,
+  ).bind(now, now + EXPIRY_WARNING_DAYS * DAY_MS).all();
+  for (const row of warning.results || []) {
+    if (isAdminEmail(row.email)) continue;
+    if (row.telegram_chat_id) {
+      await sendMessage(
+        env,
+        row.telegram_chat_id,
+        `⚠️ သက်တမ်း ${daysLeft(row.expiry_date)} ရက်အတွင်း ကုန်ဆုံးပါမည်။\n` +
+          `📅 ${formatDate(row.expiry_date)} (MMT)\n` +
+          'ဆက်လက်အသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။',
+      );
+    }
+    const adminChat = String(env.ADMIN_CHAT_ID || '');
+    if (adminChat) {
+      await sendMessage(
+        env,
+        adminChat,
+        '⚠️ <b>သက်တမ်း ကုန်ခါနီး</b>\n' +
+          `📧 <code>${escapeHtml(row.email)}</code>\n` +
+          `👤 USER_ID: <code>${row.user_id}</code>\n` +
+          `📦 Plan: <b>${escapeHtml(row.plan || '—')}</b>\n` +
+          `📅 Expiry: ${formatDate(row.expiry_date)}\n` +
+          `⏳ ${daysLeft(row.expiry_date)} ရက် ကျန်ပါသည်။`,
+      );
+    }
+    await db.prepare(
+      'UPDATE registrations SET notified_expiry = 1, updated_at = ? WHERE id = ?',
+    ).bind(now, row.id).run();
+    await logEvent(env, 'subscription_warning', {
+      userId: row.user_id,
+      email: row.email,
+      actor: 'cron',
+      detail: formatDate(row.expiry_date),
+    });
+  }
+
+  const trials = await db.prepare(
+    `SELECT rowid AS user_id, id, email, telegram_chat_id, trial_expires
+       FROM registrations
+      WHERE trial_expires IS NOT NULL
+        AND trial_expires <= ?
+        AND (payment_status IS NULL OR payment_status != 'approved')
+        AND (subscription_status IS NULL OR subscription_status != 'expired')`,
+  ).bind(now).all();
+  for (const row of trials.results || []) {
+    if (isAdminEmail(row.email)) continue;
+    await db.prepare(
+      "UPDATE registrations SET subscription_status = 'expired', updated_at = ? WHERE id = ?",
+    ).bind(now, row.id).run();
+    if (row.telegram_chat_id) {
+      await sendMessage(
+        env,
+        row.telegram_chat_id,
+        '⏳ ၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ ဆက်လက်အသုံးပြုရန် Payment လုပ်ပါ။',
+      );
+    }
+    const adminChat = String(env.ADMIN_CHAT_ID || '');
+    if (adminChat) {
+      await sendMessage(
+        env,
+        adminChat,
+        '⏳ <b>Free trial ကုန်ဆုံး</b>\n' +
+          `📧 <code>${escapeHtml(row.email)}</code>\n` +
+          `👤 USER_ID: <code>${row.user_id}</code>\n` +
+          'Payment မလုပ်ရသေးပါ။',
+      );
+    }
+    await logEvent(env, 'trial_expired', {
+      userId: row.user_id,
+      email: row.email,
+      actor: 'cron',
+    });
+  }
+
+  const admin = String(env.ADMIN_CHAT_ID || '');
+  if (admin && ((expired.results || []).length || (warning.results || []).length)) {
+    await sendMessage(
+      env,
+      admin,
+      `📊 Subscription cron\n` +
+        `⏳ Expired: ${(expired.results || []).length}\n` +
+        `🎁 Trial expired: ${(trials.results || []).length}\n` +
+        `⚠️ 3-day warnings: ${(warning.results || []).length}`,
+    );
+  }
+}
+
+async function sendPhoto(env, chatId, photo, caption, extra) {
+  return tg(env, 'sendPhoto', {
+    chat_id: chatId,
+    photo,
+    caption,
+    parse_mode: 'HTML',
+    ...(extra || {}),
+  });
 }
 
 async function adminApprove(env, chatId, ident) {
@@ -1007,6 +2022,9 @@ function usageText(command) {
       block: '/block USER_ID',
       unblock: '/unblock USER_ID',
       reset: '/reset USER_ID',
+      payapprove: '/payapprove USER_ID plan [amount]',
+      payreject: '/payreject USER_ID',
+      expiry: '/expiry USER_ID',
     }[command] || `/${command} USER_ID`;
   return [
     `အသုံးပြုနည်း: <code>${usage}</code>`,
@@ -1030,6 +2048,10 @@ function helpText() {
     '/block — User list ကြည့်ပြီး ရွေးရန်',
     '/unblock — Blocked user list ကြည့်ပြီး ရွေးရန်',
     '/reset — Reset + Code အသစ် (user list)',
+    '/payments — ငွေပေးချေမှု စောင့်ဆိုင်းနေသူများ',
+    '/payapprove USER_ID plan [amount] — ငွေပေးချေမှု အတည်ပြု',
+    '/payreject USER_ID — ငွေပေးချေမှု ပယ်ချ',
+    '/expiry USER_ID — သက်တမ်း ကြည့်ရန်',
     '/stats — အနှစ်ချုပ်',
     '/logs — နောက်ဆုံး logs',
     '/myid — သင့် Chat ID',
@@ -1042,11 +2064,19 @@ function helpText() {
 
 function userHelpText(chatId) {
   return [
-    '🤖 <b>Myanmar TTS App — Admin Bot</b>',
-    'ဒီ bot က Admin အတွက်သာ ဖြစ်ပါသည်။',
+    '🤖 <b>Zero Recap Offline App — Bot</b>',
     '',
     'App မှာ Gmail နဲ့ မှတ်ပုံတင်ပါ။',
     'Admin က အတည်ပြုပြီး Code 6 လုံး ပေးပါမည်။',
+    '',
+    '💳 <b>ငွေပေးချေရန်</b>',
+    '1. App ရဲ့ Settings > Account မှာ USER_ID ကို ကြည့်ပါ။',
+    '2. <code>/pay USER_ID</code> ကို ဒီ bot ဆီ ပို့ပါ။',
+    '3. အစီအစဉ် ရွေးပြီး ငွေလွှဲသူနာမည်၊ ပြေစာပုံ၊ နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။',
+    '',
+    `KBZPay: <code>${escapeHtml(PAYMENT.kpay)}</code>`,
+    `အမည်: <b>${escapeHtml(PAYMENT.name)}</b>`,
+    `⚠️ ${escapeHtml(PAYMENT.note)}`,
     '',
     `သင့် Chat ID: <code>${chatId}</code>`,
     'Admin: @amkyaw.dev.1 (TikTok)',
@@ -1193,6 +2223,21 @@ async function ensureSchema(env) {
   }
   await ensureColumn(db, 'registrations', 'code_expires_at', 'INTEGER');
   await ensureColumn(db, 'registrations', 'license_device_id', 'TEXT');
+  await ensureColumn(db, 'registrations', 'plan', 'TEXT');
+  await ensureColumn(db, 'registrations', 'amount', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'payment_status', "TEXT NOT NULL DEFAULT 'none'");
+  await ensureColumn(db, 'registrations', 'payment_username', 'TEXT');
+  await ensureColumn(db, 'registrations', 'payment_last6', 'TEXT');
+  await ensureColumn(db, 'registrations', 'payment_screenshot', 'TEXT');
+  await ensureColumn(db, 'registrations', 'payment_requested_at', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'payment_approved_at', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'payment_token', 'TEXT');
+  await ensureColumn(db, 'registrations', 'trial_expires', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'start_date', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'expiry_date', 'INTEGER');
+  await ensureColumn(db, 'registrations', 'subscription_status', "TEXT NOT NULL DEFAULT 'none'");
+  await ensureColumn(db, 'registrations', 'notified_expiry', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn(db, 'registrations', 'telegram_chat_id', 'TEXT');
   schemaReady = true;
 }
 
@@ -1250,6 +2295,10 @@ async function lookupMailDomain(domain) {
   } catch (_) {
     return false;
   }
+}
+
+function isAdminEmail(email) {
+  return ADMIN_EMAILS.has(normaliseEmail(email));
 }
 
 function normaliseEmail(email) {

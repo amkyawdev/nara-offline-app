@@ -7,6 +7,7 @@ import 'package:nara_tts/app/main_shell.dart';
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/onboarding/get_started_page.dart';
 
@@ -19,6 +20,7 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   late final ActivationController _controller = ActivationController();
+  bool _expiryDialogShown = false;
 
   @override
   void initState() {
@@ -29,6 +31,47 @@ class _AuthGateState extends State<AuthGate> {
 
   void _sync() {
     if (!mounted) return;
+    final String? warning = _controller.consumeExpiryWarning();
+    if (warning != null &&
+        !_expiryDialogShown &&
+        _controller.stage == ActivationStage.active) {
+      _expiryDialogShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final L10n l = context.l10n;
+        showDialog<void>(
+          context: context,
+          builder: (BuildContext context) => AlertDialog(
+            title: Text(
+              'သက်တမ်း ကုန်ဆုံးခါနီး',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              ),
+            ),
+            content: Text(
+              '$warning\n\n${l.contactAdminForMore}',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                height: 1.7,
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l.close),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _controller.connectAdmin();
+                },
+                child: Text(l.connectAdmin),
+              ),
+            ],
+          ),
+        );
+      });
+    }
     setState(() {});
   }
 

@@ -7,12 +7,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Small host bridge for things the offline engine does not cover:
@@ -25,6 +29,8 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private val prefs = context.getSharedPreferences("nara_activation", Context.MODE_PRIVATE)
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingFileResult: MethodChannel.Result? = null
+    private var pendingWavResult: MethodChannel.Result? = null
+    private var pendingVideoResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -33,14 +39,28 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 mapOf(
                     "license" to prefs.getString(KEY_LICENSE, null),
                     "email" to prefs.getString(KEY_EMAIL, null),
+                    "approved" to prefs.getBoolean(KEY_APPROVED, false),
+                    "expiryDate" to prefs.getLong(KEY_EXPIRY, 0L).takeIf { it > 0L },
+                    "trialExpires" to prefs.getLong(KEY_TRIAL, 0L).takeIf { it > 0L },
+                    "paymentStatus" to prefs.getString(KEY_PAYMENT_STATUS, null),
+                    "admin" to prefs.getBoolean(KEY_ADMIN, false),
                 ),
             )
             "licenseSet" -> {
                 val license = call.argument<String>("license")
                 val email = call.argument<String>("email")
+                val expiry = call.argument<Number>("expiryDate")?.toLong() ?: 0L
+                val trial = call.argument<Number>("trialExpires")?.toLong() ?: 0L
+                val paymentStatus = call.argument<String>("paymentStatus")
+                val admin = call.argument<Boolean>("admin") ?: false
                 prefs.edit()
                     .putString(KEY_LICENSE, license)
                     .putString(KEY_EMAIL, email)
+                    .putBoolean(KEY_APPROVED, license != null && !license.isNullOrBlank())
+                    .putLong(KEY_EXPIRY, expiry)
+                    .putLong(KEY_TRIAL, trial)
+                    .putString(KEY_PAYMENT_STATUS, paymentStatus)
+                    .putBoolean(KEY_ADMIN, admin)
                     .apply()
                 result.success(true)
             }
@@ -49,6 +69,11 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 prefs.edit()
                     .remove(KEY_LICENSE)
                     .remove(KEY_EMAIL)
+                    .remove(KEY_APPROVED)
+                    .remove(KEY_EXPIRY)
+                    .remove(KEY_TRIAL)
+                    .remove(KEY_PAYMENT_STATUS)
+                    .remove(KEY_ADMIN)
                     .apply()
                 result.success(true)
             }
@@ -78,6 +103,23 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             "storagePermissionStatus" -> result.success(hasStoragePermission())
             "requestStoragePermission" -> requestStoragePermission(result)
             "pickTextFile" -> pickTextFile(result)
+            "pickWavFile" -> pickWavFile(result)
+            "pickVideoFile" -> pickVideoFile(result)
+            "quotaGet" -> {
+                val identity = call.argument<String>("identity") ?: ""
+                result.success(prefs.getString(quotaKey(identity), null))
+            }
+            "quotaSet" -> {
+                val identity = call.argument<String>("identity") ?: ""
+                val json = call.argument<String>("json") ?: ""
+                prefs.edit().putString(quotaKey(identity), json).apply()
+                result.success(true)
+            }
+            "quotaClear" -> {
+                val identity = call.argument<String>("identity") ?: ""
+                prefs.edit().remove(quotaKey(identity)).apply()
+                result.success(true)
+            }
             "openAppSettings" -> {
                 try {
                     val intent = Intent(
@@ -147,8 +189,154 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         }
     }
 
-    /** Returns true when the result belongs to the SRT/TXT picker. */
+    private fun pickWavFile(result: MethodChannel.Result) {
+        if (pendingWavResult != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pendingWavResult = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "audio/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("audio/wav", "audio/x-wav", "audio/wave"),
+                )
+            }
+            activity.startActivityForResult(intent, WAV_REQUEST_CODE)
+        } catch (error: Exception) {
+            pendingWavResult = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
+    private fun pickVideoFile(result: MethodChannel.Result) {
+        if (pendingVideoResult != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pendingVideoResult = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "video/*"
+            }
+            activity.startActivityForResult(intent, VIDEO_REQUEST_CODE)
+        } catch (error: Exception) {
+            pendingVideoResult = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
+    private fun quotaKey(identity: String): String =
+        "quota:${identity.ifBlank { "guest" }}"
+
+    private fun sizeOf(uri: Uri): Long {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.SIZE),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index)
+            }
+        }
+        return -1L
+    }
+
+    /** Returns true when the result belongs to one of the app's pickers. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == WAV_REQUEST_CODE) {
+            val result = pendingWavResult ?: return true
+            pendingWavResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return true
+            }
+            val uri = data.data!!
+            try {
+                val name = displayName(uri) ?: "reference.wav"
+                val dir = File(context.filesDir, "clone_refs").apply { mkdirs() }
+                val target = File(dir, "ref-${System.currentTimeMillis()}.wav")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("cannot open the reference file")
+                result.success(
+                    mapOf(
+                        "path" to target.absolutePath,
+                        "name" to name,
+                        "size" to target.length(),
+                    ),
+                )
+            } catch (error: Exception) {
+                result.error("read_failed", error.message, null)
+            }
+            return true
+        }
+        if (requestCode == VIDEO_REQUEST_CODE) {
+            val result = pendingVideoResult ?: return true
+            pendingVideoResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return true
+            }
+            val uri = data.data!!
+            val name = displayName(uri) ?: "video"
+            val main = Handler(Looper.getMainLooper())
+            Thread {
+                try {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    val dir = File(context.filesDir, "recap_inputs").apply { mkdirs() }
+                    // Keep only the most recent few inputs.
+                    dir.listFiles()
+                        ?.sortedByDescending { it.lastModified() }
+                        ?.drop(3)
+                        ?.forEach { runCatching { it.delete() } }
+                    val extension = name.substringAfterLast('.', "mp4")
+                        .takeIf { it.length in 2..5 } ?: "mp4"
+                    val target = File(
+                        dir,
+                        "input-${System.currentTimeMillis()}.$extension",
+                    )
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { output ->
+                            input.copyTo(output, 1 shl 20)
+                        }
+                    } ?: throw IllegalStateException("cannot open the video")
+                    main.post {
+                        result.success(
+                            mapOf(
+                                "name" to name,
+                                "size" to target.length(),
+                                "uri" to uri.toString(),
+                                "path" to target.absolutePath,
+                            ),
+                        )
+                    }
+                } catch (error: Exception) {
+                    // Fall back to the content URI; Media3 can often read it.
+                    main.post {
+                        result.success(
+                            mapOf(
+                                "name" to name,
+                                "size" to sizeOf(uri),
+                                "uri" to uri.toString(),
+                            ),
+                        )
+                    }
+                }
+            }.start()
+            return true
+        }
         if (requestCode != FILE_REQUEST_CODE) return false
         val result = pendingFileResult ?: return true
         pendingFileResult = null
@@ -235,11 +423,18 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private companion object {
         const val KEY_LICENSE = "license"
         const val KEY_EMAIL = "email"
+        const val KEY_APPROVED = "approved"
+        const val KEY_EXPIRY = "licenseExpiry"
+        const val KEY_TRIAL = "licenseTrialExpires"
+        const val KEY_PAYMENT_STATUS = "licensePaymentStatus"
+        const val KEY_ADMIN = "licenseAdmin"
         const val KEY_LANGUAGE = "language"
         const val KEY_LIGHT_MODE = "lightMode"
         const val KEY_VOICE_ID = "voiceId"
         const val STORAGE_REQUEST_CODE = 4401
         const val FILE_REQUEST_CODE = 4402
+        const val WAV_REQUEST_CODE = 4403
+        const val VIDEO_REQUEST_CODE = 4404
         const val MAX_IMPORT_CHARS = 200_000
     }
 }

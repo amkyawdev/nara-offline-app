@@ -17,7 +17,7 @@ class NaraApp extends StatelessWidget {
         return AppSettingsScope(
           settings: settings,
           child: MaterialApp(
-            title: 'Myanmar TTS App',
+            title: settings.l10n.appName,
             debugShowCheckedModeBanner: false,
             theme: buildNaraTheme(),
             darkTheme: buildNaraDarkTheme(),

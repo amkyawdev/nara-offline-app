@@ -32,6 +32,28 @@ Upstream acknowledgements from Nara Mini v1:
 Noto Sans Myanmar is included under the SIL Open Font License 1.1.
 
 
+Zero ONNX recap presets and fonts
+=================================
+
+The Auto Recap prompt gallery (`assets/data/recap_prompts.json`) and the
+Effects & Motion registry (`assets/data/recap_effects.json`) are ported from the
+Zero ONNX Space (https://huggingface.co/spaces/amkyawdev/zero-onnx-space,
+Apache-2.0). The native effects are reimplemented with Media3; the Space's
+FFmpeg/ONNX resources are not redistributed.
+
+Noto Serif Myanmar and Padauk are included under the SIL Open Font License 1.1;
+the license texts are in `assets/fonts/OFL-*.txt`. Akkhayar Space is included
+for the Zero ONNX subtitle look.
+
+The offline Burmese ASR model is
+[thura2/freococo-myanmar-asr-onnx](https://huggingface.co/thura2/freococo-myanmar-asr-onnx),
+an ONNX export of freococo/myanmar_asr, licensed under Apache-2.0. The model is
+downloaded on request at runtime and is not redistributed inside this app.
+
+Media3 (androidx.media3) is licensed under the Apache License, Version 2.0.
+
+
+
 CMU Pronouncing Dictionary
 Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
 

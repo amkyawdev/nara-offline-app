@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
+import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/payment/payment_page.dart';
+import 'package:nara_tts/features/docs/docs_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
 
@@ -14,10 +17,12 @@ class SettingsPage extends StatefulWidget {
     super.key,
     required this.activation,
     required this.studio,
+    required this.quota,
   });
 
   final ActivationController activation;
   final StudioController studio;
+  final QuotaService quota;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -34,6 +39,7 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     widget.activation.addListener(_sync);
     widget.studio.addListener(_sync);
+    widget.quota.addListener(_sync);
     _refreshStorage();
   }
 
@@ -41,6 +47,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     widget.activation.removeListener(_sync);
     widget.studio.removeListener(_sync);
+    widget.quota.removeListener(_sync);
     super.dispose();
   }
 
@@ -69,6 +76,61 @@ class _SettingsPageState extends State<SettingsPage> {
       MaterialPageRoute<void>(
         builder: (_) => VoicesScreen(controller: widget.studio),
       ),
+    );
+  }
+
+  Future<void> _openDocs() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const DocsPage()),
+    );
+  }
+
+  Widget _quotaRow(
+    NaraPalette p,
+    L10n l,
+    String label,
+    QuotaFeature feature,
+  ) {
+    final int used = widget.quota.used(feature);
+    final int limit = widget.quota.limit(feature);
+    final double fraction = limit <= 0 ? 0 : (used / limit).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.ink,
+                ),
+              ),
+            ),
+            Text(
+              '$used / $limit',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: fraction >= 1 ? p.gold : p.teal,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: fraction,
+            minHeight: 4,
+            backgroundColor: p.ink.withValues(alpha: 0.08),
+            color: fraction >= 1 ? p.gold : p.teal,
+          ),
+        ),
+      ],
     );
   }
 
@@ -330,6 +392,110 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 14),
                 _SectionCard(
+                  icon: Icons.bolt_rounded,
+                  title: l.quotaTitle,
+                  children: <Widget>[
+                    Text(
+                      l.quotaDesc,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12.5,
+                        height: 1.6,
+                        color: p.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _quotaRow(p, l, l.generator, QuotaFeature.tts),
+                    const SizedBox(height: 8),
+                    _quotaRow(p, l, l.clone, QuotaFeature.clone),
+                    const SizedBox(height: 8),
+                    _quotaRow(p, l, l.recap, QuotaFeature.recap),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: widget.activation.connectAdmin,
+                        icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                        label: Text(l.contactAdminForMore),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.teal,
+                          side: BorderSide(
+                            color: p.teal.withValues(alpha: 0.28),
+                          ),
+                          minimumSize: const Size.fromHeight(44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  icon: Icons.payments_outlined,
+                  title: l.paymentTitle,
+                  children: <Widget>[
+                    _InfoRow(label: l.payment, value: l.paymentName),
+                    _InfoRow(label: 'KBZPay', value: l.paymentKpay),
+                    const SizedBox(height: 6),
+                    Text(
+                      l.paymentNote,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.gold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l.paymentHowTo,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12,
+                        height: 1.7,
+                        color: p.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PaymentPage(
+                              activation: widget.activation,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.payment_rounded, size: 18),
+                        label: Text(l.paymentPage),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _bridge.openUrl(adminUrl),
+                        icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                        label: Text(l.connectAdmin),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.teal,
+                          side: BorderSide(
+                            color: p.teal.withValues(alpha: 0.28),
+                          ),
+                          minimumSize: const Size.fromHeight(44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
                   icon: Icons.person_outline_rounded,
                   title: l.account,
                   children: <Widget>[
@@ -355,6 +521,26 @@ class _SettingsPageState extends State<SettingsPage> {
                       value: widget.activation.email.isEmpty
                           ? '—'
                           : widget.activation.email,
+                    ),
+                    _InfoRow(
+                      label: 'USER_ID',
+                      value: widget.activation.userId == null
+                          ? '—'
+                          : '#${widget.activation.userId}',
+                    ),
+                    _InfoRow(
+                      label: l.plan,
+                      value: widget.activation.planLabel,
+                    ),
+                    _InfoRow(
+                      label: l.expiry,
+                      value: widget.activation.expiryLabel,
+                    ),
+                    _InfoRow(
+                      label: l.daysLeft,
+                      value: widget.activation.daysLeft == null
+                          ? '—'
+                          : '${widget.activation.daysLeft}',
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -382,10 +568,29 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.info_outline_rounded,
                   title: l.aboutApp,
                   children: <Widget>[
-                    _InfoRow(label: l.version, value: '1.0.0 (1)'),
+                    _InfoRow(label: l.version, value: '2.0.0 (2)'),
                     _InfoRow(label: l.engine, value: 'Nara Model Engine'),
                     _InfoRow(label: l.license, value: 'Apache-2.0'),
                     const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _openDocs,
+                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        label: Text(l.docsShort),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.teal,
+                          side: BorderSide(
+                            color: p.teal.withValues(alpha: 0.28),
+                          ),
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(

@@ -10,6 +10,10 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -31,6 +35,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.nio.LongBuffer
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -67,6 +72,28 @@ class NaraEngine(private val context: Context) :
 
     /** Plays finished WAV/MP3 exports (pause, seek, position). */
     private val filePlayer = AudioPlayer(context)
+
+    private val cloneStore = CloneStore(File(context.filesDir, "clones"))
+    private val cloneModelStore = CloneModelStore(File(context.filesDir, "clone_models"))
+    private val asrModelStore = CloneModelStore(
+        File(context.filesDir, "asr_models"),
+        "thura2/freococo-myanmar-asr-onnx",
+        listOf(
+            CloneModelStore.FileSpec(
+                "freococo.onnx",
+                78_115_082L,
+                "07f445eb6fd7b558e3d59accd8bdbd579f4af13ef15cd2efb8d271eca0209a3c",
+            ),
+            CloneModelStore.FileSpec(
+                "vocab.json",
+                60_989L,
+                "5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e",
+            ),
+        ),
+    )
+    private val asr = BurmeseAsr(context)
+    private val recapRenderer = RecapRenderer(context)
+    @Volatile private var toneColorEngine: ToneColorEngine? = null
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
@@ -204,6 +231,44 @@ class NaraEngine(private val context: Context) :
                 share(path)
                 result.success(null)
             }
+            "extractSubtitles" -> {
+                val uri = call.argument<String>("uri")
+                if (uri == null) {
+                    result.error("nara_error", "Missing uri", null)
+                    return
+                }
+                async(result) { extractSubtitles(uri) }
+            }
+            "videoInfo" -> {
+                val uri = call.argument<String>("uri")
+                if (uri == null) {
+                    result.error("nara_error", "Missing uri", null)
+                    return
+                }
+                async(result) { videoInfo(uri) }
+            }
+            "playVideo" -> {
+                val path = call.argument<String>("path")
+                if (path == null) {
+                    result.error("nara_error", "Missing path", null)
+                    return
+                }
+                try {
+                    val uri = FileProvider.getUriForFile(
+                        context, "${context.packageName}.fileprovider", File(path)
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "video/mp4")
+                        .addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_ACTIVITY_NEW_TASK
+                        )
+                    context.startActivity(intent)
+                    result.success(null)
+                } catch (error: Exception) {
+                    result.error("no_handler", error.message, null)
+                }
+            }
             "saveToDownloads" -> {
                 val path = call.argument<String>("path")
                 val displayName = call.argument<String>("displayName")
@@ -229,12 +294,410 @@ class NaraEngine(private val context: Context) :
                     null
                 }
             }
+            "cloneModelsReady" -> result.success(cloneModelStore.isReady())
+            "cloneStatus" -> result.success(
+                mapOf(
+                    "modelsReady" to cloneModelStore.isReady(),
+                    "profiles" to cloneStore.list().size,
+                    "engineReady" to (toneColorEngine != null),
+                ),
+            )
+            "downloadCloneModels" -> async(result) {
+                cloneModelStore.ensure { file, done, total ->
+                    emit(
+                        mapOf(
+                            "type" to "cloneDownload",
+                            "file" to file,
+                            "done" to done,
+                            "total" to total,
+                        ),
+                    )
+                }
+                true
+            }
+            "cloneProfiles" -> result.success(
+                cloneStore.list().map { profile ->
+                    mapOf(
+                        "id" to profile.id,
+                        "name" to profile.name,
+                        "createdAt" to profile.createdAt,
+                        "reference" to (profile.referencePath ?: ""),
+                    )
+                },
+            )
+            "deleteClone" -> {
+                val id = call.argument<String>("id")
+                if (id == null) {
+                    result.error("nara_error", "Missing clone id", null)
+                } else {
+                    cloneStore.delete(id)
+                    result.success(true)
+                }
+            }
+            "enrollClone" -> async(result) {
+                val path = call.argument<String>("path")
+                    ?: throw IllegalArgumentException("Missing reference path")
+                val name = call.argument<String>("name")?.trim().orEmpty().ifEmpty { "My voice" }
+                val (samples, rate) = WavReader.read(File(path))
+                require(samples.size >= rate * 2) { "reference must be at least 2 seconds" }
+                val started = System.currentTimeMillis()
+                val embedding = toneColor().enroll(samples, rate)
+                val profile = CloneProfile(
+                    CloneStore.newId(),
+                    name,
+                    embedding,
+                    System.currentTimeMillis().toString(),
+                    path,
+                )
+                cloneStore.save(profile)
+                mapOf(
+                    "id" to profile.id,
+                    "name" to profile.name,
+                    "createdAt" to profile.createdAt,
+                    "reference" to (profile.referencePath ?: ""),
+                    "elapsedMs" to (System.currentTimeMillis() - started),
+                )
+            }
+            "enrollTone" -> async(result) {
+                val path = call.argument<String>("path")
+                    ?: throw IllegalArgumentException("Missing reference path")
+                val (samples, rate) = WavReader.read(File(path))
+                toneColor().enroll(samples, rate).map { it.toDouble() }
+            }
+            "renderCloneWav" -> async(result) {
+                val chunks = readChunks(call)
+                val srcTone = (call.argument<List<Double>>("srcTone") ?: emptyList())
+                    .map { it.toFloat() }.toFloatArray()
+                val destTone = (call.argument<List<Double>>("destTone") ?: emptyList())
+                    .map { it.toFloat() }.toFloatArray()
+                val path = call.argument<String>("path")
+                val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                require(chunks.isNotEmpty()) { "No chunks to render" }
+                require(path != null) { "Missing output path" }
+                require(srcTone.size == 256 && destTone.size == 256) {
+                    "Tone vectors must have 256 values"
+                }
+                val pcm = renderSamples(chunks, speed)
+                val tone = toneColor()
+                val converted = tone.convert(pcm, sampleRate, srcTone, destTone, tau = 0.7f)
+                val file = File(path)
+                file.parentFile?.mkdirs()
+                writeWav(file, converted, tone.sampleRate)
+                emitState("done")
+                mapOf(
+                    "path" to file.absolutePath,
+                    "seconds" to converted.size.toDouble() / tone.sampleRate,
+                    "bytes" to file.length(),
+                    "sampleRate" to tone.sampleRate,
+                )
+            }
             "directoryBytes" -> {
                 val path = call.argument<String>("path")
                 async(result) { directoryBytes(File(path ?: return@async null)) }
             }
+            "asrStatus" -> result.success(mapOf("ready" to asrModelStore.isReady()))
+            "downloadAsrModels" -> async(result) {
+                asrModelStore.ensure { file, done, total ->
+                    emit(
+                        mapOf(
+                            "type" to "asrDownload",
+                            "file" to file,
+                            "done" to done,
+                            "total" to total,
+                        ),
+                    )
+                }
+                mapOf("ready" to asrModelStore.isReady())
+            }
+            "transcribeVideo" -> {
+                val uri = call.argument<String>("videoUri")
+                if (uri == null) {
+                    result.error("nara_error", "Missing videoUri", null)
+                    return
+                }
+                async(result) {
+                    asr.transcribe(uri, asrModelStore.dir.absolutePath) { percent, stage ->
+                        emit(
+                            mapOf(
+                                "type" to "asrProgress",
+                                "index" to percent,
+                                "message" to stage,
+                            ),
+                        )
+                    }
+                }
+            }
+            "renderRecap" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+                async(result) { renderRecapImpl(args) }
+            }
+            "cancelRecap" -> {
+                recapRenderer.cancel()
+                result.success(true)
+            }
             else -> result.notImplemented()
         }
+    }
+
+    private data class SubtitleSample(
+        val startMs: Long,
+        var endMs: Long,
+        val text: String,
+    )
+
+    private fun extractSubtitles(uri: String): List<Map<String, Any?>> {
+        val extractor = MediaExtractor()
+        try {
+            if (uri.startsWith("content://")) {
+                extractor.setDataSource(context, Uri.parse(uri), null)
+            } else {
+                extractor.setDataSource(uri.removePrefix("file://"))
+            }
+            var trackIndex = -1
+            var mime = ""
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val candidate = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (candidate == "application/x-subrip" ||
+                    candidate == "text/x-ssa" ||
+                    candidate == "text/vtt" ||
+                    candidate == "application/x-mp4-vtt" ||
+                    candidate == "application/x-quicktime-tx3g" ||
+                    candidate == "application/ttml+xml" ||
+                    candidate.startsWith("text/")
+                ) {
+                    trackIndex = index
+                    mime = candidate
+                    break
+                }
+            }
+            if (trackIndex < 0) return emptyList()
+
+            extractor.selectTrack(trackIndex)
+            val buffer = ByteBuffer.allocate(512 * 1024)
+            val samples = mutableListOf<SubtitleSample>()
+            while (true) {
+                val size = extractor.readSampleData(buffer, 0)
+                if (size < 0) break
+                val time = extractor.sampleTime
+                if (time < 0) break
+                buffer.position(0)
+                val bytes = ByteArray(size)
+                buffer.get(bytes)
+                val sample = parseSubtitleSample(bytes, mime, time / 1000)
+                if (sample != null && sample.text.isNotBlank()) samples.add(sample)
+                extractor.advance()
+            }
+            for (index in samples.indices) {
+                if (samples[index].endMs <= samples[index].startMs) {
+                    samples[index].endMs = if (index + 1 < samples.size) {
+                        samples[index + 1].startMs
+                    } else {
+                        samples[index].startMs + 3_000
+                    }
+                }
+            }
+            return samples.map { sample ->
+                mapOf(
+                    "startMs" to sample.startMs,
+                    "endMs" to sample.endMs,
+                    "text" to sample.text,
+                )
+            }
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun parseSubtitleSample(
+        bytes: ByteArray,
+        mime: String,
+        sampleTimeMs: Long,
+    ): SubtitleSample? {
+        var raw = when {
+            mime == "application/x-quicktime-tx3g" && bytes.size > 2 -> {
+                val length = ((bytes[0].toInt() and 0xff) shl 8) or
+                    (bytes[1].toInt() and 0xff)
+                val end = min(bytes.size, 2 + length)
+                String(bytes, 2, maxOf(0, end - 2), StandardCharsets.UTF_8)
+            }
+            mime == "application/x-mp4-vtt" -> wvttPayload(bytes)
+            else -> String(bytes, StandardCharsets.UTF_8)
+        }
+        raw = raw.replace("\r", "").trim()
+        if (raw.isEmpty()) return null
+
+        // SRT block with its own timestamps.
+        if (raw.contains("-->")) {
+            val lines = raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            val timing = lines.firstOrNull { it.contains("-->") }
+            if (timing != null) {
+                val parts = timing.split("-->")
+                val start = parseSrtTimestamp(parts[0].trim())
+                val end = parseSrtTimestamp(parts.getOrNull(1)?.trim() ?: "")
+                val text = lines.dropWhile { it != timing }.drop(1).joinToString("\n")
+                if (start != null && text.isNotBlank()) {
+                    return SubtitleSample(start, end ?: 0L, cleanSubtitleText(text))
+                }
+            }
+        }
+
+        // ASS dialogue line.
+        if (raw.startsWith("Dialogue:")) {
+            val fields = raw.removePrefix("Dialogue:").split(',')
+            if (fields.size >= 10) {
+                val start = parseAssTimestamp(fields[1].trim())
+                val end = parseAssTimestamp(fields[2].trim())
+                val text = fields.drop(9).joinToString(",")
+                if (start != null) {
+                    return SubtitleSample(start, end ?: 0L, cleanSubtitleText(text))
+                }
+            }
+        }
+
+        val text = cleanSubtitleText(raw)
+        if (text.isBlank()) return null
+        return SubtitleSample(sampleTimeMs, 0L, text)
+    }
+
+    private fun wvttPayload(bytes: ByteArray): String {
+        val needle = byteArrayOf('p'.code.toByte(), 'a'.code.toByte(), 'y'.code.toByte(), 'l'.code.toByte())
+        outer@ for (index in 0..(bytes.size - 8)) {
+            var match = true
+            for (offset in needle.indices) {
+                if (bytes[index + offset] != needle[offset]) {
+                    match = false
+                    break
+                }
+            }
+            if (!match) continue
+            val length = ((bytes[index + 4].toInt() and 0xff) shl 24) or
+                ((bytes[index + 5].toInt() and 0xff) shl 16) or
+                ((bytes[index + 6].toInt() and 0xff) shl 8) or
+                (bytes[index + 7].toInt() and 0xff)
+            val start = index + 8
+            val end = min(bytes.size, start + length)
+            if (start >= end) return ""
+            return String(bytes, start, end - start, StandardCharsets.UTF_8)
+        }
+        return ""
+    }
+
+    private fun cleanSubtitleText(value: String): String =
+        value
+            .replace(Regex("\\{[^}]*\\}"), "")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("\\N", "\n")
+            .replace("\\n", "\n")
+            .replace("&nbsp;", " ")
+            .trim()
+
+    private fun parseSrtTimestamp(value: String): Long? {
+        val match = Regex("(\\d+):(\\d+):(\\d+)[,.](\\d+)").find(value) ?: return null
+        val (hours, minutes, seconds, millis) = match.destructured
+        return hours.toLong() * 3_600_000 + minutes.toLong() * 60_000 +
+            seconds.toLong() * 1_000 + millis.padEnd(3, '0').take(3).toLong()
+    }
+
+    private fun parseAssTimestamp(value: String): Long? {
+        val match = Regex("(\\d+):(\\d+):(\\d+)[.](\\d+)").find(value) ?: return null
+        val (hours, minutes, seconds, centis) = match.destructured
+        return hours.toLong() * 3_600_000 + minutes.toLong() * 60_000 +
+            seconds.toLong() * 1_000 + centis.padEnd(2, '0').take(2).toLong() * 10
+    }
+
+    private fun videoInfo(uri: String): Map<String, Any?> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            if (uri.startsWith("content://")) {
+                retriever.setDataSource(context, Uri.parse(uri))
+            } else {
+                retriever.setDataSource(uri.removePrefix("file://"))
+            }
+            mapOf(
+                "durationMs" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull() ?: 0L),
+                "width" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
+                )?.toIntOrNull() ?: 0),
+                "height" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
+                )?.toIntOrNull() ?: 0),
+                "hasAudio" to (retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO
+                ) == "yes"),
+            )
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun renderRecapImpl(args: Map<*, *>): Map<String, Any?> {
+        val videoUri = args["videoUri"] as? String
+            ?: throw IllegalArgumentException("videoUri is required")
+        val outputPath = args["outputPath"] as? String
+            ?: throw IllegalArgumentException("outputPath is required")
+        val segments = (args["segments"] as? List<*> ?: emptyList<Any>()).mapNotNull { raw ->
+            val map = raw as? Map<*, *> ?: return@mapNotNull null
+            val start = (map["startMs"] as? Number)?.toLong() ?: return@mapNotNull null
+            val end = (map["endMs"] as? Number)?.toLong() ?: return@mapNotNull null
+            RecapRenderer.Segment(start, end, map["text"] as? String ?: "")
+        }
+        if (segments.isEmpty()) throw IllegalArgumentException("no recap segments")
+        val request = RecapRenderer.Request(
+            videoUri = videoUri,
+            outputPath = outputPath,
+            segments = segments,
+            width = (args["width"] as? Number)?.toInt() ?: 1080,
+            height = (args["height"] as? Number)?.toInt() ?: 1920,
+            title = args["title"] as? String ?: "",
+            watermark = args["watermark"] as? String ?: "",
+            narrationPath = args["narrationPath"] as? String,
+            narrationMs = (args["narrationMs"] as? Number)?.toLong() ?: 0L,
+            fontAsset = args["fontAsset"] as? String,
+            subtitlePosition = args["subtitlePosition"] as? String ?: "bottom",
+            subtitleAlign = args["subtitleAlign"] as? String ?: "center",
+            subtitleSize = (args["subtitleSize"] as? Number)?.toFloat() ?: 0.052f,
+            subtitleMaxLines = (args["subtitleMaxLines"] as? Number)?.toInt() ?: 2,
+            backgroundOpacity = (args["backgroundOpacity"] as? Number)?.toFloat() ?: 0.55f,
+            textColor = (args["textColor"] as? Number)?.toInt() ?: android.graphics.Color.WHITE,
+            backgroundColor = (args["backgroundColor"] as? Number)?.toInt()
+                ?: android.graphics.Color.BLACK,
+            outlineColor = (args["outlineColor"] as? Number)?.toInt()
+                ?: android.graphics.Color.BLACK,
+            sourceWidth = (args["sourceWidth"] as? Number)?.toInt() ?: 0,
+            sourceHeight = (args["sourceHeight"] as? Number)?.toInt() ?: 0,
+            sourceHasAudio = args["sourceHasAudio"] as? Boolean ?: true,
+            subtitleAnimation = args["subtitleAnimation"] as? String ?: "fade",
+            subtitleX = (args["subtitleX"] as? Number)?.toFloat() ?: -1f,
+            subtitleY = (args["subtitleY"] as? Number)?.toFloat() ?: -1f,
+            subtitleScale = (args["subtitleScale"] as? Number)?.toFloat() ?: 1f,
+            titleX = (args["titleX"] as? Number)?.toFloat() ?: -1f,
+            titleY = (args["titleY"] as? Number)?.toFloat() ?: -1f,
+            titleScale = (args["titleScale"] as? Number)?.toFloat() ?: 1f,
+            watermarkX = (args["watermarkX"] as? Number)?.toFloat() ?: -1f,
+            watermarkY = (args["watermarkY"] as? Number)?.toFloat() ?: -1f,
+            watermarkScale = (args["watermarkScale"] as? Number)?.toFloat() ?: 1f,
+            motionKeyframes = (args["motionKeyframes"] as? List<*>)?.mapNotNull { raw ->
+                val map = raw as? Map<*, *> ?: return@mapNotNull null
+                RecapRenderer.MotionKeyframe(
+                    time = (map["time"] as? Number)?.toFloat() ?: 0f,
+                    scale = (map["scale"] as? Number)?.toFloat() ?: 1f,
+                    dx = (map["dx"] as? Number)?.toFloat() ?: 0f,
+                    dy = (map["dy"] as? Number)?.toFloat() ?: 0f,
+                    rotation = (map["rotation"] as? Number)?.toFloat() ?: 0f,
+                )
+            } ?: emptyList(),
+            motionDurationMs = (args["motionDurationMs"] as? Number)?.toLong() ?: 2000L,
+            effectIntensity = (args["effectIntensity"] as? Number)?.toFloat() ?: 0.7f,
+            effects = (args["effects"] as? List<*>)?.mapNotNull { it as? String }
+                ?: emptyList(),
+            onProgress = { percent, stage ->
+                emit(mapOf("type" to "recapProgress", "index" to percent, "message" to stage))
+            },
+        )
+        return recapRenderer.render(request)
     }
 
     private fun readChunks(call: MethodCall): List<Pair<IntArray, Int>> {
@@ -463,19 +926,25 @@ class NaraEngine(private val context: Context) :
     }
 
     /**
-     * Drop the decoder's leading/trailing silence so a chunk boundary gets the
-     * fixed inter-chunk gap instead of an uneven, often ~1s tail.
+     * Drop the decoder's long leading/trailing silence without clipping the
+     * natural decay of the last syllable. The model often emits ~0.4 s of tail
+     * silence; keeping only a few frames of it made the final word sound cut.
      */
-    private fun trimSilence(samples: FloatArray, keepMs: Int = 30): FloatArray {
-        val threshold = 0.01f
+    private fun trimSilence(
+        samples: FloatArray,
+        keepStartMs: Int = 20,
+        keepEndMs: Int = 250,
+    ): FloatArray {
+        val threshold = 0.003f
         var first = 0
         while (first < samples.size && abs(samples[first]) < threshold) first++
         var last = samples.size - 1
         while (last >= first && abs(samples[last]) < threshold) last--
         if (first > last) return FloatArray(0)
-        val keep = sampleRate * keepMs / 1000
-        val start = (first - keep).coerceAtLeast(0)
-        val end = (last + keep).coerceAtMost(samples.lastIndex)
+        val startKeep = sampleRate * keepStartMs / 1000
+        val endKeep = sampleRate * keepEndMs / 1000
+        val start = (first - startKeep).coerceAtLeast(0)
+        val end = (last + endKeep).coerceAtMost(samples.lastIndex)
         return samples.copyOfRange(start, end + 1)
     }
 
@@ -513,19 +982,43 @@ class NaraEngine(private val context: Context) :
                 runCatching { player.playbackParams = player.playbackParams.setSpeed(speed) }
             }
             val gap = ShortArray(sampleRate / 5)
+            var framesWritten = 0L
             for ((index, item) in chunks.withIndex()) {
                 if (stopRequested) break
                 val startedAt = System.currentTimeMillis()
-                val pcm =
-                    toPcm16(trimSilence(synthesiseChunk(item.first, item.second)))
+                val pcm = toPcm16(
+                    trimSilence(
+                        synthesiseChunk(item.first, item.second),
+                        keepEndMs = if (index == chunks.lastIndex) 250 else 40,
+                    )
+                )
                 var offset = 0
                 while (offset < pcm.size && !stopRequested) {
-                    val written = player.write(pcm, offset, pcm.size - offset)
-                    if (written <= 0) break
+                    val written = player.write(
+                        pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING
+                    )
+                    if (written < 0) break
+                    if (written == 0) {
+                        Thread.sleep(5)
+                        continue
+                    }
                     offset += written
+                    framesWritten += written
                 }
                 if (index < chunks.lastIndex && !stopRequested) {
-                    player.write(gap, 0, gap.size)
+                    var gapOffset = 0
+                    while (gapOffset < gap.size && !stopRequested) {
+                        val written = player.write(
+                            gap, gapOffset, gap.size - gapOffset, AudioTrack.WRITE_BLOCKING
+                        )
+                        if (written < 0) break
+                        if (written == 0) {
+                            Thread.sleep(5)
+                            continue
+                        }
+                        gapOffset += written
+                        framesWritten += written
+                    }
                 }
                 emit(
                     mapOf(
@@ -536,6 +1029,7 @@ class NaraEngine(private val context: Context) :
                     )
                 )
             }
+            awaitDrain(player, framesWritten)
         } catch (error: Throwable) {
             emitState("error", error.message ?: error.toString())
         } finally {
@@ -578,20 +1072,30 @@ class NaraEngine(private val context: Context) :
         try {
             player.play()
             var currentMs = 0L
+            var framesWritten = 0L
             for ((index, cue) in cues.withIndex()) {
                 if (stopRequested) break
                 val gapMs = cue.startMs - currentMs
                 if (gapMs > 0) {
-                    writeSilenceToTrack(player, (gapMs * sampleRate / 1000).toInt())
+                    val silence = (gapMs * sampleRate / 1000).toInt()
+                    writeSilenceToTrack(player, silence)
+                    framesWritten += silence
                     currentMs += gapMs
                 }
                 val audio = renderSamples(cue.chunks, 1.0f)
                 val pcm = AudioConverter.floatToPcm16(audio)
                 var offset = 0
                 while (offset < pcm.size && !stopRequested) {
-                    val written = player.write(pcm, offset, pcm.size - offset)
-                    if (written <= 0) break
+                    val written = player.write(
+                        pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING
+                    )
+                    if (written < 0) break
+                    if (written == 0) {
+                        Thread.sleep(5)
+                        continue
+                    }
                     offset += written
+                    framesWritten += written
                 }
                 currentMs += audio.size.toLong() * 1000 / sampleRate
                 emit(
@@ -603,6 +1107,7 @@ class NaraEngine(private val context: Context) :
                     )
                 )
             }
+            awaitDrain(player, framesWritten)
         } catch (error: Throwable) {
             emitState("error", error.message ?: error.toString())
         } finally {
@@ -614,14 +1119,34 @@ class NaraEngine(private val context: Context) :
         }
     }
 
+    /**
+     * Wait until the audio written to the track has actually played. Releasing
+     * the track right after the last write dropped the buffered tail of short
+     * sentences, which sounded like the final word was cut off.
+     */
+    private fun awaitDrain(player: AudioTrack, frames: Long) {
+        if (frames <= 0 || stopRequested) return
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!stopRequested &&
+            player.playbackHeadPosition.toLong() < frames &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(20)
+        }
+    }
+
     private fun writeSilenceToTrack(player: AudioTrack, samples: Int) {
         if (samples <= 0) return
         val zeros = ShortArray(minOf(4096, samples))
         var remaining = samples
         while (remaining > 0 && !stopRequested) {
             val count = minOf(remaining, zeros.size)
-            val written = player.write(zeros, 0, count)
-            if (written <= 0) break
+            val written = player.write(zeros, 0, count, AudioTrack.WRITE_BLOCKING)
+            if (written < 0) break
+            if (written == 0) {
+                Thread.sleep(5)
+                continue
+            }
             remaining -= written
         }
     }
@@ -755,8 +1280,11 @@ class NaraEngine(private val context: Context) :
         val gapSize = sampleRate / 5
         val rendered = ArrayList<FloatArray>(chunks.size)
         var total = 0
-        for (item in chunks) {
-            val samples = trimSilence(synthesiseChunk(item.first, item.second))
+        for ((index, item) in chunks.withIndex()) {
+            val samples = trimSilence(
+                synthesiseChunk(item.first, item.second),
+                keepEndMs = if (index == chunks.lastIndex) 250 else 40,
+            )
             rendered.add(samples)
             total += samples.size
         }
@@ -932,12 +1460,19 @@ class NaraEngine(private val context: Context) :
         val uri = FileProvider.getUriForFile(
             context, "${context.packageName}.fileprovider", file
         )
+        val mime = when {
+            path.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
+            path.endsWith(".mp4", ignoreCase = true) -> "video/mp4"
+            path.endsWith(".srt", ignoreCase = true) -> "application/x-subrip"
+            path.endsWith(".json", ignoreCase = true) -> "application/json"
+            else -> "audio/wav"
+        }
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = if (path.endsWith(".mp3", ignoreCase = true)) "audio/mpeg" else "audio/wav"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(intent, "အသံဖိုင် မျှဝေရန်")
+        val chooser = Intent.createChooser(intent, "ဖိုင် မျှဝေရန်")
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
     }
@@ -965,8 +1500,24 @@ class NaraEngine(private val context: Context) :
 
     fun release() {
         stopPlayback()
+        runCatching { toneColorEngine?.close() }
+        toneColorEngine = null
         runCatching { encoder?.close() }
         runCatching { decoder?.close() }
         executor.shutdown()
+    }
+
+    private fun toneColor(): ToneColorEngine {
+        var engine = toneColorEngine
+        if (engine == null) {
+            val root = cloneModelStore.dir
+            engine = ToneColorEngine(
+                File(root, "tone_extract.onnx"),
+                File(root, "tone_color.onnx"),
+                min(Runtime.getRuntime().availableProcessors(), 4),
+            )
+            toneColorEngine = engine
+        }
+        return engine
     }
 }

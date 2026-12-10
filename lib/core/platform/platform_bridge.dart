@@ -5,10 +5,23 @@ library;
 import 'package:flutter/services.dart';
 
 class StoredLicense {
-  const StoredLicense({required this.license, required this.email});
+  const StoredLicense({
+    required this.license,
+    required this.email,
+    required this.approved,
+    this.expiryDate,
+    this.trialExpires,
+    this.paymentStatus,
+    this.isAdmin = false,
+  });
 
   final String license;
   final String email;
+  final bool approved;
+  final int? expiryDate;
+  final int? trialExpires;
+  final String? paymentStatus;
+  final bool isAdmin;
 }
 
 class PickedTextFile {
@@ -16,6 +29,36 @@ class PickedTextFile {
 
   final String name;
   final String content;
+}
+
+class PickedWavFile {
+  const PickedWavFile({
+    required this.path,
+    required this.name,
+    required this.size,
+  });
+
+  final String path;
+  final String name;
+  final int size;
+}
+
+class PickedVideoFile {
+  const PickedVideoFile({
+    required this.name,
+    required this.size,
+    this.uri,
+    this.path,
+  });
+
+  final String name;
+  final int size;
+
+  /// `content://` or `file://` URI the renderer can open.
+  final String? uri;
+
+  /// Local copy of the picked video (preferred for playback/rendering).
+  final String? path;
 }
 
 class PlatformBridge {
@@ -42,6 +85,11 @@ class PlatformBridge {
       return StoredLicense(
         license: token,
         email: (raw?['email'] as String?) ?? '',
+        approved: raw?['approved'] == true,
+        expiryDate: (raw?['expiryDate'] as num?)?.toInt(),
+        trialExpires: (raw?['trialExpires'] as num?)?.toInt(),
+        paymentStatus: raw?['paymentStatus'] as String?,
+        isAdmin: raw?['admin'] == true,
       );
     } on PlatformException {
       return null;
@@ -53,10 +101,18 @@ class PlatformBridge {
   Future<void> saveLicense({
     required String license,
     required String email,
+    int? expiryDate,
+    int? trialExpires,
+    String? paymentStatus,
+    bool isAdmin = false,
   }) async {
     await _channel.invokeMethod<bool>('licenseSet', <String, Object?>{
       'license': license,
       'email': email,
+      if (expiryDate != null) 'expiryDate': expiryDate,
+      if (trialExpires != null) 'trialExpires': trialExpires,
+      if (paymentStatus != null) 'paymentStatus': paymentStatus,
+      'admin': isAdmin,
     });
   }
 
@@ -170,6 +226,80 @@ class PlatformBridge {
       return null;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  Future<PickedWavFile?> pickWavFile() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickWavFile');
+      if (raw == null) return null;
+      final String? path = raw['path'] as String?;
+      if (path == null || path.isEmpty) return null;
+      return PickedWavFile(
+        path: path,
+        name: '${raw['name'] ?? 'reference.wav'}',
+        size: (raw['size'] as num?)?.toInt() ?? 0,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<PickedVideoFile?> pickVideoFile() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickVideoFile');
+      if (raw == null) return null;
+      return PickedVideoFile(
+        name: '${raw['name'] ?? 'video'}',
+        size: (raw['size'] as num?)?.toInt() ?? 0,
+        uri: raw['uri'] as String?,
+        path: raw['path'] as String?,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<String?> quotaGet(String identity) async {
+    try {
+      return await _channel.invokeMethod<String>('quotaGet', <String, Object?>{
+        'identity': identity,
+      });
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<void> quotaSet(String identity, String json) async {
+    try {
+      await _channel.invokeMethod<bool>('quotaSet', <String, Object?>{
+        'identity': identity,
+        'json': json,
+      });
+    } on PlatformException {
+      // Quota stays in memory when the host cannot persist it.
+    } on MissingPluginException {
+      // Same fallback for tests and desktop builds.
+    }
+  }
+
+  Future<void> quotaClear(String identity) async {
+    try {
+      await _channel.invokeMethod<bool>('quotaClear', <String, Object?>{
+        'identity': identity,
+      });
+    } on PlatformException {
+      // Ignore.
+    } on MissingPluginException {
+      // Ignore.
     }
   }
 }

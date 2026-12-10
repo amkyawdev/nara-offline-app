@@ -1,15 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/features/about/about_page.dart';
+import 'package:nara_tts/features/payment/payment_lock.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
-import 'package:nara_tts/features/docs/docs_page.dart';
+import 'package:nara_tts/features/clone/pages/clone_page.dart';
+import 'package:nara_tts/features/clone/providers/clone_controller.dart';
+import 'package:nara_tts/features/recap/pages/recap_page.dart';
+import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/settings/settings_page.dart';
 import 'package:nara_tts/features/tts/pages/tts_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 
-/// The signed-in shell: generator, settings, docs and about.
+/// The signed-in shell: TTS, Voice Clone, Recap, Settings and About.
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.activation});
 
@@ -21,33 +26,69 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   final StudioController _studio = StudioController();
+  late final QuotaService _quota = QuotaService(
+    identity: widget.activation.email,
+    license: widget.activation.license,
+    premium: widget.activation.paymentStatus == 'approved',
+    unlimited: widget.activation.isAdmin,
+  );
+  late final CloneController _clone = CloneController(
+    studio: _studio,
+    quota: _quota,
+  );
+  late final RecapController _recap = RecapController(
+    studio: _studio,
+    quota: _quota,
+    activation: widget.activation,
+  );
   int _index = 0;
 
   @override
   void initState() {
     super.initState();
     _studio.initialise();
+    _quota.load();
   }
 
   @override
   void dispose() {
+    _clone.dispose();
+    _recap.dispose();
     _studio.dispose();
+    _quota.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    _quota.premium = widget.activation.paymentStatus == 'approved';
+    _quota.unlimited = widget.activation.isAdmin;
     final NaraPalette p = context.palette;
     final l10n = context.l10n;
     return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: <Widget>[
-          StudioScreen(controller: _studio),
-          SettingsPage(activation: widget.activation, studio: _studio),
-          const DocsPage(),
-          const AboutPage(),
-        ],
+      body: PaymentLock(
+        activation: widget.activation,
+        child: IndexedStack(
+          index: _index,
+          children: <Widget>[
+          StudioScreen(
+            controller: _studio,
+            quota: _quota,
+            activation: widget.activation,
+          ),
+          ClonePage(
+            controller: _clone,
+            activation: widget.activation,
+          ),
+          RecapPage(controller: _recap, activation: widget.activation),
+          SettingsPage(
+            activation: widget.activation,
+            studio: _studio,
+            quota: _quota,
+          ),
+            const AboutPage(),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
@@ -63,14 +104,19 @@ class _MainShellState extends State<MainShell> {
             label: l10n.generator,
           ),
           NavigationDestination(
+            icon: Icon(Icons.record_voice_over_outlined, color: p.muted),
+            selectedIcon: Icon(Icons.record_voice_over_rounded, color: p.teal),
+            label: l10n.clone,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.movie_filter_outlined, color: p.muted),
+            selectedIcon: Icon(Icons.movie_filter_rounded, color: p.teal),
+            label: l10n.recap,
+          ),
+          NavigationDestination(
             icon: Icon(Icons.settings_outlined, color: p.muted),
             selectedIcon: Icon(Icons.settings_rounded, color: p.teal),
             label: l10n.settings,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined, color: p.muted),
-            selectedIcon: Icon(Icons.menu_book_rounded, color: p.teal),
-            label: l10n.docs,
           ),
           NavigationDestination(
             icon: Icon(Icons.info_outline_rounded, color: p.muted),

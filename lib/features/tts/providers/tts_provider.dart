@@ -54,10 +54,17 @@ class StudioController extends ChangeNotifier {
   int chunkIndex = 0;
   int chunkTotal = 0;
   String? lastExportPath;
+  String? lastMp3Path;
 
   String? downloadingVoiceId;
   double downloadProgress = 0;
+  int downloadBytesReceived = 0;
+  int downloadBytesTotal = 0;
+  double downloadSpeed = 0;
+  int downloadEtaSeconds = 0;
   bool _cancelDownload = false;
+  int _lastProgressBytes = 0;
+  int _lastProgressAt = 0;
   final Set<String> _verifiedVoices = <String>{};
 
   final List<String> history = <String>[];
@@ -148,6 +155,18 @@ class StudioController extends ChangeNotifier {
     srtCues = value.contains('-->') ? _parseSrtCues(value) : <SrtCue>[];
     _replan();
     notifyListeners();
+  }
+
+  /// Plans text with the current voice for another feature (Voice Clone or
+  /// Recap) without touching the studio editor state.
+  List<PlannedChunk> planText(String value) {
+    final NaraTextPlanner? planner = _planner;
+    if (planner == null) return const <PlannedChunk>[];
+    try {
+      return planner.plan(value);
+    } on Object {
+      return const <PlannedChunk>[];
+    }
   }
 
   void setSpeed(double value) {
@@ -453,6 +472,7 @@ class StudioController extends ChangeNotifier {
         speed: 1.0,
       );
       lastExportPath = result.path;
+      lastMp3Path = null;
       String publicPath = result.path;
       try {
         publicPath = await engine.saveToDownloads(
@@ -460,8 +480,8 @@ class StudioController extends ChangeNotifier {
           displayName: result.path.split('/').last,
           mimeType: 'audio/wav',
         );
-      } on Object catch (_) {
-        // Keep the app-private path; sharing still works.
+      } on Object catch (exception) {
+        publicPath = '${result.path} (Downloads သိမ်းမရ - $exception)';
       }
       lastPublicPath = publicPath;
       notice = 'WAV ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
@@ -500,6 +520,7 @@ class StudioController extends ChangeNotifier {
         speed: 1.0,
       );
       lastExportPath = result.path;
+      lastMp3Path = null;
       String publicPath = result.path;
       try {
         publicPath = await engine.saveToDownloads(
@@ -507,8 +528,8 @@ class StudioController extends ChangeNotifier {
           displayName: result.path.split('/').last,
           mimeType: 'audio/mpeg',
         );
-      } on Object catch (_) {
-        // Keep the app-private path; sharing still works.
+      } on Object catch (exception) {
+        publicPath = '${result.path} (Downloads သိမ်းမရ - $exception)';
       }
       lastPublicPath = publicPath;
       notice = 'MP3 (128 kbps) ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
@@ -557,8 +578,10 @@ class StudioController extends ChangeNotifier {
         );
       }
       lastExportPath = result.wavPath;
+      lastMp3Path = result.mp3Path;
       String wavPublic = result.wavPath;
       String mp3Public = result.mp3Path;
+      String? saveError;
       try {
         wavPublic = await engine.saveToDownloads(
           path: result.wavPath,
@@ -570,12 +593,21 @@ class StudioController extends ChangeNotifier {
           displayName: result.mp3Path.split('/').last,
           mimeType: 'audio/mpeg',
         );
-      } on Object catch (_) {
-        // Keep the app-private paths; the files still exist.
+      } on Object catch (exception) {
+        saveError = '$exception';
+      }
+      if (saveError != null) {
+        try {
+          await engine.shareFile(result.wavPath);
+        } on Object catch (_) {
+          // The player/download buttons remain available.
+        }
       }
       lastPublicPath = 'WAV: $wavPublic\nMP3: $mp3Public';
-      notice = 'WAV + MP3 သိမ်းပြီး ($voiceLabel) — '
-          '${result.seconds.toStringAsFixed(1)} စက္ကန့်';
+      notice = saveError == null
+          ? 'WAV + MP3 သိမ်းပြီး ($voiceLabel) — '
+              '${result.seconds.toStringAsFixed(1)} စက္ကန့်'
+          : 'Downloads သိမ်းမရပါ - $saveError · Share sheet ဖွင့်ထားသည်';
     } on Object catch (exception) {
       notice = 'WAV + MP3 သိမ်း၍ မရပါ - $exception';
     } finally {
@@ -584,10 +616,55 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  /// Re-save the last generated files without consuming quota or re-rendering.
+  Future<void> saveExisting() async {
+    final String? wav = lastExportPath;
+    final String? mp3 = lastMp3Path;
+    if (wav == null && mp3 == null) {
+      notice = 'သိမ်းရန် ဖိုင် မရှိသေးပါ။ အရင် ထုတ်ပါ။';
+      notifyListeners();
+      return;
+    }
+    try {
+      final List<String> saved = <String>[];
+      if (wav != null) {
+        final bool isWav = wav.toLowerCase().endsWith('.wav');
+        saved.add(await engine.saveToDownloads(
+          path: wav,
+          displayName: wav.split('/').last,
+          mimeType: isWav ? 'audio/wav' : 'audio/mpeg',
+        ));
+      }
+      if (mp3 != null) {
+        saved.add(await engine.saveToDownloads(
+          path: mp3,
+          displayName: mp3.split('/').last,
+          mimeType: 'audio/mpeg',
+        ));
+      }
+      lastPublicPath = saved.join('\n');
+      notice = 'ဖိုင်များ Downloads သို့ သိမ်းပြီး';
+    } on Object catch (exception) {
+      notice = 'Downloads သိမ်း၍ မရပါ - $exception';
+    }
+    notifyListeners();
+  }
+
+  Future<void> shareLast() async {
+    final String? path = lastExportPath;
+    if (path != null) await engine.shareFile(path);
+  }
+
   Future<void> downloadVoice(NaraVoice next) async {
     if (downloadingVoiceId != null) return;
     downloadingVoiceId = next.id;
     downloadProgress = 0;
+    downloadBytesReceived = 0;
+    downloadBytesTotal = NaraVoice.downloadBytes;
+    downloadSpeed = 0;
+    downloadEtaSeconds = 0;
+    _lastProgressBytes = 0;
+    _lastProgressAt = 0;
     _cancelDownload = false;
     notice = null;
     notifyListeners();
@@ -596,6 +673,28 @@ class StudioController extends ChangeNotifier {
         next,
         onProgress: (VoiceDownloadProgress progress) {
           downloadProgress = progress.fraction.clamp(0, 1);
+          downloadBytesReceived = progress.receivedBytes;
+          if (progress.totalBytes > 0) downloadBytesTotal = progress.totalBytes;
+          final int now = DateTime.now().millisecondsSinceEpoch;
+          if (_lastProgressAt > 0) {
+            final int dt = now - _lastProgressAt;
+            if (dt >= 250) {
+              final double instant =
+                  (progress.receivedBytes - _lastProgressBytes) * 1000 / dt;
+              downloadSpeed = downloadSpeed == 0
+                  ? instant
+                  : downloadSpeed * 0.7 + instant * 0.3;
+              _lastProgressBytes = progress.receivedBytes;
+              _lastProgressAt = now;
+              final int remaining = downloadBytesTotal - progress.receivedBytes;
+              downloadEtaSeconds = downloadSpeed > 1
+                  ? (remaining / downloadSpeed).round()
+                  : 0;
+            }
+          } else {
+            _lastProgressBytes = progress.receivedBytes;
+            _lastProgressAt = now;
+          }
           notifyListeners();
         },
         isCancelled: () => _cancelDownload,
@@ -608,6 +707,8 @@ class StudioController extends ChangeNotifier {
     } finally {
       downloadingVoiceId = null;
       downloadProgress = 0;
+      downloadSpeed = 0;
+      downloadEtaSeconds = 0;
       notifyListeners();
     }
   }

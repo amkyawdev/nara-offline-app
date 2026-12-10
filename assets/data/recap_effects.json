@@ -1,0 +1,296 @@
+{
+  "version": 2,
+  "effects": [
+    {
+      "id": "kinetic_hook",
+      "name": "Kinetic Hook",
+      "category": "motion",
+      "type": "preset",
+      "description": "Fast punch-in on the opening line.",
+      "native_filters": [
+        "zoompan=z='min(zoom+0.0016,1.16)':d=1:s={W}x{H}:fps=30"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/kinetic_hook.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/presets/kinetic_hook.json",
+        "sha256": "6bcca53e5530e40a830b0c4a420f1360e5780b3651a2205dad12303b4c6655ab",
+        "bytes": 113,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "giant_captions",
+      "name": "Giant Captions",
+      "category": "motion",
+      "type": "preset",
+      "description": "Large, high-contrast subtitle treatment.",
+      "native_filters": [
+        "giant_captions"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/giant_captions.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/presets/giant_captions.json",
+        "sha256": "8783a133a384f1c08fc38bd687833e76dc494bc4e74e7c4dd3469171501207dc",
+        "bytes": 85,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "impact_frame",
+      "name": "Impact Frame",
+      "category": "motion",
+      "type": "preset",
+      "description": "White flash on the first beat.",
+      "native_filters": [
+        "eq=brightness=0.35:enable='between(t,0,0.12)'"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/impact_frame.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/presets/impact_frame.json",
+        "sha256": "9e7de32d14f16921acb8b391e973b94e99c8b30423ccde9a4abb22df3bec2727",
+        "bytes": 68,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "film_look",
+      "name": "Film Look",
+      "category": "cinematic",
+      "type": "lut",
+      "description": "Warm film stock with lifted blacks.",
+      "native_filters": [
+        "lut3d=file='{LUT}'"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/film_look.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/lut/film_look.cube",
+        "sha256": "f4ea41251fd07f0c35334fc41e4d90021961fde2a26f293a922bfa96b7eb6ee2",
+        "bytes": 132718,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "cinematic_colours",
+      "name": "Cinematic Colours",
+      "category": "cinematic",
+      "type": "lut",
+      "description": "Teal shadows and warm highlights.",
+      "native_filters": [
+        "lut3d=file='{LUT}'"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/cinematic_colours.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/lut/cinematic.cube",
+        "sha256": "64c4acb6c0ed92c6f0d480c2255dc7e13bad029a6be3e9de4f0258a8edd46d7e",
+        "bytes": 132718,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "title_card",
+      "name": "Title Card",
+      "category": "text_transitions",
+      "type": "preset",
+      "description": "Full title card with a dimmed background.",
+      "native_filters": [
+        "drawtext_title_card"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/title_card.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/presets/title_card.json",
+        "sha256": "39a5fea7b7467986af748243ef171d04c560cd6876a2e9c424c7a30d2aeabee6",
+        "bytes": 91,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "layer_explode",
+      "name": "Layer Explode",
+      "category": "motion",
+      "type": "onnx",
+      "description": "ONNX U-2-Netp separates the subject from a blurred background.",
+      "native_filters": [
+        "onnx_layer_explode"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/layer_explode.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/onnx/u2netp.onnx",
+        "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+        "bytes": 4574861,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "grade_slider",
+      "name": "Grade Slider",
+      "category": "editor_visual",
+      "type": "native",
+      "description": "Contrast and saturation grade.",
+      "native_filters": [
+        "eq=contrast=1.08:saturation=1.12:gamma=1.02"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/grade_slider.png",
+      "resource": null
+    },
+    {
+      "id": "day_dial",
+      "name": "Day Dial",
+      "category": "editor_visual",
+      "type": "native",
+      "description": "Day/night colour dial.",
+      "native_filters": [
+        "eq=gamma=1.10:saturation=0.92"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/day_dial.png",
+      "resource": null
+    },
+    {
+      "id": "prompt_bar",
+      "name": "Prompt Bar",
+      "category": "editor_visual",
+      "type": "native",
+      "description": "Bottom prompt bar.",
+      "native_filters": [
+        "drawtext_prompt_bar"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/prompt_bar.png",
+      "resource": null
+    },
+    {
+      "id": "comment_cta",
+      "name": "Comment CTA",
+      "category": "editor_visual",
+      "type": "native",
+      "description": "Bottom call-to-action text.",
+      "native_filters": [
+        "drawtext_comment_cta"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/comment_cta.png",
+      "resource": null
+    },
+    {
+      "id": "particle_effects",
+      "name": "Particle Effects",
+      "category": "editor_visual",
+      "type": "texture",
+      "description": "Soft bokeh particles.",
+      "native_filters": [
+        "texture_overlay:particles.png:0.30"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/particle_effects.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/textures/particles.png",
+        "sha256": "b2385824939ffc46c0dd2249280bf301d4920a48398a53c42500e7599dffc3d0",
+        "bytes": 112336,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "video_overlay",
+      "name": "Video Overlay",
+      "category": "editor_visual",
+      "type": "texture",
+      "description": "Vignette overlay.",
+      "native_filters": [
+        "texture_overlay:vignette.png:0.45"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/video_overlay.png",
+      "resource": {
+        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/textures/vignette.png",
+        "sha256": "91ddb537c83b1850683fb6320c11f78810644a757fef31374f77485f72503570",
+        "bytes": 30661,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "playing_grid",
+      "name": "Playing Grid",
+      "category": "editor_visual",
+      "type": "native",
+      "description": "Rule-of-thirds grid.",
+      "native_filters": [
+        "drawgrid=width=iw/3:height=ih/3:thickness=2:color=white@0.25"
+      ],
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": "thumbnails/playing_grid.png",
+      "resource": null
+    },
+    {
+      "id": "light_effects",
+      "name": "Light Effects",
+      "category": "light",
+      "type": "native",
+      "description": "Warm highlight lift",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "text_overlay",
+      "name": "Text Overlay",
+      "category": "text",
+      "type": "native",
+      "description": "Title and lower-third text",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "text_animation",
+      "name": "Text Animation",
+      "category": "text",
+      "type": "native",
+      "description": "Animated title text",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "jiggle_delete",
+      "name": "Jiggle Delete",
+      "category": "motion",
+      "type": "native",
+      "description": "Punchy scale accent",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "scene_transitions",
+      "name": "Scene Transitions",
+      "category": "transition",
+      "type": "native",
+      "description": "Soft scene fade",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    }
+  ]
+}

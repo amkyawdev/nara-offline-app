@@ -6,12 +6,18 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/auth/services/google_auth_service.dart';
 
 /// Registration gate: e-mail → admin approval → 6-digit code → app unlocked.
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key, required this.controller});
+  const RegisterPage({
+    super.key,
+    required this.controller,
+    this.prefillEmail,
+  });
 
   final ActivationController controller;
+  final String? prefillEmail;
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -25,6 +31,13 @@ class _RegisterPageState extends State<RegisterPage> {
   void initState() {
     super.initState();
     widget.controller.addListener(_sync);
+    final String? prefill = widget.prefillEmail;
+    if (prefill != null && prefill.trim().isNotEmpty) {
+      _email.text = prefill.trim();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _register();
+      });
+    }
   }
 
   void _sync() {
@@ -80,6 +93,10 @@ class _RegisterPageState extends State<RegisterPage> {
                   activeStep: awaitingCode ? 2 : 1,
                 ),
                 const SizedBox(height: 16),
+                if (controller.deviceLocked) ...<Widget>[
+                  _LockNotice(l: l, controller: controller),
+                  const SizedBox(height: 14),
+                ],
                 if (!awaitingCode)
                   _Card(
                     icon: Icons.alternate_email_rounded,
@@ -120,6 +137,12 @@ class _RegisterPageState extends State<RegisterPage> {
                           label: l.registerButton,
                           busy: controller.busy,
                           onPressed: _register,
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: controller.busy ? null : _googleRegister,
+                          icon: const Icon(Icons.account_circle_outlined, size: 18),
+                          label: Text(l.continueWithGoogle),
                         ),
                       ],
                     ),
@@ -229,9 +252,84 @@ class _RegisterPageState extends State<RegisterPage> {
     widget.controller.register(_email.text);
   }
 
+  Future<void> _googleRegister() async {
+    try {
+      final String? email = await GoogleAuthService().signInEmail();
+      if (email == null || !mounted) return;
+      _email.text = email;
+      _register();
+    } on Object catch (exception) {
+      if (!mounted) return;
+      final String text = '$exception';
+      final String message = text.contains('10') ||
+              text.toLowerCase().contains('developer_error')
+          ? context.l10n.googleSignInNeedsAndroidClient
+          : '${context.l10n.googleSignInFailed}: $exception';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   void _verify() {
     FocusScope.of(context).unfocus();
     widget.controller.verify(_code.text);
+  }
+}
+
+class _LockNotice extends StatelessWidget {
+  const _LockNotice({required this.l, required this.controller});
+
+  final L10n l;
+  final ActivationController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: p.goldSoft.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.gold.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.lock_outline_rounded, color: p.gold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l.deviceLockedTitle,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontWeight: FontWeight.w800,
+                    color: p.tealDeep,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l.deviceLockedBody,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 12,
+              height: 1.7,
+              color: p.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: controller.connectAdmin,
+            icon: const Icon(Icons.support_agent_rounded, size: 18),
+            label: Text(l.connectAdmin),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -1,7 +1,7 @@
 name: nara_tts
-description: "Nara Model Engine Offline"
+description: "Zero Recap Offline App — TTS, Voice Clone and Recap"
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.4+6
 
 environment:
   sdk: ^3.14.2
@@ -9,7 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  google_sign_in: ^7.2.0
   material_ui: ^1.12.0
+  record: ^7.2.0
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -22,8 +25,18 @@ flutter:
   assets:
     - assets/data/
     - assets/branding/
+    - assets/prompt_demos/
 
   fonts:
     - family: NotoSansMyanmar
       fonts:
         - asset: assets/fonts/NotoSansMyanmar.ttf
+    - family: NotoSerifMyanmar
+      fonts:
+        - asset: assets/fonts/NotoSerifMyanmar-Regular.ttf
+    - family: Padauk
+      fonts:
+        - asset: assets/fonts/Padauk-Regular.ttf
+    - family: Akkhayar
+      fonts:
+        - asset: assets/fonts/Akkhayar-Space-Regular.ttf

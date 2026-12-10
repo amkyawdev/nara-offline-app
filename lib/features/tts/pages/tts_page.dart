@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/quota/quota_service.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
@@ -12,9 +15,16 @@ import 'package:nara_tts/features/voices/voice_page.dart';
 
 /// The reading studio: type Burmese, pick a voice, listen offline.
 class StudioScreen extends StatefulWidget {
-  const StudioScreen({super.key, required this.controller});
+  const StudioScreen({
+    super.key,
+    required this.controller,
+    required this.quota,
+    required this.activation,
+  });
 
   final StudioController controller;
+  final QuotaService quota;
+  final ActivationController activation;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -65,6 +75,43 @@ class _StudioScreenState extends State<StudioScreen> {
     );
   }
 
+  Future<bool> _consumeTts() async {
+    final String text = _controller.text.trim();
+    final QuotaResult result = await widget.quota.consume(
+      QuotaFeature.tts,
+      dedupeKey: text.isEmpty ? null : '${text.hashCode}',
+    );
+    if (result.allowed) return true;
+    if (!mounted) return false;
+    final L10n l = context.l10n;
+    await showPaymentDialog(
+      context,
+      widget.activation,
+      message: '${l.quotaExhaustedBody}\n\n${l.contactAdminForMore}',
+    );
+    return false;
+  }
+
+  Future<void> _playWithQuota() async {
+    if (await _consumeTts()) {
+      await _controller.play();
+    }
+  }
+
+  Future<void> _exportWithQuota() async {
+    if (await _consumeTts()) {
+      await _controller.exportBoth();
+    }
+  }
+
+  Future<void> _download() async {
+    if (_controller.lastExportPath != null) {
+      await _controller.saveExisting();
+    } else {
+      await _exportWithQuota();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final StudioController controller = _controller;
@@ -82,6 +129,7 @@ class _StudioScreenState extends State<StudioScreen> {
                       _Header(
                         controller: controller,
                         onManageVoices: _openVoices,
+                        onExport: _download,
                       ),
                       const SizedBox(height: 16),
                       if (!controller.hasVoice)
@@ -91,8 +139,25 @@ class _StudioScreenState extends State<StudioScreen> {
                           controller: controller,
                           textField: _textField,
                         ),
-                        const SizedBox(height: 14),
-                        _ControlsCard(controller: controller),
+                        const SizedBox(height: 8),
+                        Text(
+                          widget.quota.unlimited
+                              ? '${context.l10n.quotaTitle}: '
+                                  '${context.l10n.premiumUnlimited}'
+                              : '${context.l10n.quotaTitle}: '
+                                  '${widget.quota.remaining(QuotaFeature.tts)} / '
+                                  '${widget.quota.limit(QuotaFeature.tts)}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: context.palette.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _ControlsCard(
+                          controller: controller,
+                          onPlay: _playWithQuota,
+                          onExport: _exportWithQuota,
+                        ),
                         if (controller.planned.isNotEmpty) ...<Widget>[
                           const SizedBox(height: 14),
                           _PlanCard(controller: controller),
@@ -141,10 +206,15 @@ class _OpeningView extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.controller, required this.onManageVoices});
+  const _Header({
+    required this.controller,
+    required this.onManageVoices,
+    required this.onExport,
+  });
 
   final StudioController controller;
   final VoidCallback onManageVoices;
+  final VoidCallback onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -182,6 +252,12 @@ class _Header extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              IconButton(
+                onPressed:
+                    controller.planned.isEmpty || controller.busy ? null : onExport,
+                tooltip: l.exportBoth,
+                icon: Icon(Icons.download_rounded, color: p.onTeal),
+              ),
               IconButton(
                 onPressed: onManageVoices,
                 tooltip: l.manageVoicesTooltip,
@@ -433,9 +509,15 @@ class _EditorCard extends StatelessWidget {
 }
 
 class _ControlsCard extends StatelessWidget {
-  const _ControlsCard({required this.controller});
+  const _ControlsCard({
+    required this.controller,
+    required this.onPlay,
+    required this.onExport,
+  });
 
   final StudioController controller;
+  final VoidCallback? onPlay;
+  final VoidCallback? onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +572,7 @@ class _ControlsCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: controller.canSpeak ? controller.play : null,
+                  onPressed: controller.canSpeak ? onPlay : null,
                   icon: Icon(
                     controller.speaking || controller.preparing
                         ? Icons.graphic_eq_rounded
@@ -583,7 +665,7 @@ class _ControlsCard extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed:
-                  busy || controller.planned.isEmpty ? null : controller.exportBoth,
+                  busy || controller.planned.isEmpty ? null : onExport,
               icon: controller.rendering
                   ? const SizedBox(
                       width: 15,
@@ -636,20 +718,33 @@ class _ControlsCard extends StatelessWidget {
           ],
           if (controller.lastExportPath != null) ...<Widget>[
             const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => PlayerPage(
-                      path: controller.lastExportPath!,
-                      title: l.playerTitle,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PlayerPage(
+                        path: controller.lastExportPath!,
+                        title: l.playerTitle,
+                      ),
                     ),
                   ),
+                  icon: const Icon(Icons.play_circle_outline, size: 18),
+                  label: Text(l.openPlayer),
                 ),
-                icon: const Icon(Icons.play_circle_outline, size: 18),
-                label: Text(l.openPlayer),
-              ),
+                TextButton.icon(
+                  onPressed: controller.saveExisting,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: Text(l.download),
+                ),
+                TextButton.icon(
+                  onPressed: controller.shareLast,
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: Text(l.share),
+                ),
+              ],
             ),
           ],
         ],

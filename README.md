@@ -1,41 +1,124 @@
-# Myanmar TTS App
+# Zero Recap Offline App
 
-**Nara Model Engine Offline** — a fully offline Burmese text-to-speech app for Android, powered by the Nara Mini v1 ONNX model.
+**TTS · Voice Clone · Offline Recap** — a fully offline Burmese speech and recap app for Android, powered by the Nara Mini v1 ONNX model and OpenVoice V2 tone-color ONNX.
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.50.2-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.14.2-0175C2?logo=dart)](https://dart.dev)
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android)](https://developer.android.com)
 [![Cloudflare Workers](https://img.shields.io/badge/Backend-Cloudflare_Workers-F38020?logo=cloudflare)](https://workers.cloudflare.com)
-[![ONNX Runtime](https://img.shields.io/badge/Inference-ONNX_Runtime_1.20-005CED)](https://onnxruntime.ai)
+[![ONNX Runtime](https://img.shields.io/badge/Inference-ONNX_Runtime-005CED)](https://onnxruntime.ai)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 
 <p align="center">
-  <img src="assets/branding/favicon.png" alt="Myanmar TTS App" width="112" />
+  <img src="assets/branding/favicon.png" alt="Zero Recap Offline App" width="112" />
 </p>
 
 <p align="center">
-  <b>On-device inference · 4 Burmese voices · WAV/MP3 export · SRT/TXT import · Admin-gated activation</b>
+  <b>TTS · Voice Clone · Offline Recap · Zero ONNX branding · Admin-gated activation</b>
 </p>
-(download);[https://github.com/amkyawdev/nara-offline-app/releases/download/v1.0.0/app-release.apk]
 
 ---
 
 ## Overview
 
-Myanmar TTS App turns Burmese text into natural speech **entirely on the phone**.
-After a one-time voice download, no audio or text leaves the device. The app uses
-the Nara Mini v1 encoder/decoder ONNX graphs through ONNX Runtime, renders PCM
-audio in Kotlin, and plays or exports it as WAV/MP3.
+Zero Recap Offline App turns Burmese text into natural speech, clones a reference
+voice with OpenVoice V2, and builds a narrated offline recap from a local video's
+SRT cues. Everything runs **on the phone** after the one-time model downloads.
 
-Activation is controlled by a small Cloudflare Worker and a private Telegram
-admin bot. A user registers with Gmail, the admin approves the request and sends
-a 6-digit code, and the code is bound to the first phone that activates it.
+Activation is unchanged: a Cloudflare Worker and a private Telegram admin bot
+approve the account. **The app stays locked — even offline — until the admin
+approves the account and the 6-digit code is verified.** The approved free
+allowance is:
 
-- **App name:** Myanmar TTS App
-- **Description:** Nara Model Engine Offline
+- **TTS generation:** 4
+- **Voice Clone:** 3
+- **Recap:** 1
+- **Embedded subtitles / on-device ASR:** 5 per day, payment-approved accounts only
+- **Payment-approved accounts:** unlimited TTS, Voice Clone and Recap usage
+
+A new admin approval code issues a new license and resets the free allowance.
+
+- **App name:** Zero Recap Offline App
+- **Description:** TTS, Voice Clone and offline Recap
 - **Package name:** `com.myanmar.tts`
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
+
+## What's new in 2.0
+
+### Voice Clone (offline)
+- Pick a 5–10 second 16-bit PCM WAV reference
+- Enroll it on-device with `tone_extract.onnx`
+- Nara speaks the Burmese text; `tone_color.onnx` transfers the reference timbre
+- Models download once (~150 MB), then cloning works offline
+- Timbre only: pronunciation and accent stay with Nara
+
+### Offline Recap
+- Import a local video and an SRT file, extract the video's embedded subtitles,
+  or transcribe the audio **on-device** with the Burmese ASR model
+- Select evenly spaced cues for the target recap length
+- Render an MP4 on the phone: cuts, burned subtitles, title and watermark
+- Add Nara narration mixed under the selected segments
+- Zero ONNX **Prompt Gallery** (10 presets with demo previews) and **Effects & Motion**
+- Subtitle editor: position, alignment, size, max lines, text colour, background
+  colour and opacity, plus four fonts
+- In-app video player for the source clip, prompt demos and the rendered MP4
+- Four subtitle fonts, 720 × 1280 or 1080 × 1920 output
+- Export subtitles as SRT, ASS or VTT, plus a versioned pipeline-job JSON
+- Source video is not modified; everything runs offline after the voice is installed
+- **Watermark editing is unlocked only after the payment is approved**
+- Translate the SRT cues to Burmese through the worker (ChatAnywhere free
+  text model, 10 requests/day per license)
+
+### Offline Burmese ASR
+- `freococo` Myanmar ASR ONNX (about 78 MB) downloads once and runs on the phone
+- The video's audio is decoded with MediaCodec, resampled to 16 kHz and decoded
+  with CTC into syllable timings
+- **Embedded subtitle extraction and ASR are payment-only and limited to 5
+  runs per day**; free Get Started accounts cannot use them
+- tx3g/ASS/VTT/SRT embedded tracks are read from the video; the sidecar is
+  exported as SRT, ASS or VTT
+
+### Account and device lock
+- Account page from Get Started and Settings: email, USER_ID, plan, expiry,
+  subscription, payment status, admin contact and sign out
+- One activation per device. Reinstalling the app and registering a new e-mail
+  on the same phone is blocked by the server until the admin resets the account
+  (`/reset USER_ID`). A fresh device still needs admin approval.
+
+### Zero ONNX branding
+- App icon, splash, in-app logo and the purple/lavender theme follow the
+  Zero ONNX microphone mark
+
+## Payments and subscriptions
+
+- **KBZPay:** `09677740154`
+- **Account name:** U Aung Myo Kyaw
+- **Note:** မလွှဲခင် ဖုန်းကြိုဆက်ပါ (call before transferring)
+
+User flow:
+
+1. Register in the app and note the **USER_ID** in Settings → Account.
+2. Send `/pay USER_ID` to [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot).
+3. Choose a plan, then send the payer name, receipt photo and the last 6 digits.
+4. The bot forwards the request to the admin. The admin checks KBZPay and taps
+   **Approve** or **Reject**.
+
+Plans and expiry (calculated at approval time, not payment time):
+
+| Plan | Days | Expiry |
+|---|---:|---|
+| 1 month | 30 | approval date + 30 days |
+| 6 months | 180 | approval date + 180 days |
+| 12 months | 365 | approval date + 365 days |
+
+Renewals extend from the current expiry when it is still in the future. The app
+stores `expiry_date` locally and refuses to open after it passes, even offline.
+The daily cron marks expired subscriptions, sends a Telegram warning three days
+before expiry, and the app also shows an in-app expiry dialog.
+
+Admin commands: `/payments`, `/payapprove USER_ID plan [amount]`,
+`/payreject USER_ID`, `/expiry USER_ID`.
 
 ## Features
 

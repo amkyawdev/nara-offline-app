@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "prompts": [
+    {
+      "id": "cinematic_movie_recap",
+      "name": "Cinematic Movie Recap",
+      "category": "cinematic",
+      "description": "A film-trailer style recap with warm highlights, teal shadows, and a confident voice.",
+      "language": "Burmese",
+      "duration": "5 minutes",
+      "tone": "Cinematic",
+      "subtitle_style": "Bold",
+      "example_input": "A 90-minute drama about a family returning to Yangon.",
+      "example_output": "A 5-minute recap that opens on the empty house, cuts to the family reunion, and closes on the rain-soaked street.",
+      "narration_style": "Calm, low, trailer-like; slow pauses before the final line.",
+      "visual_effects": [
+        "film_look",
+        "light_effects",
+        "title_card"
+      ],
+      "prompt": "Recap the film as a cinematic trailer: establish the setting, highlight the emotional turn, and end on the strongest image. Keep the Burmese narration calm and deliberate.",
+      "thumbnail": "prompt_demos/cinematic_movie_recap.png",
+      "demo_video": "prompt_demos/cinematic_movie_recap.mp4"
+    },
+    {
+      "id": "anime_recap",
+      "name": "Anime Recap",
+      "category": "anime",
+      "description": "Bright, fast anime episode recap with punchy captions and a playful voice.",
+      "language": "Burmese",
+      "duration": "3 minutes",
+      "tone": "Energetic",
+      "subtitle_style": "Giant",
+      "example_input": "A 24-minute anime episode with a training arc and a rival reveal.",
+      "example_output": "A 3-minute recap that opens on the rival's entrance, cuts through the training montage, and ends on the cliffhanger.",
+      "narration_style": "Bright, quick, playful; emphasize character names.",
+      "visual_effects": [
+        "kinetic_hook",
+        "giant_captions",
+        "particle_effects"
+      ],
+      "prompt": "Recap the episode with anime energy: quick hook, clear character beats, and a cliffhanger ending. Use punchy Burmese narration.",
+      "thumbnail": "prompt_demos/anime_recap.png",
+      "demo_video": "prompt_demos/anime_recap.mp4"
+    },
+    {
+      "id": "horror_recap",
+      "name": "Horror Recap",
+      "category": "horror",
+      "description": "Slow-burn horror recap with cold colour, grain, and restrained narration.",
+      "language": "Burmese",
+      "duration": "4 minutes",
+      "tone": "Suspenseful",
+      "subtitle_style": "Minimal",
+      "example_input": "A haunted-house film with a slow first act and a final reveal.",
+      "example_output": "A 4-minute recap that holds on empty rooms, teases the sound design, and reveals the entity only at the end.",
+      "narration_style": "Quiet, sparse, deliberate; leave silence around the reveal.",
+      "visual_effects": [
+        "cinematic_colours",
+        "video_overlay",
+        "scene_transitions"
+      ],
+      "prompt": "Recap the horror film with restraint: build dread, avoid spoiling the reveal, and use cold Burmese narration with long pauses.",
+      "thumbnail": "prompt_demos/horror_recap.png",
+      "demo_video": "prompt_demos/horror_recap.mp4"
+    },
+    {
+      "id": "drama_recap",
+      "name": "Drama Recap",
+      "category": "drama",
+      "description": "Character-focused drama recap with natural colour and a warm voice.",
+      "language": "Burmese",
+      "duration": "5 minutes",
+      "tone": "Emotional",
+      "subtitle_style": "Clean",
+      "example_input": "A family drama about a mother and daughter reconciling.",
+      "example_output": "A 5-minute recap centred on the two leads, their argument, and the quiet reconciliation.",
+      "narration_style": "Warm, intimate, natural; let dialogue breathe.",
+      "visual_effects": [
+        "grade_slider",
+        "day_dial",
+        "text_overlay"
+      ],
+      "prompt": "Recap the drama through character choices: set up the relationship, show the turning point, and end on the reconciliation. Use warm Burmese narration.",
+      "thumbnail": "prompt_demos/drama_recap.png",
+      "demo_video": "prompt_demos/drama_recap.mp4"
+    },
+    {
+      "id": "action_movie_recap",
+      "name": "Action Movie Recap",
+      "category": "action",
+      "description": "High-tempo action recap with impact frames, punch-ins, and a driving voice.",
+      "language": "Burmese",
+      "duration": "3 minutes",
+      "tone": "High energy",
+      "subtitle_style": "Impact",
+      "example_input": "A chase-heavy action film with three set pieces.",
+      "example_output": "A 3-minute recap that opens on the chase, links the three set pieces, and ends on the final showdown.",
+      "narration_style": "Fast, confident, percussive; short sentences.",
+      "visual_effects": [
+        "kinetic_hook",
+        "impact_frame",
+        "jiggle_delete"
+      ],
+      "prompt": "Recap the action film as a fast reel: open on the biggest set piece, connect the stakes, and end on the final hit. Keep Burmese narration short and driving.",
+      "thumbnail": "prompt_demos/action_movie_recap.png",
+      "demo_video": "prompt_demos/action_movie_recap.mp4"
+    },
+    {
+      "id": "documentary_recap",
+      "name": "Documentary Recap",
+      "category": "documentary",
+      "description": "Clear, evidence-led documentary summary with neutral colour and a measured voice.",
+      "language": "Burmese",
+      "duration": "6 minutes",
+      "tone": "Measured",
+      "subtitle_style": "Clean",
+      "example_input": "A 50-minute documentary about river pollution.",
+      "example_output": "A 6-minute summary that states the problem, shows the evidence, and closes on the response.",
+      "narration_style": "Neutral, clear, measured; explain terms briefly.",
+      "visual_effects": [
+        "grade_slider",
+        "text_overlay",
+        "playing_grid"
+      ],
+      "prompt": "Summarize the documentary: problem, evidence, response. Keep the Burmese narration neutral and explain key terms in one short clause.",
+      "thumbnail": "prompt_demos/documentary_recap.png",
+      "demo_video": "prompt_demos/documentary_recap.mp4"
+    },
+    {
+      "id": "emotional_story_recap",
+      "name": "Emotional Story Recap",
+      "category": "emotional",
+      "description": "Soft, personal story recap with warm light and a gentle voice.",
+      "language": "Burmese",
+      "duration": "4 minutes",
+      "tone": "Gentle",
+      "subtitle_style": "Soft",
+      "example_input": "A short film about a letter that arrives too late.",
+      "example_output": "A 4-minute recap that starts on the letter, holds on the reaction, and ends on the empty chair.",
+      "narration_style": "Soft, slow, close; avoid melodrama.",
+      "visual_effects": [
+        "light_effects",
+        "film_look",
+        "text_animation"
+      ],
+      "prompt": "Recap the story through small details: the letter, the reaction, the empty chair. Use gentle Burmese narration and leave room for silence.",
+      "thumbnail": "prompt_demos/emotional_story_recap.png",
+      "demo_video": "prompt_demos/emotional_story_recap.mp4"
+    },
+    {
+      "id": "youtube_summary",
+      "name": "YouTube Summary",
+      "category": "summary",
+      "description": "Fast, structured summary of a long video with chapter-like captions.",
+      "language": "Burmese",
+      "duration": "2 minutes",
+      "tone": "Informative",
+      "subtitle_style": "Bold",
+      "example_input": "A 40-minute video essay about AI tools.",
+      "example_output": "A 2-minute summary with three chapters and a one-line takeaway.",
+      "narration_style": "Upbeat, clear, structured; signpost each chapter.",
+      "visual_effects": [
+        "kinetic_hook",
+        "text_overlay",
+        "comment_cta"
+      ],
+      "prompt": "Summarize the video in three chapters with a one-line takeaway. Use upbeat Burmese narration and clear chapter captions.",
+      "thumbnail": "prompt_demos/youtube_summary.png",
+      "demo_video": "prompt_demos/youtube_summary.mp4"
+    },
+    {
+      "id": "short_form_recap",
+      "name": "Short-form Recap",
+      "category": "short_form",
+      "description": "Vertical, 60-second recap with giant captions and a hook in the first second.",
+      "language": "Burmese",
+      "duration": "1 minute",
+      "tone": "Punchy",
+      "subtitle_style": "Giant",
+      "example_input": "A 20-minute vlog about a street-food trip.",
+      "example_output": "A 60-second vertical recap that opens on the first bite and ends on the bill.",
+      "narration_style": "Fast, punchy, first-person; one idea per line.",
+      "visual_effects": [
+        "kinetic_hook",
+        "giant_captions",
+        "particle_effects"
+      ],
+      "prompt": "Make a 60-second vertical recap: hook in the first second, three quick beats, and a final punchline. Use fast Burmese narration.",
+      "thumbnail": "prompt_demos/short_form_recap.png",
+      "demo_video": "prompt_demos/short_form_recap.mp4"
+    },
+    {
+      "id": "educational_recap",
+      "name": "Educational Recap",
+      "category": "educational",
+      "description": "Step-by-step educational recap with diagrams-friendly overlays and a clear voice.",
+      "language": "Burmese",
+      "duration": "5 minutes",
+      "tone": "Clear",
+      "subtitle_style": "Clean",
+      "example_input": "A 30-minute lesson on photosynthesis.",
+      "example_output": "A 5-minute recap with three steps, one example, and a recap question.",
+      "narration_style": "Clear, patient, step-by-step; pause between steps.",
+      "visual_effects": [
+        "grade_slider",
+        "text_overlay",
+        "playing_grid"
+      ],
+      "prompt": "Recap the lesson in three steps with one example and a closing question. Use clear Burmese narration and pause between steps.",
+      "thumbnail": "prompt_demos/educational_recap.png",
+      "demo_video": "prompt_demos/educational_recap.mp4"
+    }
+  ]
+}

@@ -19,18 +19,43 @@ class ApiResult {
     this.license,
     this.userId,
     this.requestId,
+    this.plan,
+    this.expiryDate,
+    this.daysLeft,
+    this.subscriptionStatus,
+    this.paymentStatus,
+    this.code,
+    this.trialExpires,
+    this.trialExpired = false,
+    this.amount,
+    this.paymentToken,
+    this.admin = false,
   });
 
   final bool ok;
 
   /// Machine status: `pending`, `active`, `approved`, `wrong_code`,
-  /// `fake_email`, `offline`, ...
+  /// `fake_email`, `offline`, `expired`, ...
   final String status;
   final String? message;
   final String? email;
   final String? license;
   final int? userId;
   final String? requestId;
+  final String? plan;
+  final int? expiryDate;
+  final int? daysLeft;
+  final String? subscriptionStatus;
+  final String? paymentStatus;
+  final String? code;
+  final int? trialExpires;
+  final bool trialExpired;
+  final int? amount;
+  final String? paymentToken;
+  final bool admin;
+
+  bool get expired =>
+      status == 'expired' || subscriptionStatus == 'expired' || trialExpired;
 
   factory ApiResult.fromMap(Map<String, Object?> map, {required bool ok}) {
     final Object? rawUserId = map['userId'];
@@ -42,6 +67,22 @@ class ApiResult {
       license: map['license'] == null ? null : '${map['license']}',
       userId: rawUserId is num ? rawUserId.toInt() : int.tryParse('$rawUserId'),
       requestId: map['requestId'] == null ? null : '${map['requestId']}',
+      plan: map['plan'] == null ? null : '${map['plan']}',
+      expiryDate: (map['expiryDate'] as num?)?.toInt(),
+      daysLeft: (map['daysLeft'] as num?)?.toInt(),
+      subscriptionStatus: map['subscriptionStatus'] == null
+          ? null
+          : '${map['subscriptionStatus']}',
+      paymentStatus:
+          map['paymentStatus'] == null ? null : '${map['paymentStatus']}',
+      code: map['code'] == null ? null : '${map['code']}',
+      trialExpires: (map['trialExpires'] as num?)?.toInt(),
+      trialExpired: map['trialExpired'] == true,
+      amount: (map['amount'] as num?)?.toInt(),
+      paymentToken: map['paymentToken'] == null
+          ? null
+          : '${map['paymentToken']}',
+      admin: map['admin'] == true,
     );
   }
 
@@ -103,6 +144,10 @@ class ActivationApi {
         'email': email,
         if (license != null && license.isNotEmpty) 'license': license,
       });
+
+  /// Whether this device already used an activation (anti-reinstall lock).
+  Future<ApiResult> deviceStatus({required String deviceId}) =>
+      _post('/api/device', <String, Object?>{'deviceId': deviceId});
 
   Future<ApiResult> _post(String path, Map<String, Object?> body) async {
     final HttpClient client = HttpClient()
