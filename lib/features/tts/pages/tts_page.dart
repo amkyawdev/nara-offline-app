@@ -141,9 +141,12 @@ class _StudioScreenState extends State<StudioScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '${context.l10n.quotaTitle}: '
-                          '${widget.quota.remaining(QuotaFeature.tts)} / '
-                          '${widget.quota.limit(QuotaFeature.tts)}',
+                          widget.quota.unlimited
+                              ? '${context.l10n.quotaTitle}: '
+                                  '${context.l10n.premiumUnlimited}'
+                              : '${context.l10n.quotaTitle}: '
+                                  '${widget.quota.remaining(QuotaFeature.tts)} / '
+                                  '${widget.quota.limit(QuotaFeature.tts)}',
                           style: TextStyle(
                             fontSize: 11.5,
                             color: context.palette.muted,

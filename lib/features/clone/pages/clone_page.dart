@@ -92,7 +92,9 @@ class _ClonePageState extends State<ClonePage> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${l.quotaTitle} — ${l.clone}: $remaining / ${c.quota.limit(QuotaFeature.clone)}',
+              c.quota.unlimited
+                  ? '${l.quotaTitle} — ${l.premiumUnlimited}'
+                  : '${l.quotaTitle} — ${l.clone}: $remaining / ${c.quota.limit(QuotaFeature.clone)}',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 12.5,

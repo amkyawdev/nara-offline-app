@@ -159,7 +159,9 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${l.quotaTitle} — ${l.recap}: $remaining / ${c.quota.limit(QuotaFeature.recap)}',
+              c.quota.unlimited
+                  ? '${l.quotaTitle} — ${l.premiumUnlimited}'
+                  : '${l.quotaTitle} — ${l.recap}: $remaining / ${c.quota.limit(QuotaFeature.recap)}',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 12.5,
