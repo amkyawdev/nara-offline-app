@@ -198,8 +198,7 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _liveCard(NaraPalette p, L10n l) {
-    final List<SrtCue> cues =
-        c.selectedCues.isNotEmpty ? c.selectedCues : c.cues;
+    final List<SrtCue> cues = c.cues;
     final String fallback = cues.isNotEmpty
         ? cues.first.text
         : (c.script.isNotEmpty
@@ -216,6 +215,8 @@ class _RecapPageState extends State<RecapPage> {
             contentUri: c.videoUri,
             sourceWidth: c.videoWidth,
             sourceHeight: c.videoHeight,
+            outputWidth: c.resolution.width,
+            outputHeight: c.resolution.height,
             cues: cues,
             fallbackText: fallback,
             title: c.title,
@@ -772,7 +773,7 @@ class _RecapPageState extends State<RecapPage> {
           children: <Widget>[
             Expanded(child: _title(l, l.cueEditor)),
             Text(
-              '${index + 1} / ${c.selectedCues.length}',
+              '${index + 1} / ${c.cues.length}',
               style: TextStyle(fontSize: 11, color: p.muted),
             ),
           ],
@@ -784,7 +785,7 @@ class _RecapPageState extends State<RecapPage> {
           index: index,
           cue: cue,
           myanmar: l.isMyanmar,
-          onText: (String value) => c.updateSelectedCueText(index, value),
+          onText: (String value) => c.updateCueText(index, value),
         ),
       ],
     );

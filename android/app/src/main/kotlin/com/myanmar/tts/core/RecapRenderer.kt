@@ -361,15 +361,25 @@ class RecapRenderer(private val context: Context) {
             )
         }
 
+        // Scale the video into the output frame first, then draw the overlays
+        // in output coordinates so a bottom subtitle stays at the bottom even
+        // when a landscape clip is letterboxed into a portrait output.
+        effects.add(
+            Presentation.createForWidthAndHeight(
+                request.width,
+                request.height,
+                Presentation.LAYOUT_SCALE_TO_FIT,
+            ),
+        )
         val overlays = buildOverlayBitmaps(
             request = request,
             segment = segment,
             index = index,
             font = font,
-            overlayW = overlayW,
-            overlayH = overlayH,
-            k = k,
-            outScale = outScale,
+            overlayW = request.width,
+            overlayH = request.height,
+            k = 1f,
+            outScale = 1f,
         )
         if (overlays.base != null) {
             effects.add(
@@ -398,13 +408,6 @@ class RecapRenderer(private val context: Context) {
                 ),
             )
         }
-        effects.add(
-            Presentation.createForWidthAndHeight(
-                request.width,
-                request.height,
-                Presentation.LAYOUT_SCALE_TO_FIT,
-            ),
-        )
         return effects
     }
 

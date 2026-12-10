@@ -24,6 +24,8 @@ class RecapLivePreview extends StatefulWidget {
     this.contentUri,
     required this.sourceWidth,
     required this.sourceHeight,
+    required this.outputWidth,
+    required this.outputHeight,
     required this.cues,
     required this.fallbackText,
     required this.title,
@@ -58,6 +60,8 @@ class RecapLivePreview extends StatefulWidget {
   final String? contentUri;
   final int sourceWidth;
   final int sourceHeight;
+  final int outputWidth;
+  final int outputHeight;
   final List<SrtCue> cues;
   final String fallbackText;
   final String title;
@@ -206,6 +210,9 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   }
 
   double get _aspect {
+    if (widget.outputWidth > 0 && widget.outputHeight > 0) {
+      return widget.outputWidth / widget.outputHeight;
+    }
     final VideoPlayerController? c = _controller;
     if (c != null && c.value.isInitialized && c.value.aspectRatio > 0) {
       return c.value.aspectRatio;

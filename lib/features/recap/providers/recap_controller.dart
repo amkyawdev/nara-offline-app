@@ -116,25 +116,27 @@ class RecapController extends ChangeNotifier {
   int get selectedCount => selectedCues.length;
 
   SrtCue? get currentCue {
-    if (currentCueIndex != null && currentCueIndex! < selectedCues.length) {
-      return selectedCues[currentCueIndex!];
+    if (currentCueIndex != null && currentCueIndex! < cues.length) {
+      return cues[currentCueIndex!];
     }
-    return selectedCues.isNotEmpty ? selectedCues.first : null;
+    return cues.isNotEmpty ? cues.first : null;
   }
 
   int get currentCueSelectedIndex {
-    if (currentCueIndex != null && currentCueIndex! < selectedCues.length) {
+    if (currentCueIndex != null && currentCueIndex! < cues.length) {
       return currentCueIndex!;
     }
-    return selectedCues.isEmpty ? -1 : 0;
+    return cues.isEmpty ? -1 : 0;
   }
 
   /// Called by the live player. Only notifies when the active cue changes.
+  /// The active cue is looked up in the full uploaded SRT/TXT list so the live
+  /// view follows the movie's own subtitle timings.
   void setCurrentPosition(int ms) {
     currentPositionMs = ms;
     int? active;
-    for (var i = 0; i < selectedCues.length; i++) {
-      final SrtCue cue = selectedCues[i];
+    for (var i = 0; i < cues.length; i++) {
+      final SrtCue cue = cues[i];
       if (ms >= cue.startMs && ms <= cue.endMs) {
         active = i;
         break;
