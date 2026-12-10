@@ -78,9 +78,23 @@ class RecapController extends ChangeNotifier {
   SubtitleFormat subtitleFormat = SubtitleFormat.srt;
   String subtitleAnimation = 'fade';
 
+  /// Normalised centre positions for the touch layout. `-1` keeps the
+  /// position/alignment dropdown behaviour.
+  double subtitleX = -1;
+  double subtitleY = -1;
+  double subtitleScale = 1;
+  double titleX = -1;
+  double titleY = -1;
+  double titleScale = 1;
+  double watermarkX = -1;
+  double watermarkY = -1;
+  double watermarkScale = 1;
+  String layoutTarget = 'subtitle';
+
   double renderProgress = 0;
   String renderStage = '';
   bool translating = false;
+  String translateModel = 'gpt-5.4-mini';
   final TranslationService _translation = TranslationService();
   bool asrReady = false;
   bool asrDownloading = false;
@@ -292,6 +306,7 @@ class RecapController extends ChangeNotifier {
         email: email,
         license: license,
         texts: cues.map((SrtCue cue) => cue.text).toList(growable: false),
+        model: translateModel,
       );
       cues = cues
           .asMap()
@@ -495,6 +510,74 @@ class RecapController extends ChangeNotifier {
 
   void setSubtitleAnimation(String value) {
     subtitleAnimation = value;
+    notifyListeners();
+  }
+
+  void setLayoutTarget(String value) {
+    layoutTarget = value;
+    notifyListeners();
+  }
+
+  void setTranslateModel(String value) {
+    translateModel = value;
+    notifyListeners();
+  }
+
+  /// Update the touch layout for `subtitle`, `title` or `watermark`.
+  /// `x`/`y` are normalised centres (0..1); `scale` multiplies the font size.
+  void setLayout(
+    String element, {
+    double? x,
+    double? y,
+    double? scale,
+  }) {
+    switch (element) {
+      case 'title':
+        if (x != null) titleX = x.clamp(0.0, 1.0);
+        if (y != null) titleY = y.clamp(0.0, 1.0);
+        if (scale != null) titleScale = scale.clamp(0.5, 3.0);
+      case 'watermark':
+        if (x != null) watermarkX = x.clamp(0.0, 1.0);
+        if (y != null) watermarkY = y.clamp(0.0, 1.0);
+        if (scale != null) watermarkScale = scale.clamp(0.5, 3.0);
+      default:
+        if (x != null) subtitleX = x.clamp(0.0, 1.0);
+        if (y != null) subtitleY = y.clamp(0.0, 1.0);
+        if (scale != null) subtitleScale = scale.clamp(0.5, 3.0);
+    }
+    notifyListeners();
+  }
+
+  void resetLayout(String element) {
+    setLayout(element, x: -1, y: -1, scale: 1);
+  }
+
+  void updateCueText(int index, String text) {
+    if (index < 0 || index >= cues.length) return;
+    final SrtCue cue = cues[index];
+    cues = List<SrtCue>.of(cues)
+      ..[index] = SrtCue(
+        index: cue.index,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+        text: text,
+      );
+    _selectCues();
+    notifyListeners();
+  }
+
+  void updateCueTiming(int index, int startMs, int endMs) {
+    if (index < 0 || index >= cues.length) return;
+    final SrtCue cue = cues[index];
+    final int start = startMs.clamp(0, 1 << 30);
+    cues = List<SrtCue>.of(cues)
+      ..[index] = SrtCue(
+        index: cue.index,
+        startMs: start,
+        endMs: endMs.clamp(start + 100, 1 << 30),
+        text: cue.text,
+      );
+    _selectCues();
     notifyListeners();
   }
 
@@ -784,6 +867,15 @@ class RecapController extends ChangeNotifier {
       sourceHeight: videoHeight,
       sourceHasAudio: videoHasAudio,
       subtitleAnimation: animation ?? subtitleAnimation,
+      subtitleX: subtitleX,
+      subtitleY: subtitleY,
+      subtitleScale: subtitleScale,
+      titleX: titleX,
+      titleY: titleY,
+      titleScale: titleScale,
+      watermarkX: watermarkX,
+      watermarkY: watermarkY,
+      watermarkScale: watermarkScale,
       effects: effects,
     );
   }

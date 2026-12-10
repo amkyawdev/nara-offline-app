@@ -419,6 +419,17 @@ class L10n {
   String get processingScript => t('Processing script', 'Processing script');
   String get previewAutoFit => t('မူရင်း အချိုး အလိုအလျောက်', 'Auto-fit original ratio');
   String get edit => t('ပြင်မည်', 'Edit');
+  String get layoutTarget => t('ရွှေ့မည့်အရာ', 'Move');
+  String get layoutSubtitle => t('စာတန်းထိုး', 'Subtitle');
+  String get layoutTitle => t('ခေါင်းစဉ်', 'Title');
+  String get layoutWatermark => 'Watermark';
+  String get touchHint => t(
+        'ဗီဒီယိုပေါ်မှာ ဖိဆွဲပြီး ရွှေ့ပါ · နှစ်ချောင်းနဲ့ ချုံ့/ချဲ့ပါ',
+        'Drag on the video to move · pinch to resize',
+      );
+  String get resetLayout => t('ပြန်လည်', 'Reset');
+  String get cueEditor => t('စာတန်းထိုး တစ်ကြောင်းချင်း', 'Cue editor');
+  String get translateModel => t('ဘာသာပြန် မော်ဒယ်', 'Translate model');
   String get subtitleSample =>
       t('ဤနေရာတွင် စာတန်းထိုး ပေါ်ပါမည်', 'Subtitle preview appears here');
   List<String> get processingStages => isMyanmar

@@ -38,6 +38,8 @@ class _RecapPageState extends State<RecapPage> {
       TextEditingController(text: widget.controller.watermark);
   final FocusNode _titleFocus = FocusNode();
   final FocusNode _watermarkFocus = FocusNode();
+  bool _promptsOpen = false;
+  bool _effectsOpen = false;
 
   RecapController get c => widget.controller;
 
@@ -224,6 +226,19 @@ class _RecapPageState extends State<RecapPage> {
         backgroundOpacity: c.backgroundOpacity,
         fontFamily: c.font.family,
         animation: c.subtitleAnimation,
+        subtitleX: c.subtitleX,
+        subtitleY: c.subtitleY,
+        subtitleScale: c.subtitleScale,
+        titleX: c.titleX,
+        titleY: c.titleY,
+        titleScale: c.titleScale,
+        watermarkX: c.watermarkX,
+        watermarkY: c.watermarkY,
+        watermarkScale: c.watermarkScale,
+        layoutTarget: c.layoutTarget,
+        onLayout: (String element, double? x, double? y, double? scale) =>
+            c.setLayout(element, x: x, y: y, scale: scale),
+        onLayoutTarget: c.setLayoutTarget,
         onEditSubtitles: () => _openSubtitleEditor(p, l),
         onOpenFull: () => _openVideo(
           filePath: c.videoPath,
@@ -375,6 +390,34 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
           const SizedBox(height: 8),
+          if (c.cues.isNotEmpty) ...<Widget>[
+            _dropdown(
+              p: p,
+              label: l.translateModel,
+              value: c.translateModel,
+              items: const <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                    value: 'gpt-5.4-mini', child: Text('gpt-5.4-mini')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-5-mini', child: Text('gpt-5-mini')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-5.4-nano', child: Text('gpt-5.4-nano')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-5.4', child: Text('gpt-5.4')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-4.1-mini', child: Text('gpt-4.1-mini')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-4o-mini', child: Text('gpt-4o-mini')),
+                DropdownMenuItem<String>(
+                    value: 'deepseek-v4.1-flash',
+                    child: Text('deepseek-v4.1-flash')),
+                DropdownMenuItem<String>(
+                    value: 'deepseek-v4-pro', child: Text('deepseek-v4-pro')),
+              ],
+              onChanged: c.busy || c.translating ? null : c.setTranslateModel,
+            ),
+            const SizedBox(height: 8),
+          ],
           if (c.cues.isNotEmpty)
             SizedBox(
               width: double.infinity,
@@ -610,6 +653,8 @@ class _RecapPageState extends State<RecapPage> {
                         ],
                       ),
                       const SizedBox(height: 8),
+                      _cueEditor(p, l),
+                      const SizedBox(height: 14),
                       ..._subtitleControls(p, l),
                     ],
                   );
@@ -619,6 +664,34 @@ class _RecapPageState extends State<RecapPage> {
           },
         );
       },
+    );
+  }
+
+  Widget _cueEditor(NaraPalette p, L10n l) {
+    if (c.cues.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(child: _title(l, l.cueEditor)),
+            Text(
+              '${c.cues.length}',
+              style: TextStyle(fontSize: 11, color: p.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        for (var i = 0; i < c.cues.length; i++)
+          _CueTile(
+            key: ValueKey<int>(i),
+            p: p,
+            index: i,
+            cue: c.cues[i],
+            myanmar: l.isMyanmar,
+            onText: (String value) => c.updateCueText(i, value),
+          ),
+      ],
     );
   }
 
@@ -797,43 +870,60 @@ class _RecapPageState extends State<RecapPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _title(l, l.promptGallery),
-          const SizedBox(height: 4),
-          Text(
-            c.selectedPrompt?.prompt ?? l.promptHint,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 11.5,
-              height: 1.55,
-              color: p.muted,
+          InkWell(
+            onTap: () => setState(() => _promptsOpen = !_promptsOpen),
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              children: <Widget>[
+                Expanded(child: _title(l, l.promptGallery)),
+                Icon(
+                  _promptsOpen
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  color: p.muted,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 166,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: c.prompts.length,
-              separatorBuilder: (BuildContext _, int __) => const SizedBox(width: 10),
-              itemBuilder: (BuildContext context, int index) {
-                final RecapPrompt prompt = c.prompts[index];
-                return _PromptTile(
-                  p: p,
-                  prompt: prompt,
-                  selected: prompt.id == c.selectedPromptId,
-                  onTap: c.busy ? null : () => c.selectPrompt(prompt.id),
-                  onPreview: c.busy || prompt.demoVideo == null
-                      ? null
-                      : () => _openVideo(
-                            assetPath: 'assets/${prompt.demoVideo}',
-                            title: prompt.name,
-                          ),
-                );
-              },
+          if (_promptsOpen) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              c.selectedPrompt?.prompt ?? l.promptHint,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 11.5,
+                height: 1.55,
+                color: p.muted,
+              ),
             ),
-          ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 166,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: c.prompts.length,
+                separatorBuilder: (BuildContext _, int __) =>
+                    const SizedBox(width: 10),
+                itemBuilder: (BuildContext context, int index) {
+                  final RecapPrompt prompt = c.prompts[index];
+                  return _PromptTile(
+                    p: p,
+                    prompt: prompt,
+                    selected: prompt.id == c.selectedPromptId,
+                    onTap: c.busy ? null : () => c.selectPrompt(prompt.id),
+                    onPreview: c.busy || prompt.demoVideo == null
+                        ? null
+                        : () => _openVideo(
+                              assetPath: 'assets/${prompt.demoVideo}',
+                              title: prompt.name,
+                            ),
+                  );
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -846,44 +936,57 @@ class _RecapPageState extends State<RecapPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(child: _title(l, l.effectsMotion)),
-              Text(
-                '${l.effectsSelected}: ${c.selectedEffectIds.length}',
-                style: TextStyle(fontSize: 11, color: p.muted),
-              ),
-            ],
+          InkWell(
+            onTap: () => setState(() => _effectsOpen = !_effectsOpen),
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              children: <Widget>[
+                Expanded(child: _title(l, l.effectsMotion)),
+                Text(
+                  '${l.effectsSelected}: ${c.selectedEffectIds.length}',
+                  style: TextStyle(fontSize: 11, color: p.muted),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  _effectsOpen
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  color: p.muted,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: available.map((RecapEffect effect) {
-              final bool selected = c.selectedEffectIds.contains(effect.id);
-              return FilterChip(
-                label: Text(
-                  effect.name,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    color: selected ? p.tealDeep : p.ink,
+          if (_effectsOpen) ...<Widget>[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: available.map((RecapEffect effect) {
+                final bool selected = c.selectedEffectIds.contains(effect.id);
+                return FilterChip(
+                  label: Text(
+                    effect.name,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      color: selected ? p.tealDeep : p.ink,
+                    ),
                   ),
-                ),
-                selected: selected,
-                onSelected: c.busy ? null : (_) => c.toggleEffect(effect.id),
-                selectedColor: p.teal.withValues(alpha: 0.18),
-                checkmarkColor: p.teal,
-                backgroundColor: p.ink.withValues(alpha: 0.03),
-                side: BorderSide(
-                  color: selected
-                      ? p.teal.withValues(alpha: 0.55)
-                      : p.ink.withValues(alpha: 0.08),
-                ),
-                showCheckmark: true,
-              );
-            }).toList(growable: false),
-          ),
+                  selected: selected,
+                  onSelected: c.busy ? null : (_) => c.toggleEffect(effect.id),
+                  selectedColor: p.teal.withValues(alpha: 0.18),
+                  checkmarkColor: p.teal,
+                  backgroundColor: p.ink.withValues(alpha: 0.03),
+                  side: BorderSide(
+                    color: selected
+                        ? p.teal.withValues(alpha: 0.55)
+                        : p.ink.withValues(alpha: 0.08),
+                  ),
+                  showCheckmark: true,
+                );
+              }).toList(growable: false),
+            ),
+          ],
         ],
       ),
     );
@@ -1472,6 +1575,109 @@ class _ProcessingScriptState extends State<_ProcessingScript>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// One editable SRT cue. The controller keeps its own text so the list can
+/// rebuild on every keystroke without losing the cursor.
+class _CueTile extends StatefulWidget {
+  const _CueTile({
+    super.key,
+    required this.p,
+    required this.index,
+    required this.cue,
+    required this.myanmar,
+    required this.onText,
+  });
+
+  final NaraPalette p;
+  final int index;
+  final SrtCue cue;
+  final bool myanmar;
+  final ValueChanged<String> onText;
+
+  @override
+  State<_CueTile> createState() => _CueTileState();
+}
+
+class _CueTileState extends State<_CueTile> {
+  late final TextEditingController _text =
+      TextEditingController(text: widget.cue.text);
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(covariant _CueTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focus.hasFocus && _text.text != widget.cue.text) {
+      _text.text = widget.cue.text;
+    }
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  String _time(int ms) {
+    final int seconds = ms ~/ 1000;
+    final int minutes = seconds ~/ 60;
+    final int rest = seconds % 60;
+    return '$minutes:${rest.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = widget.p;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      decoration: BoxDecoration(
+        color: p.ink.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.ink.withValues(alpha: 0.07)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(
+                '#${widget.index + 1}',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.teal,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${_time(widget.cue.startMs)} → ${_time(widget.cue.endMs)}',
+                style: TextStyle(fontSize: 10.5, color: p.muted),
+              ),
+            ],
+          ),
+          TextField(
+            controller: _text,
+            focusNode: _focus,
+            minLines: 1,
+            maxLines: 3,
+            style: TextStyle(
+              fontFamily: widget.myanmar ? kMyanmarFont : null,
+              fontSize: 12.5,
+              height: 1.5,
+            ),
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              hintText: 'Subtitle text',
+            ),
+            onChanged: widget.onText,
+          ),
+        ],
+      ),
     );
   }
 }

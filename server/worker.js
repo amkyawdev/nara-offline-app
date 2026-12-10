@@ -29,6 +29,18 @@ const PENDING_REUSE_MS = 12 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT = 5;
 const DEFAULT_CODE_MINUTES = 30;
+
+// Free ChatAnywhere text models that may be selected for subtitle translation.
+const TRANSLATE_MODELS = new Set([
+  'gpt-5.4-mini',
+  'gpt-5-mini',
+  'gpt-5.4-nano',
+  'gpt-5.4',
+  'gpt-4.1-mini',
+  'gpt-4o-mini',
+  'deepseek-v4.1-flash',
+  'deepseek-v4-pro',
+]);
 const MAX_CODE_MINUTES = 24 * 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -260,6 +272,11 @@ async function handleTranslate(request, env) {
     );
   }
 
+  const requestedModel = String(body.model || '').trim();
+  const model = TRANSLATE_MODELS.has(requestedModel)
+    ? requestedModel
+    : (env.CHATANYWHERE_MODEL || 'gpt-5.4-mini');
+
   const day = new Date().toISOString().slice(0, 10);
   const key = `translate:${row.user_id}:${day}`;
   const count = Number(await env.NARA_KV.get(key)) || 0;
@@ -282,7 +299,7 @@ async function handleTranslate(request, env) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: env.CHATANYWHERE_MODEL || 'gpt-5.4-mini',
+        model,
         messages: [
           {
             role: 'system',
@@ -317,7 +334,7 @@ async function handleTranslate(request, env) {
     );
   }
   await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
-  return json({ ok: true, translations, count: count + 1, limit: 10 });
+  return json({ ok: true, translations, model, count: count + 1, limit: 10 });
 }
 
 async function handleDeviceStatus(request, env) {

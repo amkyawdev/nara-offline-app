@@ -670,6 +670,15 @@ class NaraEngine(private val context: Context) :
             sourceHeight = (args["sourceHeight"] as? Number)?.toInt() ?: 0,
             sourceHasAudio = args["sourceHasAudio"] as? Boolean ?: true,
             subtitleAnimation = args["subtitleAnimation"] as? String ?: "fade",
+            subtitleX = (args["subtitleX"] as? Number)?.toFloat() ?: -1f,
+            subtitleY = (args["subtitleY"] as? Number)?.toFloat() ?: -1f,
+            subtitleScale = (args["subtitleScale"] as? Number)?.toFloat() ?: 1f,
+            titleX = (args["titleX"] as? Number)?.toFloat() ?: -1f,
+            titleY = (args["titleY"] as? Number)?.toFloat() ?: -1f,
+            titleScale = (args["titleScale"] as? Number)?.toFloat() ?: 1f,
+            watermarkX = (args["watermarkX"] as? Number)?.toFloat() ?: -1f,
+            watermarkY = (args["watermarkY"] as? Number)?.toFloat() ?: -1f,
+            watermarkScale = (args["watermarkScale"] as? Number)?.toFloat() ?: 1f,
             effects = (args["effects"] as? List<*>)?.mapNotNull { it as? String }
                 ?: emptyList(),
             onProgress = { percent, stage ->

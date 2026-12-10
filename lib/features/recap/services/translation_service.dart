@@ -19,6 +19,7 @@ class TranslationService {
     required String email,
     required String license,
     required List<String> texts,
+    String? model,
   }) async {
     final HttpClient client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
@@ -30,6 +31,7 @@ class TranslationService {
         'email': email,
         'license': license,
         'texts': texts,
+        if (model != null && model.isNotEmpty) 'model': model,
       }));
       final HttpClientResponse response = await request.close();
       final String payload = await response.transform(utf8.decoder).join();

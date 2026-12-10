@@ -37,6 +37,18 @@ class RecapLivePreview extends StatefulWidget {
     required this.backgroundOpacity,
     required this.fontFamily,
     required this.animation,
+    required this.subtitleX,
+    required this.subtitleY,
+    required this.subtitleScale,
+    required this.titleX,
+    required this.titleY,
+    required this.titleScale,
+    required this.watermarkX,
+    required this.watermarkY,
+    required this.watermarkScale,
+    required this.layoutTarget,
+    required this.onLayout,
+    required this.onLayoutTarget,
     required this.onEditSubtitles,
     required this.onOpenFull,
   });
@@ -58,6 +70,19 @@ class RecapLivePreview extends StatefulWidget {
   final double backgroundOpacity;
   final String fontFamily;
   final String animation;
+  final double subtitleX;
+  final double subtitleY;
+  final double subtitleScale;
+  final double titleX;
+  final double titleY;
+  final double titleScale;
+  final double watermarkX;
+  final double watermarkY;
+  final double watermarkScale;
+  final String layoutTarget;
+  final void Function(String element, double? x, double? y, double? scale)
+      onLayout;
+  final ValueChanged<String> onLayoutTarget;
   final VoidCallback onEditSubtitles;
   final VoidCallback onOpenFull;
 
@@ -77,6 +102,10 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   late final AnimationController _wave;
   String _activeText = '';
   int _visibleChars = 0;
+  Offset _gestureStart = Offset.zero;
+  double _startX = 0;
+  double _startY = 0;
+  double _startScale = 1;
 
   @override
   void initState() {
@@ -244,6 +273,60 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     }
   }
 
+  double _effectiveX(String element) {
+    if (element == 'title') return widget.titleX >= 0 ? widget.titleX : 0.5;
+    if (element == 'watermark') {
+      return widget.watermarkX >= 0 ? widget.watermarkX : 0.88;
+    }
+    if (widget.subtitleX >= 0) return widget.subtitleX;
+    return switch (widget.subtitleAlign) {
+      'left' => 0.2,
+      'right' => 0.8,
+      _ => 0.5,
+    };
+  }
+
+  double _effectiveY(String element) {
+    if (element == 'title') return widget.titleY >= 0 ? widget.titleY : 0.1;
+    if (element == 'watermark') {
+      return widget.watermarkY >= 0 ? widget.watermarkY : 0.07;
+    }
+    if (widget.subtitleY >= 0) return widget.subtitleY;
+    return switch (widget.subtitlePosition) {
+      'top' => 0.14,
+      'middle' => 0.5,
+      _ => 0.88,
+    };
+  }
+
+  double _effectiveScale(String element) {
+    if (element == 'title') return widget.titleScale;
+    if (element == 'watermark') return widget.watermarkScale;
+    return widget.subtitleScale;
+  }
+
+  void _onScaleStart(ScaleStartDetails details) {
+    _gestureStart = details.focalPoint;
+    _startX = _effectiveX(widget.layoutTarget);
+    _startY = _effectiveY(widget.layoutTarget);
+    _startScale = _effectiveScale(widget.layoutTarget);
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails details, double width, double height) {
+    if (width <= 0 || height <= 0) return;
+    final double dx = details.focalPoint.dx - _gestureStart.dx;
+    final double dy = details.focalPoint.dy - _gestureStart.dy;
+    final double x = (_startX + dx / width).clamp(0.0, 1.0);
+    final double y = (_startY + dy / height).clamp(0.0, 1.0);
+    final double scale = (_startScale * details.scale).clamp(0.5, 3.0);
+    widget.onLayout(
+      widget.layoutTarget,
+      x,
+      y,
+      details.pointerCount >= 2 ? scale : null,
+    );
+  }
+
   String _time(Duration value) {
     final int minutes = value.inMinutes;
     final int seconds = value.inSeconds % 60;
@@ -326,6 +409,51 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
             );
           },
         ),
+        const SizedBox(height: 8),
+        Row(
+          children: <Widget>[
+            Icon(Icons.open_with_rounded, size: 16, color: p.teal),
+            const SizedBox(width: 6),
+            Text(
+              '${l.layoutTarget}:',
+              style: TextStyle(fontSize: 11, color: p.muted),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: widget.layoutTarget,
+                  isDense: true,
+                  isExpanded: true,
+                  items: <DropdownMenuItem<String>>[
+                    DropdownMenuItem<String>(
+                        value: 'subtitle', child: Text(l.layoutSubtitle)),
+                    DropdownMenuItem<String>(
+                        value: 'title', child: Text(l.layoutTitle)),
+                    DropdownMenuItem<String>(
+                        value: 'watermark', child: Text(l.layoutWatermark)),
+                  ],
+                  onChanged: (String? value) {
+                    if (value != null) widget.onLayoutTarget(value);
+                  },
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => widget.onLayout(widget.layoutTarget, -1, -1, 1),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 30),
+                textStyle: const TextStyle(fontSize: 11),
+              ),
+              child: Text(l.resetLayout),
+            ),
+          ],
+        ),
+        Text(
+          l.touchHint,
+          style: TextStyle(fontSize: 10.5, color: p.muted),
+        ),
       ],
     );
   }
@@ -375,6 +503,9 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _toggleControls,
+                onScaleStart: _onScaleStart,
+                onScaleUpdate: (ScaleUpdateDetails details) =>
+                    _onScaleUpdate(details, width, height),
                 child: Stack(
                   fit: StackFit.expand,
                   children: <Widget>[
@@ -403,54 +534,139 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     final String shown = visible >= text.length
         ? text
         : text.substring(0, visible);
-    final double fontSize = (width * widget.subtitleSize).clamp(10.0, 54.0);
+    final double fontSize = (width * widget.subtitleSize * widget.subtitleScale)
+        .clamp(8.0, 96.0);
+    final Widget? titleWidget = widget.title.trim().isEmpty
+        ? null
+        : Text(
+            widget.title,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontSize: (width * 0.045 * widget.titleScale).clamp(9.0, 72.0),
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+              shadows: const <Shadow>[
+                Shadow(offset: Offset(1, 1), blurRadius: 3, color: Colors.black),
+              ],
+            ),
+          );
+    final Widget? watermarkWidget = widget.watermark.trim().isEmpty
+        ? null
+        : Text(
+            widget.watermark,
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontSize:
+                  (width * 0.026 * widget.watermarkScale).clamp(7.0, 40.0),
+              fontWeight: FontWeight.w600,
+              color: Colors.white.withValues(alpha: 0.9),
+              shadows: const <Shadow>[
+                Shadow(offset: Offset(1, 1), blurRadius: 2, color: Colors.black),
+              ],
+            ),
+          );
     return Stack(
       children: <Widget>[
-        if (widget.title.trim().isNotEmpty)
-          Positioned(
-            left: width * 0.06,
-            right: width * 0.06,
-            top: height * 0.05,
-            child: Text(
-              widget.title,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: widget.fontFamily,
-                fontSize: (width * 0.045).clamp(11.0, 34.0),
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-                shadows: const <Shadow>[
-                  Shadow(offset: Offset(1, 1), blurRadius: 3, color: Colors.black),
-                ],
-              ),
-            ),
-          ),
-        if (widget.watermark.trim().isNotEmpty)
-          Positioned(
-            right: width * 0.05,
-            top: height * 0.04,
-            child: Text(
-              widget.watermark,
-              style: TextStyle(
-                fontFamily: widget.fontFamily,
-                fontSize: (width * 0.026).clamp(8.0, 16.0),
-                fontWeight: FontWeight.w600,
-                color: Colors.white.withValues(alpha: 0.9),
-                shadows: const <Shadow>[
-                  Shadow(offset: Offset(1, 1), blurRadius: 2, color: Colors.black),
-                ],
-              ),
-            ),
-          ),
-        Positioned.fill(child: _animatedSubtitle(p, shown, fontSize)),
+        if (titleWidget != null)
+          widget.titleX >= 0 && widget.titleY >= 0
+              ? Positioned(
+                  left: width * widget.titleX,
+                  top: height * widget.titleY,
+                  child: FractionalTranslation(
+                    translation: const Offset(-0.5, -0.5),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: width * 0.9),
+                      child: titleWidget,
+                    ),
+                  ),
+                )
+              : Positioned(
+                  left: width * 0.06,
+                  right: width * 0.06,
+                  top: height * 0.05,
+                  child: titleWidget,
+                ),
+        if (watermarkWidget != null)
+          widget.watermarkX >= 0 && widget.watermarkY >= 0
+              ? Positioned(
+                  left: width * widget.watermarkX,
+                  top: height * widget.watermarkY,
+                  child: FractionalTranslation(
+                    translation: const Offset(-0.5, -0.5),
+                    child: watermarkWidget,
+                  ),
+                )
+              : Positioned(
+                  right: width * 0.05,
+                  top: height * 0.04,
+                  child: watermarkWidget,
+                ),
+        Positioned.fill(
+          child: _animatedSubtitle(p, shown, fontSize, width, height),
+        ),
       ],
     );
   }
 
-  Widget _animatedSubtitle(NaraPalette p, String text, double fontSize) {
+  Widget _animatedSubtitle(
+    NaraPalette p,
+    String text,
+    double fontSize,
+    double width,
+    double height,
+  ) {
     final Widget content = _subtitleBox(p, text, fontSize);
+    final Widget animated = AnimatedBuilder(
+      animation: Listenable.merge(<Listenable>[_intro, _wave]),
+      builder: (BuildContext context, Widget? child) {
+        final double t = Curves.easeOut.transform(_intro.value);
+        Widget value = child!;
+        switch (widget.animation) {
+          case 'slide_up':
+            value = Transform.translate(
+              offset: Offset(0, (1 - t) * 26),
+              child: Opacity(opacity: t, child: value),
+            );
+          case 'pop':
+            value = Transform.scale(
+              scale: 0.75 + 0.25 * Curves.elasticOut.transform(_intro.value),
+              child: Opacity(opacity: t, child: value),
+            );
+          case 'wave':
+            final double dy = math.sin(_wave.value * 2 * math.pi) * 3.0;
+            value = Transform.translate(
+              offset: Offset(0, dy),
+              child: value,
+            );
+          case 'typewriter':
+            break;
+          default:
+            value = Opacity(opacity: t, child: value);
+        }
+        return value;
+      },
+      child: content,
+    );
+    if (widget.subtitleX >= 0 && widget.subtitleY >= 0) {
+      return Stack(
+        children: <Widget>[
+          Positioned(
+            left: width * widget.subtitleX,
+            top: height * widget.subtitleY,
+            child: FractionalTranslation(
+              translation: const Offset(-0.5, -0.5),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width * 0.92),
+                child: animated,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     final Alignment alignment = switch (widget.subtitlePosition) {
       'top' => switch (widget.subtitleAlign) {
           'left' => Alignment.topLeft,
@@ -470,43 +686,10 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     };
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      child: Align(
-        alignment: alignment,
-        child: AnimatedBuilder(
-          animation: Listenable.merge(<Listenable>[_intro, _wave]),
-          builder: (BuildContext context, Widget? child) {
-            final double t = Curves.easeOut.transform(_intro.value);
-            Widget animated = child!;
-            switch (widget.animation) {
-              case 'slide_up':
-                animated = Transform.translate(
-                  offset: Offset(0, (1 - t) * 26),
-                  child: Opacity(opacity: t, child: animated),
-                );
-              case 'pop':
-                animated = Transform.scale(
-                  scale: 0.75 +
-                      0.25 * Curves.elasticOut.transform(_intro.value),
-                  child: Opacity(opacity: t, child: animated),
-                );
-              case 'wave':
-                final double dy = math.sin(_wave.value * 2 * math.pi) * 3.0;
-                animated = Transform.translate(
-                  offset: Offset(0, dy),
-                  child: animated,
-                );
-              case 'typewriter':
-                break;
-              default:
-                animated = Opacity(opacity: t, child: animated);
-            }
-            return animated;
-          },
-          child: content,
-        ),
-      ),
+      child: Align(alignment: alignment, child: animated),
     );
   }
+
 
   Widget _subtitleBox(NaraPalette p, String text, double fontSize) {
     final Color foreground = Color(widget.textColor);

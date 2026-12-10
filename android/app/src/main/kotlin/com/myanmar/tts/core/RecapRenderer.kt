@@ -79,6 +79,15 @@ class RecapRenderer(private val context: Context) {
         val sourceHeight: Int = 0,
         val sourceHasAudio: Boolean = true,
         val subtitleAnimation: String = "fade",
+        val subtitleX: Float = -1f,
+        val subtitleY: Float = -1f,
+        val subtitleScale: Float = 1f,
+        val titleX: Float = -1f,
+        val titleY: Float = -1f,
+        val titleScale: Float = 1f,
+        val watermarkX: Float = -1f,
+        val watermarkY: Float = -1f,
+        val watermarkScale: Float = 1f,
         val effects: List<String>,
         val onProgress: (Int, String) -> Unit,
     )
@@ -317,7 +326,6 @@ class RecapRenderer(private val context: Context) {
                         AnimatedBitmapOverlay(
                             bitmap = overlay,
                             animation = request.subtitleAnimation,
-                            startUs = segment.startMs * 1000,
                             durationUs = (segment.endMs - segment.startMs)
                                 .coerceAtLeast(1) * 1000,
                             base = fullFrameSettings(),
@@ -369,7 +377,11 @@ class RecapRenderer(private val context: Context) {
                 canvas = canvas,
                 text = request.watermark,
                 typeface = font,
-                textPx = overlayTextPx(request.width * 0.026f, k, outScale),
+                textPx = overlayTextPx(
+                    request.width * 0.026f * request.watermarkScale,
+                    k,
+                    outScale,
+                ),
                 color = Color.argb(220, 255, 255, 255),
                 outlineColor = Color.argb(180, 0, 0, 0),
                 backgroundColor = Color.TRANSPARENT,
@@ -382,6 +394,8 @@ class RecapRenderer(private val context: Context) {
                 maxWidth = overlayW * 0.5f,
                 maxLines = 1,
                 bold = false,
+                centerX = request.watermarkX.takeIf { it >= 0f },
+                centerY = request.watermarkY.takeIf { it >= 0f },
             )
             drawn = true
         }
@@ -390,7 +404,11 @@ class RecapRenderer(private val context: Context) {
                 canvas = canvas,
                 text = request.title,
                 typeface = font,
-                textPx = overlayTextPx(request.width * 0.066f, k, outScale),
+                textPx = overlayTextPx(
+                    request.width * 0.066f * request.titleScale,
+                    k,
+                    outScale,
+                ),
                 color = request.textColor,
                 outlineColor = request.outlineColor,
                 backgroundColor = request.backgroundColor,
@@ -403,6 +421,8 @@ class RecapRenderer(private val context: Context) {
                 maxWidth = overlayW * 0.9f,
                 maxLines = 2,
                 bold = true,
+                centerX = request.titleX.takeIf { it >= 0f },
+                centerY = request.titleY.takeIf { it >= 0f },
             )
             drawn = true
         }
@@ -455,7 +475,8 @@ class RecapRenderer(private val context: Context) {
                 text = segment.text,
                 typeface = font,
                 textPx = overlayTextPx(
-                    request.width * request.subtitleSize * (if (giant) 1.6f else 1f),
+                    request.width * request.subtitleSize *
+                        (if (giant) 1.6f else 1f) * request.subtitleScale,
                     k,
                     outScale,
                 ),
@@ -471,6 +492,8 @@ class RecapRenderer(private val context: Context) {
                 maxWidth = overlayW * 0.92f,
                 maxLines = request.subtitleMaxLines,
                 bold = true,
+                centerX = request.subtitleX.takeIf { it >= 0f },
+                centerY = request.subtitleY.takeIf { it >= 0f },
             )
             drawn = true
         }
@@ -500,6 +523,8 @@ class RecapRenderer(private val context: Context) {
         maxWidth: Float,
         maxLines: Int,
         bold: Boolean,
+        centerX: Float? = null,
+        centerY: Float? = null,
     ) {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
@@ -512,15 +537,24 @@ class RecapRenderer(private val context: Context) {
         val lineHeight = textPx * 1.22f
         val blockWidth = lines.maxOf { fill.measureText(it) }.coerceAtMost(maxWidth)
         val blockHeight = lineHeight * lines.size
-        val x = when (align) {
-            "left" -> margin
-            "right" -> (overlayW - margin - blockWidth).coerceAtLeast(margin)
-            else -> ((overlayW - blockWidth) / 2f).coerceAtLeast(margin)
-        }
-        val topY = when (position) {
-            "top" -> overlayH * 0.06f
-            "middle" -> (overlayH - blockHeight) / 2f
-            else -> (overlayH * 0.92f - blockHeight).coerceAtLeast(overlayH * 0.4f)
+        val x: Float
+        val topY: Float
+        if (centerX != null && centerY != null) {
+            val maxX = (overlayW - margin - blockWidth).coerceAtLeast(margin)
+            val maxY = (overlayH - margin - blockHeight).coerceAtLeast(margin)
+            x = (overlayW * centerX - blockWidth / 2f).coerceIn(margin, maxX)
+            topY = (overlayH * centerY - blockHeight / 2f).coerceIn(margin, maxY)
+        } else {
+            x = when (align) {
+                "left" -> margin
+                "right" -> (overlayW - margin - blockWidth).coerceAtLeast(margin)
+                else -> ((overlayW - blockWidth) / 2f).coerceAtLeast(margin)
+            }
+            topY = when (position) {
+                "top" -> overlayH * 0.06f
+                "middle" -> (overlayH - blockHeight) / 2f
+                else -> (overlayH * 0.92f - blockHeight).coerceAtLeast(overlayH * 0.4f)
+            }
         }
 
         if (backgroundOpacity > 0f && Color.alpha(backgroundColor) > 0) {
@@ -660,14 +694,13 @@ class RecapRenderer(private val context: Context) {
 
     /**
      * Animates the burned-in subtitle overlay. Media3 calls these methods per
-     * frame, so the transform is derived from the frame timestamp. The item
-     * timestamp is usually local to the clip; when it is not, the segment
-     * start offset is removed first.
+     * frame, so the transform is derived from the frame timestamp. The
+     * timestamp is the composition time for concatenated clips, so the
+     * segment-local time is the remainder of the clip duration.
      */
     private class AnimatedBitmapOverlay(
         private val bitmap: Bitmap,
         private val animation: String,
-        private val startUs: Long,
         private val durationUs: Long,
         private val base: StaticOverlaySettings,
     ) : BitmapOverlay() {
@@ -676,11 +709,13 @@ class RecapRenderer(private val context: Context) {
 
         override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
             if (animation == "none") return base
-            val local = (if (presentationTimeUs <= durationUs) {
-                presentationTimeUs
+            // The timestamp is the composition time for concatenated clips, so
+            // the segment-local time is the remainder of the clip duration.
+            val local = if (durationUs <= 0L) {
+                0L
             } else {
-                presentationTimeUs - startUs
-            }).coerceIn(0L, durationUs)
+                presentationTimeUs % durationUs
+            }
             val introUs = when (animation) {
                 "typewriter" -> 900_000L
                 "wave" -> durationUs.coerceAtLeast(1L)
