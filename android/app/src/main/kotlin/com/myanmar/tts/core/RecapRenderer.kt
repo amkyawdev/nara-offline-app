@@ -16,6 +16,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.OverlaySettings
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
@@ -39,6 +40,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
  * Renders the offline recap MP4 with Media3 Transformer: cuts the selected
@@ -76,6 +78,7 @@ class RecapRenderer(private val context: Context) {
         val sourceWidth: Int = 0,
         val sourceHeight: Int = 0,
         val sourceHasAudio: Boolean = true,
+        val subtitleAnimation: String = "fade",
         val effects: List<String>,
         val onProgress: (Int, String) -> Unit,
     )
@@ -310,7 +313,16 @@ class RecapRenderer(private val context: Context) {
         if (overlay != null) {
             effects.add(
                 OverlayEffect(
-                    listOf(BitmapOverlay.createStaticBitmapOverlay(overlay, fullFrameSettings())),
+                    listOf(
+                        AnimatedBitmapOverlay(
+                            bitmap = overlay,
+                            animation = request.subtitleAnimation,
+                            startUs = segment.startMs * 1000,
+                            durationUs = (segment.endMs - segment.startMs)
+                                .coerceAtLeast(1) * 1000,
+                            base = fullFrameSettings(),
+                        ),
+                    ),
                 ),
             )
         }
@@ -642,6 +654,61 @@ class RecapRenderer(private val context: Context) {
                 Typeface.createFromAsset(context.assets, asset)
             } catch (error: Exception) {
                 null
+            }
+        }
+    }
+
+    /**
+     * Animates the burned-in subtitle overlay. Media3 calls these methods per
+     * frame, so the transform is derived from the frame timestamp. The item
+     * timestamp is usually local to the clip; when it is not, the segment
+     * start offset is removed first.
+     */
+    private class AnimatedBitmapOverlay(
+        private val bitmap: Bitmap,
+        private val animation: String,
+        private val startUs: Long,
+        private val durationUs: Long,
+        private val base: StaticOverlaySettings,
+    ) : BitmapOverlay() {
+
+        override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap
+
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+            if (animation == "none") return base
+            val local = (if (presentationTimeUs <= durationUs) {
+                presentationTimeUs
+            } else {
+                presentationTimeUs - startUs
+            }).coerceIn(0L, durationUs)
+            val introUs = when (animation) {
+                "typewriter" -> 900_000L
+                "wave" -> durationUs.coerceAtLeast(1L)
+                else -> 450_000L
+            }
+            val t = (local.toFloat() / introUs.toFloat()).coerceIn(0f, 1f)
+            val eased = 1f - (1f - t) * (1f - t)
+            return when (animation) {
+                "fade" -> StaticOverlaySettings.Builder().setAlphaScale(t).build()
+                "slide_up" -> StaticOverlaySettings.Builder()
+                    .setAlphaScale(t)
+                    .setOverlayFrameAnchor(0f, -0.18f * (1f - eased))
+                    .build()
+                "pop" -> {
+                    val scale = 0.78f + 0.22f * eased
+                    StaticOverlaySettings.Builder()
+                        .setAlphaScale(t)
+                        .setScale(scale, scale)
+                        .build()
+                }
+                "wave" -> StaticOverlaySettings.Builder()
+                    .setRotationDegrees(2.2f * sin(local / 250_000.0).toFloat())
+                    .build()
+                // A baked bitmap cannot reveal characters progressively, so the
+                // renderer uses a quick fade; the live editor shows the real
+                // typewriter animation.
+                "typewriter" -> StaticOverlaySettings.Builder().setAlphaScale(t).build()
+                else -> base
             }
         }
     }

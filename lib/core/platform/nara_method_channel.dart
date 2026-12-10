@@ -441,6 +441,7 @@ class NaraEngine {
     int sourceWidth = 0,
     int sourceHeight = 0,
     bool sourceHasAudio = true,
+    String subtitleAnimation = 'fade',
     List<String> effects = const <String>[],
   }) async {
     final Map<Object?, Object?>? raw =
@@ -468,6 +469,7 @@ class NaraEngine {
         'sourceWidth': sourceWidth,
         'sourceHeight': sourceHeight,
         'sourceHasAudio': sourceHasAudio,
+        'subtitleAnimation': subtitleAnimation,
         'effects': effects,
       },
     );

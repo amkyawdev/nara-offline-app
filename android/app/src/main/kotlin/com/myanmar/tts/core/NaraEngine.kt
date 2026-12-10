@@ -669,6 +669,7 @@ class NaraEngine(private val context: Context) :
             sourceWidth = (args["sourceWidth"] as? Number)?.toInt() ?: 0,
             sourceHeight = (args["sourceHeight"] as? Number)?.toInt() ?: 0,
             sourceHasAudio = args["sourceHasAudio"] as? Boolean ?: true,
+            subtitleAnimation = args["subtitleAnimation"] as? String ?: "fade",
             effects = (args["effects"] as? List<*>)?.mapNotNull { it as? String }
                 ?: emptyList(),
             onProgress = { percent, stage ->

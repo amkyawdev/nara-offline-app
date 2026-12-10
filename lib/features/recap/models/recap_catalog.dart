@@ -170,3 +170,23 @@ const List<RecapResolution> recapResolutions = <RecapResolution>[
   RecapResolution(id: '720p', label: '720 × 1280', width: 720, height: 1280),
   RecapResolution(id: '1080p', label: '1080 × 1920', width: 1080, height: 1920),
 ];
+
+/// The five subtitle text animations offered by the live editor.
+enum SubtitleAnimation { fade, slideUp, pop, typewriter, wave }
+
+extension SubtitleAnimationInfo on SubtitleAnimation {
+  String get id => switch (this) {
+        SubtitleAnimation.fade => 'fade',
+        SubtitleAnimation.slideUp => 'slide_up',
+        SubtitleAnimation.pop => 'pop',
+        SubtitleAnimation.typewriter => 'typewriter',
+        SubtitleAnimation.wave => 'wave',
+      };
+}
+
+SubtitleAnimation subtitleAnimationFromId(String id) {
+  for (final SubtitleAnimation value in SubtitleAnimation.values) {
+    if (value.id == id) return value;
+  }
+  return SubtitleAnimation.fade;
+}

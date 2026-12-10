@@ -404,6 +404,38 @@ class L10n {
   String get formatSrt => 'SRT';
   String get formatAss => 'ASS';
   String get formatVtt => 'VTT';
+  String get liveEditing => t('တိုက်ရိုက် တည်းဖြတ်မှု', 'Live editing');
+  String get livePreview => t('တိုက်ရိုက် အစမ်းကြည့်', 'Live preview');
+  String get subtitleEditor => t('စာတန်းထိုး တည်းဖြတ်မည်', 'Subtitle editor');
+  String get subtitleAnimation =>
+      t('စာတန်းထိုး လှုပ်ရှားမှု', 'Subtitle animation');
+  String get animFade => 'Fade';
+  String get animSlideUp => 'Slide up';
+  String get animPop => 'Pop';
+  String get animTypewriter => 'Typewriter';
+  String get animWave => 'Wave';
+  String get tapToShowControls =>
+      t('ထိန်းချုပ်မှု ပြရန် နှိပ်ပါ', 'Tap to show controls');
+  String get processingScript => t('Processing script', 'Processing script');
+  String get previewAutoFit => t('မူရင်း အချိုး အလိုအလျောက်', 'Auto-fit original ratio');
+  String get edit => t('ပြင်မည်', 'Edit');
+  String get subtitleSample =>
+      t('ဤနေရာတွင် စာတန်းထိုး ပေါ်ပါမည်', 'Subtitle preview appears here');
+  List<String> get processingStages => isMyanmar
+      ? <String>[
+          'စာသား ဖတ်နေသည်',
+          'Nara အသံ ထုတ်နေသည်',
+          'ဗီဒီယို ဖြတ်နေသည်',
+          'စာတန်းထိုး ထည့်နေသည်',
+          'MP4 ပြုလုပ်နေသည်',
+        ]
+      : <String>[
+          'Reading the script',
+          'Synthesising Nara voice',
+          'Cutting the video',
+          'Burning subtitles',
+          'Encoding the MP4',
+        ];
   String get textColor => t('စာသား အရောင်', 'Text colour');
   String get backgroundColor => t('နောက်ခံ အရောင်', 'Background');
   String get backgroundOpacity => t('နောက်ခံ အလင်း/အမှောင်', 'Background opacity');

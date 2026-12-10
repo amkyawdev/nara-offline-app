@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
@@ -9,8 +11,10 @@ import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/payment/payment_page.dart';
+import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
+import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 
 class RecapPage extends StatefulWidget {
   const RecapPage({
@@ -105,28 +109,41 @@ class _RecapPageState extends State<RecapPage> {
     return minutes > 0 ? '${minutes}m ${rest}s' : '${rest}s';
   }
 
+  ButtonStyle get _smallButtonStyle => OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        minimumSize: const Size(0, 32),
+        textStyle: const TextStyle(fontSize: 11.5),
+      );
+
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 34),
-          children: <Widget>[
-            _Header(l: l),
-            if (c.loading) ...<Widget>[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(minHeight: 3),
-            ],
-            const SizedBox(height: 14),
-            _quotaCard(p, l),
-            const SizedBox(height: 14),
-            _videoCard(p, l),
-            const SizedBox(height: 14),
-            _srtCard(p, l),
-            const SizedBox(height: 14),
-            _subtitleCard(p, l),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
+              children: <Widget>[
+                _Header(l: l),
+                if (c.loading) ...<Widget>[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(minHeight: 3),
+                ],
+                const SizedBox(height: 14),
+                _quotaCard(p, l),
+                const SizedBox(height: 14),
+                _videoCard(p, l),
+                if (c.videoUri != null) ...<Widget>[
+                  const SizedBox(height: 14),
+                  _liveCard(p, l),
+                ],
+                const SizedBox(height: 14),
+                _srtCard(p, l),
+                const SizedBox(height: 14),
+                _subtitleQuickCard(p, l),
             const SizedBox(height: 14),
             _promptGallery(p, l),
             const SizedBox(height: 14),
@@ -143,7 +160,9 @@ class _RecapPageState extends State<RecapPage> {
               const SizedBox(height: 12),
               _banner(c.notice!, p, error: false),
             ],
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -171,6 +190,45 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _liveCard(NaraPalette p, L10n l) {
+    final List<SrtCue> cues =
+        c.selectedCues.isNotEmpty ? c.selectedCues : c.cues;
+    final String fallback = cues.isNotEmpty
+        ? cues.first.text
+        : (c.script.isNotEmpty
+            ? c.script.split('\n').first
+            : l.subtitleSample);
+    return _Card(
+      p: p,
+      child: RecapLivePreview(
+        key: ValueKey<String>('live-${c.videoUri ?? ''}'),
+        videoPath: c.videoPath,
+        contentUri: c.videoUri,
+        sourceWidth: c.videoWidth,
+        sourceHeight: c.videoHeight,
+        cues: cues,
+        fallbackText: fallback,
+        title: c.title,
+        watermark: c.watermark,
+        subtitlePosition: c.subtitlePosition,
+        subtitleAlign: c.subtitleAlign,
+        subtitleSize: c.subtitleSize,
+        subtitleMaxLines: c.subtitleMaxLines,
+        textColor: c.textColor,
+        backgroundColor: c.backgroundColor,
+        backgroundOpacity: c.backgroundOpacity,
+        fontFamily: c.font.family,
+        animation: c.subtitleAnimation,
+        onEditSubtitles: () => _openSubtitleEditor(p, l),
+        onOpenFull: () => _openVideo(
+          filePath: c.videoPath,
+          contentUri: c.videoUri,
+          title: c.videoName ?? l.importVideo,
+        ),
       ),
     );
   }
@@ -429,128 +487,279 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _subtitleCard(NaraPalette p, L10n l) {
+  Widget _subtitleQuickCard(NaraPalette p, L10n l) {
     return _Card(
       p: p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _title(l, l.subtitleStyle),
-          const SizedBox(height: 12),
           Row(
             children: <Widget>[
-              Expanded(child: _dropdown(
-                p: p,
-                label: l.subtitlePosition,
-                value: c.subtitlePosition,
-                items: <DropdownMenuItem<String>>[
-                  DropdownMenuItem<String>(value: 'bottom', child: Text(l.positionBottom)),
-                  DropdownMenuItem<String>(value: 'middle', child: Text(l.positionMiddle)),
-                  DropdownMenuItem<String>(value: 'top', child: Text(l.positionTop)),
-                ],
-                onChanged: c.busy ? null : c.setSubtitlePosition,
-              )),
+              Expanded(child: _title(l, l.liveEditing)),
+              OutlinedButton.icon(
+                onPressed: c.busy ? null : () => _openSubtitleEditor(p, l),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: Text(l.edit),
+                style: OutlinedButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  minimumSize: const Size(0, 32),
+                  textStyle: const TextStyle(fontSize: 11.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _dropdown(
+                  p: p,
+                  label: l.subtitleAnimation,
+                  value: c.subtitleAnimation,
+                  items: _animationItems(l),
+                  onChanged: c.busy ? null : c.setSubtitleAnimation,
+                ),
+              ),
               const SizedBox(width: 10),
-              Expanded(child: _dropdown(
-                p: p,
-                label: l.subtitleAlign,
-                value: c.subtitleAlign,
-                items: <DropdownMenuItem<String>>[
-                  DropdownMenuItem<String>(value: 'left', child: Text(l.alignLeft)),
-                  DropdownMenuItem<String>(value: 'center', child: Text(l.alignCenter)),
-                  DropdownMenuItem<String>(value: 'right', child: Text(l.alignRight)),
-                ],
-                onChanged: c.busy ? null : c.setSubtitleAlign,
-              )),
-              const SizedBox(width: 10),
-              Expanded(child: _dropdown(
-                p: p,
-                label: l.subtitleMaxLines,
-                value: '${c.subtitleMaxLines}',
-                items: <DropdownMenuItem<String>>[
-                  for (final int lines in <int>[1, 2, 3])
+              Expanded(
+                child: _dropdown(
+                  p: p,
+                  label: l.subtitlePosition,
+                  value: c.subtitlePosition,
+                  items: <DropdownMenuItem<String>>[
                     DropdownMenuItem<String>(
-                      value: '$lines',
-                      child: Text('$lines'),
-                    ),
-                ],
-                onChanged: c.busy
-                    ? null
-                    : (String value) => c.setSubtitleMaxLines(int.parse(value)),
-              )),
+                        value: 'bottom', child: Text(l.positionBottom)),
+                    DropdownMenuItem<String>(
+                        value: 'middle', child: Text(l.positionMiddle)),
+                    DropdownMenuItem<String>(
+                        value: 'top', child: Text(l.positionTop)),
+                  ],
+                  onChanged: c.busy ? null : c.setSubtitlePosition,
+                ),
+              ),
             ],
-          ),
-          const SizedBox(height: 10),
-          _dropdown(
-            p: p,
-            label: l.subtitleFormat,
-            value: c.subtitleFormat.name,
-            items: <DropdownMenuItem<String>>[
-              DropdownMenuItem<String>(value: 'srt', child: Text(l.formatSrt)),
-              DropdownMenuItem<String>(value: 'ass', child: Text(l.formatAss)),
-              DropdownMenuItem<String>(value: 'vtt', child: Text(l.formatVtt)),
-            ],
-            onChanged: c.busy
-                ? null
-                : (String value) => c.setSubtitleFormat(
-                      SubtitleFormat.values.firstWhere(
-                        (SubtitleFormat format) => format.name == value,
-                      ),
-                    ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '${l.subtitleSize}: ${(c.subtitleSize * 100).toStringAsFixed(1)}%',
-            style: TextStyle(fontSize: 11, color: p.muted),
-          ),
-          Slider(
-            value: c.subtitleSize,
-            min: 0.03,
-            max: 0.10,
-            divisions: 14,
-            onChanged: c.busy ? null : c.setSubtitleSize,
-          ),
-          Text(l.textColor, style: TextStyle(fontSize: 11, color: p.muted)),
-          const SizedBox(height: 6),
-          _colourChips(
-            p: p,
-            l: l,
-            selected: c.textColor,
-            options: <int>[0xFFFFFFFF, 0xFFFFE066, 0xFF000000, 0xFFC4B5FD],
-            labels: <String>[l.colourWhite, l.colourYellow, l.colourBlack, l.colourPurple],
-            onSelected: c.busy ? null : c.setTextColor,
-          ),
-          const SizedBox(height: 10),
-          Text(l.backgroundColor, style: TextStyle(fontSize: 11, color: p.muted)),
-          const SizedBox(height: 6),
-          _colourChips(
-            p: p,
-            l: l,
-            selected: c.backgroundColor,
-            options: <int>[0x00000000, 0xFF000000, 0xFFFFFFFF, 0xFF5B21B6],
-            labels: <String>[
-              l.colourTransparent,
-              l.colourBlack,
-              l.colourWhite,
-              l.colourPurple,
-            ],
-            onSelected: c.busy ? null : c.setBackgroundColor,
           ),
           const SizedBox(height: 8),
           Text(
-            '${l.backgroundOpacity}: ${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
+            '${l.subtitleSize}: ${(c.subtitleSize * 100).toStringAsFixed(1)}%'
+            ' · ${l.subtitleMaxLines}: ${c.subtitleMaxLines}'
+            ' · ${l.subtitleAlign}: ${c.subtitleAlign}',
             style: TextStyle(fontSize: 11, color: p.muted),
-          ),
-          Slider(
-            value: c.backgroundOpacity,
-            min: 0,
-            max: 1,
-            divisions: 10,
-            onChanged: c.busy ? null : c.setBackgroundOpacity,
           ),
         ],
       ),
     );
+  }
+
+  List<DropdownMenuItem<String>> _animationItems(L10n l) {
+    return <DropdownMenuItem<String>>[
+      DropdownMenuItem<String>(value: 'fade', child: Text(l.animFade)),
+      DropdownMenuItem<String>(value: 'slide_up', child: Text(l.animSlideUp)),
+      DropdownMenuItem<String>(value: 'pop', child: Text(l.animPop)),
+      DropdownMenuItem<String>(
+          value: 'typewriter', child: Text(l.animTypewriter)),
+      DropdownMenuItem<String>(value: 'wave', child: Text(l.animWave)),
+    ];
+  }
+
+  void _openSubtitleEditor(NaraPalette p, L10n l) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.82,
+          minChildSize: 0.45,
+          maxChildSize: 0.95,
+          builder: (BuildContext context, ScrollController scrollController) {
+            return Container(
+              decoration: BoxDecoration(
+                color: p.card,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: AnimatedBuilder(
+                animation: c,
+                builder: (BuildContext context, Widget? _) {
+                  return ListView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                    children: <Widget>[
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: p.muted.withValues(alpha: 0.3),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: <Widget>[
+                          Expanded(child: _title(l, l.subtitleEditor)),
+                          IconButton(
+                            onPressed: () => Navigator.of(sheetContext).pop(),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ..._subtitleControls(p, l),
+                    ],
+                  );
+                },
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  List<Widget> _subtitleControls(NaraPalette p, L10n l) {
+    return <Widget>[
+      _dropdown(
+        p: p,
+        label: l.subtitleAnimation,
+        value: c.subtitleAnimation,
+        items: _animationItems(l),
+        onChanged: c.busy ? null : c.setSubtitleAnimation,
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: _dropdown(
+              p: p,
+              label: l.subtitlePosition,
+              value: c.subtitlePosition,
+              items: <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                    value: 'bottom', child: Text(l.positionBottom)),
+                DropdownMenuItem<String>(
+                    value: 'middle', child: Text(l.positionMiddle)),
+                DropdownMenuItem<String>(
+                    value: 'top', child: Text(l.positionTop)),
+              ],
+              onChanged: c.busy ? null : c.setSubtitlePosition,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _dropdown(
+              p: p,
+              label: l.subtitleAlign,
+              value: c.subtitleAlign,
+              items: <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                    value: 'left', child: Text(l.alignLeft)),
+                DropdownMenuItem<String>(
+                    value: 'center', child: Text(l.alignCenter)),
+                DropdownMenuItem<String>(
+                    value: 'right', child: Text(l.alignRight)),
+              ],
+              onChanged: c.busy ? null : c.setSubtitleAlign,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _dropdown(
+              p: p,
+              label: l.subtitleMaxLines,
+              value: '${c.subtitleMaxLines}',
+              items: <DropdownMenuItem<String>>[
+                for (final int lines in <int>[1, 2, 3])
+                  DropdownMenuItem<String>(
+                    value: '$lines',
+                    child: Text('$lines'),
+                  ),
+              ],
+              onChanged: c.busy
+                  ? null
+                  : (String value) => c.setSubtitleMaxLines(int.parse(value)),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      _dropdown(
+        p: p,
+        label: l.subtitleFormat,
+        value: c.subtitleFormat.name,
+        items: <DropdownMenuItem<String>>[
+          DropdownMenuItem<String>(value: 'srt', child: Text(l.formatSrt)),
+          DropdownMenuItem<String>(value: 'ass', child: Text(l.formatAss)),
+          DropdownMenuItem<String>(value: 'vtt', child: Text(l.formatVtt)),
+        ],
+        onChanged: c.busy
+            ? null
+            : (String value) => c.setSubtitleFormat(
+                  SubtitleFormat.values.firstWhere(
+                    (SubtitleFormat format) => format.name == value,
+                  ),
+                ),
+      ),
+      const SizedBox(height: 10),
+      Text(
+        '${l.subtitleSize}: ${(c.subtitleSize * 100).toStringAsFixed(1)}%',
+        style: TextStyle(fontSize: 11, color: p.muted),
+      ),
+      Slider(
+        value: c.subtitleSize,
+        min: 0.03,
+        max: 0.10,
+        divisions: 14,
+        onChanged: c.busy ? null : c.setSubtitleSize,
+      ),
+      Text(l.textColor, style: TextStyle(fontSize: 11, color: p.muted)),
+      const SizedBox(height: 6),
+      _colourChips(
+        p: p,
+        l: l,
+        selected: c.textColor,
+        options: <int>[0xFFFFFFFF, 0xFFFFE066, 0xFF000000, 0xFFC4B5FD],
+        labels: <String>[
+          l.colourWhite,
+          l.colourYellow,
+          l.colourBlack,
+          l.colourPurple,
+        ],
+        onSelected: c.busy ? null : c.setTextColor,
+      ),
+      const SizedBox(height: 10),
+      Text(l.backgroundColor, style: TextStyle(fontSize: 11, color: p.muted)),
+      const SizedBox(height: 6),
+      _colourChips(
+        p: p,
+        l: l,
+        selected: c.backgroundColor,
+        options: <int>[0x00000000, 0xFF000000, 0xFFFFFFFF, 0xFF5B21B6],
+        labels: <String>[
+          l.colourTransparent,
+          l.colourBlack,
+          l.colourWhite,
+          l.colourPurple,
+        ],
+        onSelected: c.busy ? null : c.setBackgroundColor,
+      ),
+      const SizedBox(height: 8),
+      Text(
+        '${l.backgroundOpacity}: ${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
+        style: TextStyle(fontSize: 11, color: p.muted),
+      ),
+      Slider(
+        value: c.backgroundOpacity,
+        min: 0,
+        max: 1,
+        divisions: 10,
+        onChanged: c.busy ? null : c.setBackgroundOpacity,
+      ),
+    ];
   }
 
   Widget _colourChips({
@@ -839,21 +1048,23 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '${l.renderingRecap} ${(c.renderProgress * 100).toStringAsFixed(0)}%'
-                    '${c.renderStage.isEmpty ? '' : ' · ${c.renderStage}'}',
-                    style: TextStyle(
-                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      fontSize: 12,
-                      color: p.muted,
-                    ),
-                  ),
+            _ProcessingScript(
+              stages: l.processingStages,
+              stage: c.renderStage,
+              progress: c.renderProgress,
+              myanmar: l.isMyanmar,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: c.cancelRender,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 30),
+                  textStyle: const TextStyle(fontSize: 11.5),
                 ),
-                TextButton(onPressed: c.cancelRender, child: Text(l.cancelRender)),
-              ],
+                child: Text(l.cancelRender),
+              ),
             ),
           ] else
             FilledButton.icon(
@@ -903,13 +1114,15 @@ class _RecapPageState extends State<RecapPage> {
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     children: <Widget>[
                       OutlinedButton.icon(
                         onPressed: () => _openVideo(
                           filePath: c.output!.path,
                           title: l.recapVideoReady,
                         ),
-                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                        style: _smallButtonStyle,
+                        icon: const Icon(Icons.play_arrow_rounded, size: 16),
                         label: Text(l.watchVideo),
                       ),
                       OutlinedButton.icon(
@@ -922,12 +1135,14 @@ class _RecapPageState extends State<RecapPage> {
                             ),
                           );
                         },
-                        icon: const Icon(Icons.download_rounded, size: 18),
+                        style: _smallButtonStyle,
+                        icon: const Icon(Icons.download_rounded, size: 16),
                         label: Text(l.save),
                       ),
                       OutlinedButton.icon(
                         onPressed: c.shareOutput,
-                        icon: const Icon(Icons.share_outlined, size: 18),
+                        style: _smallButtonStyle,
+                        icon: const Icon(Icons.share_outlined, size: 16),
                         label: Text(l.share),
                       ),
                     ],
@@ -1147,6 +1362,90 @@ class _Card extends StatelessWidget {
         border: Border.all(color: p.ink.withValues(alpha: 0.06)),
       ),
       child: child,
+    );
+  }
+}
+
+/// Cycles through the render stages while the recap is being produced, so the
+/// waiting state reads like a processing script instead of a frozen bar.
+class _ProcessingScript extends StatefulWidget {
+  const _ProcessingScript({
+    required this.stages,
+    required this.stage,
+    required this.progress,
+    required this.myanmar,
+  });
+
+  final List<String> stages;
+  final String stage;
+  final double progress;
+  final bool myanmar;
+
+  @override
+  State<_ProcessingScript> createState() => _ProcessingScriptState();
+}
+
+class _ProcessingScriptState extends State<_ProcessingScript>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
+  )..repeat();
+  Timer? _timer;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 1300), (_) {
+      if (!mounted || widget.stages.isEmpty) return;
+      setState(() => _index = (_index + 1) % widget.stages.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final String script = widget.stages.isEmpty
+        ? ''
+        : widget.stages[_index % widget.stages.length];
+    final String stage = widget.stage.trim();
+    final String percent = (widget.progress * 100).toStringAsFixed(0);
+    return Row(
+      children: <Widget>[
+        RotationTransition(
+          turns: _spin,
+          child: Icon(Icons.movie_filter_rounded, size: 18, color: p.gold),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '$script…',
+                style: TextStyle(
+                  fontFamily: widget.myanmar ? kMyanmarFont : null,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+              Text(
+                stage.isEmpty ? '$percent%' : '$stage · $percent%',
+                style: TextStyle(fontSize: 10.5, color: p.muted),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

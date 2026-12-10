@@ -76,6 +76,7 @@ class RecapController extends ChangeNotifier {
   int backgroundColor = 0xFF000000;
   int outlineColor = 0xFF000000;
   SubtitleFormat subtitleFormat = SubtitleFormat.srt;
+  String subtitleAnimation = 'fade';
 
   double renderProgress = 0;
   String renderStage = '';
@@ -491,6 +492,11 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSubtitleAnimation(String value) {
+    subtitleAnimation = value;
+    notifyListeners();
+  }
+
   void _selectCues() {
     if (cues.isEmpty) {
       selectedCues = const <SrtCue>[];
@@ -730,6 +736,7 @@ class RecapController extends ChangeNotifier {
       sourceWidth: videoWidth,
       sourceHeight: videoHeight,
       sourceHasAudio: videoHasAudio,
+      subtitleAnimation: subtitleAnimation,
       effects: effects,
     );
   }
