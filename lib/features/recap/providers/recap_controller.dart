@@ -62,6 +62,12 @@ class RecapController extends ChangeNotifier {
   List<RecapEffect> effects = const <RecapEffect>[];
   String? selectedPromptId;
   Set<String> selectedEffectIds = <String>{};
+  String selectedMotionId = 'none';
+  List<MotionKeyframe> motionKeyframes = const <MotionKeyframe>[];
+  int motionDurationMs = 2000;
+  double motionIntensity = 0.7;
+  double effectIntensity = 0.7;
+  bool motionCustom = false;
   String fontId = 'sans';
   String resolutionId = '1080p';
   String title = '';
@@ -402,6 +408,76 @@ class RecapController extends ChangeNotifier {
     targetSeconds = value.clamp(10, 180);
     _selectCues();
     notifyListeners();
+  }
+
+  MotionPreset get selectedMotion {
+    for (final MotionPreset preset in motionPresets) {
+      if (preset.id == selectedMotionId) return preset;
+    }
+    return motionPresets.first;
+  }
+
+  void selectMotion(String id) {
+    selectedMotionId = id;
+    final MotionPreset preset = selectedMotion;
+    motionDurationMs = preset.durationMs;
+    motionKeyframes = _scaleMotion(preset.keyframes, motionIntensity);
+    motionCustom = false;
+    notifyListeners();
+  }
+
+  void setMotionIntensity(double value) {
+    motionIntensity = value.clamp(0.0, 1.0);
+    if (!motionCustom) {
+      motionKeyframes = _scaleMotion(selectedMotion.keyframes, motionIntensity);
+    }
+    notifyListeners();
+  }
+
+  void setEffectIntensity(double value) {
+    effectIntensity = value.clamp(0.0, 1.0);
+    notifyListeners();
+  }
+
+  void setMotionDuration(int ms) {
+    motionDurationMs = ms.clamp(300, 8000);
+    notifyListeners();
+  }
+
+  void updateMotionKeyframe(
+    int index, {
+    double? scale,
+    double? dx,
+    double? dy,
+    double? rotation,
+  }) {
+    if (index < 0 || index >= motionKeyframes.length) return;
+    final MotionKeyframe k = motionKeyframes[index];
+    motionKeyframes = List<MotionKeyframe>.of(motionKeyframes)
+      ..[index] = MotionKeyframe(
+        time: k.time,
+        scale: (scale ?? k.scale).clamp(0.5, 2.5),
+        dx: (dx ?? k.dx).clamp(-0.5, 0.5),
+        dy: (dy ?? k.dy).clamp(-0.5, 0.5),
+        rotation: (rotation ?? k.rotation).clamp(-20.0, 20.0),
+      );
+    motionCustom = true;
+    notifyListeners();
+  }
+
+  List<MotionKeyframe> _scaleMotion(
+    List<MotionKeyframe> base,
+    double intensity,
+  ) {
+    return base
+        .map((MotionKeyframe k) => MotionKeyframe(
+              time: k.time,
+              scale: 1 + (k.scale - 1) * intensity,
+              dx: k.dx * intensity,
+              dy: k.dy * intensity,
+              rotation: k.rotation * intensity,
+            ))
+        .toList(growable: false);
   }
 
   void selectPrompt(String id) {
@@ -837,6 +913,7 @@ class RecapController extends ChangeNotifier {
     required int narrationMs,
     required List<String> effects,
     String? animation,
+    List<MotionKeyframe>? motion,
   }) {
     return engine.renderRecap(
       videoUri: uri,
@@ -876,6 +953,11 @@ class RecapController extends ChangeNotifier {
       watermarkX: watermarkX,
       watermarkY: watermarkY,
       watermarkScale: watermarkScale,
+      motionKeyframes: (motion ?? motionKeyframes)
+          .map((MotionKeyframe k) => k.toMap())
+          .toList(growable: false),
+      motionDurationMs: motionDurationMs,
+      effectIntensity: effectIntensity,
       effects: effects,
     );
   }

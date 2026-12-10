@@ -451,6 +451,10 @@ class NaraEngine {
     double watermarkX = -1,
     double watermarkY = -1,
     double watermarkScale = 1,
+    List<Map<String, Object?>> motionKeyframes =
+        const <Map<String, Object?>>[],
+    int motionDurationMs = 2000,
+    double effectIntensity = 0.7,
     List<String> effects = const <String>[],
   }) async {
     final Map<Object?, Object?>? raw =
@@ -488,6 +492,9 @@ class NaraEngine {
         'watermarkX': watermarkX,
         'watermarkY': watermarkY,
         'watermarkScale': watermarkScale,
+        'motionKeyframes': motionKeyframes,
+        'motionDurationMs': motionDurationMs,
+        'effectIntensity': effectIntensity,
         'effects': effects,
       },
     );

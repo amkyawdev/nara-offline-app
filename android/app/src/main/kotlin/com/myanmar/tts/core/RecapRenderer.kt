@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -18,10 +20,12 @@ import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.OverlaySettings
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbAdjustment
@@ -56,6 +60,14 @@ class RecapRenderer(private val context: Context) {
 
     data class Segment(val startMs: Long, val endMs: Long, val text: String)
 
+    data class MotionKeyframe(
+        val time: Float,
+        val scale: Float,
+        val dx: Float,
+        val dy: Float,
+        val rotation: Float,
+    )
+
     data class Request(
         val videoUri: String,
         val outputPath: String,
@@ -88,6 +100,9 @@ class RecapRenderer(private val context: Context) {
         val watermarkX: Float = -1f,
         val watermarkY: Float = -1f,
         val watermarkScale: Float = 1f,
+        val motionKeyframes: List<MotionKeyframe> = emptyList(),
+        val motionDurationMs: Long = 2000,
+        val effectIntensity: Float = 0.7f,
         val effects: List<String>,
         val onProgress: (Int, String) -> Unit,
     )
@@ -272,41 +287,70 @@ class RecapRenderer(private val context: Context) {
     ): List<Effect> {
         val effects = mutableListOf<Effect>()
         val selected = request.effects.toSet()
+        val i = request.effectIntensity.coerceIn(0f, 1f)
+        if (request.motionKeyframes.size >= 2) {
+            effects.add(
+                KeyframeTransformation(
+                    keyframes = request.motionKeyframes,
+                    durationUs = request.motionDurationMs.coerceAtLeast(1) * 1000,
+                ),
+            )
+        }
         if ("film_look" in selected) {
-            effects.add(HslAdjustment.Builder().adjustSaturation(-12f).adjustLightness(-4f).build())
-            effects.add(Contrast(0.10f))
+            effects.add(
+                HslAdjustment.Builder()
+                    .adjustSaturation(-12f * i)
+                    .adjustLightness(-4f * i)
+                    .build(),
+            )
+            effects.add(Contrast(0.10f * i))
         }
         if ("cinematic_colours" in selected) {
-            effects.add(HslAdjustment.Builder().adjustSaturation(18f).adjustHue(-6f).build())
+            effects.add(
+                HslAdjustment.Builder()
+                    .adjustSaturation(18f * i)
+                    .adjustHue(-6f * i)
+                    .build(),
+            )
             effects.add(
                 RgbAdjustment.Builder()
-                    .setRedScale(1.05f)
-                    .setGreenScale(1.0f)
-                    .setBlueScale(0.97f)
+                    .setRedScale(1f + 0.05f * i)
+                    .setGreenScale(1f)
+                    .setBlueScale(1f - 0.03f * i)
                     .build(),
             )
         }
         if ("grade_slider" in selected) {
-            effects.add(Contrast(0.08f))
-            effects.add(HslAdjustment.Builder().adjustSaturation(12f).build())
+            effects.add(Contrast(0.08f * i))
+            effects.add(HslAdjustment.Builder().adjustSaturation(12f * i).build())
         }
         if ("day_dial" in selected) {
-            effects.add(HslAdjustment.Builder().adjustLightness(10f).adjustSaturation(-8f).build())
+            effects.add(
+                HslAdjustment.Builder()
+                    .adjustLightness(10f * i)
+                    .adjustSaturation(-8f * i)
+                    .build(),
+            )
         }
         if ("light_effects" in selected) {
             effects.add(
                 RgbAdjustment.Builder()
-                    .setRedScale(1.04f)
-                    .setGreenScale(1.02f)
-                    .setBlueScale(0.96f)
+                    .setRedScale(1f + 0.04f * i)
+                    .setGreenScale(1f + 0.02f * i)
+                    .setBlueScale(1f - 0.04f * i)
                     .build(),
             )
         }
         if ("impact_frame" in selected) {
-            effects.add(Contrast(0.45f))
+            effects.add(Contrast(0.45f * i))
         }
         if ("kinetic_hook" in selected) {
-            effects.add(ScaleAndRotateTransformation.Builder().setScale(1.06f, 1.06f).build())
+            val scale = 1f + 0.06f * i
+            effects.add(
+                ScaleAndRotateTransformation.Builder()
+                    .setScale(scale, scale)
+                    .build(),
+            )
         }
 
         val overlay = buildOverlayBitmap(
@@ -360,16 +404,37 @@ class RecapRenderer(private val context: Context) {
         val canvas = Canvas(bitmap)
         val margin = overlayW * 0.06f
 
+        val intensity = request.effectIntensity.coerceIn(0f, 1f)
         if ("playing_grid" in selected) {
-            drawGrid(canvas, overlayW, overlayH)
+            drawGrid(canvas, overlayW, overlayH, intensity)
             drawn = true
         }
         if ("video_overlay" in selected) {
-            drawVignette(canvas, overlayW, overlayH)
+            drawVignette(canvas, overlayW, overlayH, intensity)
             drawn = true
         }
         if ("particle_effects" in selected) {
-            drawParticles(canvas, overlayW, overlayH)
+            drawParticles(canvas, overlayW, overlayH, intensity)
+            drawn = true
+        }
+        if ("glow" in selected) {
+            drawGlow(canvas, overlayW, overlayH, intensity)
+            drawn = true
+        }
+        if ("film_grain" in selected) {
+            drawGrain(canvas, overlayW, overlayH, intensity)
+            drawn = true
+        }
+        if ("light_leak" in selected) {
+            drawLightLeak(canvas, overlayW, overlayH, intensity)
+            drawn = true
+        }
+        if ("bokeh" in selected) {
+            drawBokeh(canvas, overlayW, overlayH, intensity)
+            drawn = true
+        }
+        if ("lens_flare" in selected) {
+            drawLensFlare(canvas, overlayW, overlayH, intensity)
             drawn = true
         }
         if (request.watermark.isNotBlank()) {
@@ -634,9 +699,9 @@ class RecapRenderer(private val context: Context) {
         return lines.take(maxLines)
     }
 
-    private fun drawGrid(canvas: Canvas, width: Int, height: Int) {
+    private fun drawGrid(canvas: Canvas, width: Int, height: Int, intensity: Float) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(64, 255, 255, 255)
+            color = Color.argb((64 * intensity).toInt().coerceIn(0, 255), 255, 255, 255)
             strokeWidth = (width * 0.002f).coerceAtLeast(1f)
         }
         for (i in 1..2) {
@@ -647,13 +712,17 @@ class RecapRenderer(private val context: Context) {
         }
     }
 
-    private fun drawVignette(canvas: Canvas, width: Int, height: Int) {
+    private fun drawVignette(canvas: Canvas, width: Int, height: Int, intensity: Float) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 width / 2f,
                 height / 2f,
                 maxOf(width, height) * 0.72f,
-                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(170, 0, 0, 0)),
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                    Color.argb((170 * intensity).toInt().coerceIn(0, 255), 0, 0, 0),
+                ),
                 floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP,
             )
@@ -661,8 +730,10 @@ class RecapRenderer(private val context: Context) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     }
 
-    private fun drawParticles(canvas: Canvas, width: Int, height: Int) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255) }
+    private fun drawParticles(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb((70 * intensity).toInt().coerceIn(0, 255), 255, 255, 255)
+        }
         val random = java.util.Random(7L)
         val radius = (width * 0.004f).coerceAtLeast(1.5f)
         repeat(90) {
@@ -670,6 +741,115 @@ class RecapRenderer(private val context: Context) {
             val y = random.nextFloat() * height
             canvas.drawCircle(x, y, radius * (0.5f + random.nextFloat()), paint)
         }
+    }
+
+    private fun drawGlow(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                width * 0.5f,
+                height * 0.38f,
+                width * 0.62f,
+                intArrayOf(
+                    Color.argb((90 * intensity).toInt().coerceIn(0, 255), 255, 214, 170),
+                    Color.argb((30 * intensity).toInt().coerceIn(0, 255), 255, 236, 210),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+
+    private fun drawGrain(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb((70 * intensity).toInt().coerceIn(0, 255), 255, 255, 255)
+        }
+        val random = java.util.Random(11L)
+        repeat(900) {
+            val x = random.nextFloat() * width
+            val y = random.nextFloat() * height
+            canvas.drawCircle(x, y, 0.8f + random.nextFloat() * 1.2f, paint)
+        }
+    }
+
+    private fun drawLightLeak(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                0f,
+                width * 0.85f,
+                height * 0.7f,
+                intArrayOf(
+                    Color.argb((120 * intensity).toInt().coerceIn(0, 255), 255, 160, 60),
+                    Color.argb((40 * intensity).toInt().coerceIn(0, 255), 255, 80, 30),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+
+    private fun drawBokeh(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val random = java.util.Random(23L)
+        repeat(28) {
+            val radius = width * (0.012f + random.nextFloat() * 0.045f)
+            val x = random.nextFloat() * width
+            val y = random.nextFloat() * height
+            val alpha = ((20 + random.nextFloat() * 45) * intensity).toInt().coerceIn(0, 255)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(alpha, 255, 236, 200)
+                maskFilter = android.graphics.BlurMaskFilter(
+                    radius * 0.35f,
+                    android.graphics.BlurMaskFilter.Blur.NORMAL,
+                )
+            }
+            canvas.drawCircle(x, y, radius, paint)
+        }
+    }
+
+    private fun drawLensFlare(canvas: Canvas, width: Int, height: Int, intensity: Float) {
+        val cx = width * 0.72f
+        val cy = height * 0.28f
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx,
+                cy,
+                width * 0.28f,
+                intArrayOf(
+                    Color.argb((140 * intensity).toInt().coerceIn(0, 255), 255, 240, 210),
+                    Color.argb((40 * intensity).toInt().coerceIn(0, 255), 255, 200, 140),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.4f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, width * 0.28f, glow)
+        val streak = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                cx - width * 0.35f,
+                cy,
+                cx + width * 0.35f,
+                cy,
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((90 * intensity).toInt().coerceIn(0, 255), 255, 245, 220),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(
+            cx - width * 0.35f,
+            cy - height * 0.012f,
+            cx + width * 0.35f,
+            cy + height * 0.012f,
+            streak,
+        )
     }
 
     private fun fullFrameSettings(): StaticOverlaySettings =
@@ -745,6 +925,61 @@ class RecapRenderer(private val context: Context) {
                 "typewriter" -> StaticOverlaySettings.Builder().setAlphaScale(t).build()
                 else -> base
             }
+        }
+    }
+
+    /**
+     * Alight Motion-style camera keyframes: scale, pan and rotation are
+     * interpolated per frame. The timestamp is the composition time, so the
+     * clip-local time is the remainder of the motion duration.
+     */
+    private class KeyframeTransformation(
+        private val keyframes: List<MotionKeyframe>,
+        private val durationUs: Long,
+    ) : MatrixTransformation {
+
+        private var width = 1
+        private var height = 1
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            width = inputWidth
+            height = inputHeight
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun getMatrix(presentationTimeUs: Long): Matrix {
+            val local = if (durationUs <= 0L) 0L else presentationTimeUs % durationUs
+            val t = (local.toFloat() / durationUs.toFloat().coerceAtLeast(1f))
+                .coerceIn(0f, 1f)
+            val frame = interpolate(t)
+            val matrix = Matrix()
+            matrix.postScale(frame.scale, frame.scale, width / 2f, height / 2f)
+            matrix.postRotate(frame.rotation, width / 2f, height / 2f)
+            matrix.postTranslate(frame.dx * width, frame.dy * height)
+            return matrix
+        }
+
+        private fun interpolate(t: Float): MotionKeyframe {
+            val sorted = keyframes.sortedBy { it.time }
+            if (sorted.isEmpty()) return MotionKeyframe(0f, 1f, 0f, 0f, 0f)
+            if (t <= sorted.first().time) return sorted.first()
+            if (t >= sorted.last().time) return sorted.last()
+            for (i in 0 until sorted.size - 1) {
+                val a = sorted[i]
+                val b = sorted[i + 1]
+                if (t in a.time..b.time) {
+                    val span = (b.time - a.time).coerceAtLeast(1e-6f)
+                    val f = (t - a.time) / span
+                    return MotionKeyframe(
+                        time = t,
+                        scale = a.scale + (b.scale - a.scale) * f,
+                        dx = a.dx + (b.dx - a.dx) * f,
+                        dy = a.dy + (b.dy - a.dy) * f,
+                        rotation = a.rotation + (b.rotation - a.rotation) * f,
+                    )
+                }
+            }
+            return sorted.last()
         }
     }
 }

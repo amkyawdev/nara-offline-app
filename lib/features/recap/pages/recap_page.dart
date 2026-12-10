@@ -957,7 +957,57 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
           if (_effectsOpen) ...<Widget>[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
+            _sectionLabel(p, l.motion),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 92,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: motionPresets.length,
+                separatorBuilder: (BuildContext _, int __) =>
+                    const SizedBox(width: 8),
+                itemBuilder: (BuildContext context, int index) {
+                  final MotionPreset preset = motionPresets[index];
+                  return _motionTile(
+                    p,
+                    preset,
+                    c.selectedMotionId == preset.id,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            _sliderLabel(
+              p,
+              '${l.motionIntensity}: '
+              '${(c.motionIntensity * 100).toStringAsFixed(0)}%',
+            ),
+            Slider(
+              value: c.motionIntensity,
+              min: 0,
+              max: 1,
+              divisions: 10,
+              onChanged: c.busy ? null : c.setMotionIntensity,
+            ),
+            _sliderLabel(
+              p,
+              '${l.motionDuration}: '
+              '${(c.motionDurationMs / 1000).toStringAsFixed(1)}s',
+            ),
+            Slider(
+              value: c.motionDurationMs.toDouble(),
+              min: 300,
+              max: 8000,
+              divisions: 77,
+              onChanged: c.busy
+                  ? null
+                  : (double value) => c.setMotionDuration(value.round()),
+            ),
+            if (c.motionKeyframes.length >= 2) ..._keyframeControls(p, l),
+            const Divider(height: 24),
+            _sectionLabel(p, l.effects),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -986,9 +1036,206 @@ class _RecapPageState extends State<RecapPage> {
                 );
               }).toList(growable: false),
             ),
+            const SizedBox(height: 8),
+            _sliderLabel(
+              p,
+              '${l.effectIntensity}: '
+              '${(c.effectIntensity * 100).toStringAsFixed(0)}%',
+            ),
+            Slider(
+              value: c.effectIntensity,
+              min: 0,
+              max: 1,
+              divisions: 10,
+              onChanged: c.busy ? null : c.setEffectIntensity,
+            ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _sectionLabel(NaraPalette p, String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w800,
+        color: p.tealDeep,
+      ),
+    );
+  }
+
+  Widget _sliderLabel(NaraPalette p, String text) {
+    return Text(text, style: TextStyle(fontSize: 11, color: p.muted));
+  }
+
+  Widget _motionTile(NaraPalette p, MotionPreset preset, bool selected) {
+    return InkWell(
+      onTap: c.busy ? null : () => c.selectMotion(preset.id),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: 92,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: selected
+              ? p.teal.withValues(alpha: 0.14)
+              : p.ink.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? p.teal : p.ink.withValues(alpha: 0.08),
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(preset.icon, size: 22, color: selected ? p.teal : p.ink),
+            const SizedBox(height: 5),
+            Text(
+              preset.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? p.tealDeep : p.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _keyframeControls(NaraPalette p, L10n l) {
+    final int last = c.motionKeyframes.length - 1;
+    return <Widget>[
+      const SizedBox(height: 4),
+      _sectionLabel(p, l.keyframes),
+      _keyframeEditor(
+        p,
+        l,
+        l.startFrame,
+        c.motionKeyframes.first,
+        (double scale, double dx, double dy, double rotation) =>
+            c.updateMotionKeyframe(
+          0,
+          scale: scale,
+          dx: dx,
+          dy: dy,
+          rotation: rotation,
+        ),
+      ),
+      _keyframeEditor(
+        p,
+        l,
+        l.endFrame,
+        c.motionKeyframes[last],
+        (double scale, double dx, double dy, double rotation) =>
+            c.updateMotionKeyframe(
+          last,
+          scale: scale,
+          dx: dx,
+          dy: dy,
+          rotation: rotation,
+        ),
+      ),
+    ];
+  }
+
+  Widget _keyframeEditor(
+    NaraPalette p,
+    L10n l,
+    String label,
+    MotionKeyframe frame,
+    void Function(double scale, double dx, double dy, double rotation) onChanged,
+  ) {
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+      decoration: BoxDecoration(
+        color: p.ink.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: p.teal,
+            ),
+          ),
+          _keySlider(
+            p,
+            l.scaleLabel,
+            frame.scale,
+            0.5,
+            2.5,
+            (double v) => onChanged(v, frame.dx, frame.dy, frame.rotation),
+          ),
+          _keySlider(
+            p,
+            l.positionX,
+            frame.dx,
+            -0.3,
+            0.3,
+            (double v) => onChanged(frame.scale, v, frame.dy, frame.rotation),
+          ),
+          _keySlider(
+            p,
+            l.positionY,
+            frame.dy,
+            -0.3,
+            0.3,
+            (double v) => onChanged(frame.scale, frame.dx, v, frame.rotation),
+          ),
+          _keySlider(
+            p,
+            l.rotationLabel,
+            frame.rotation,
+            -12,
+            12,
+            (double v) => onChanged(frame.scale, frame.dx, frame.dy, v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _keySlider(
+    NaraPalette p,
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> onChanged,
+  ) {
+    return Row(
+      children: <Widget>[
+        SizedBox(
+          width: 62,
+          child: Text(label, style: TextStyle(fontSize: 10, color: p.muted)),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            onChanged: c.busy ? null : onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 42,
+          child: Text(
+            value.toStringAsFixed(2),
+            textAlign: TextAlign.right,
+            style: TextStyle(fontSize: 10, color: p.muted),
+          ),
+        ),
+      ],
     );
   }
 

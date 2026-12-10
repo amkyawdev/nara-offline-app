@@ -430,6 +430,18 @@ class L10n {
   String get resetLayout => t('ပြန်လည်', 'Reset');
   String get cueEditor => t('စာတန်းထိုး တစ်ကြောင်းချင်း', 'Cue editor');
   String get translateModel => t('ဘာသာပြန် မော်ဒယ်', 'Translate model');
+  String get motion => t('Motion', 'Motion');
+  String get effects => t('Effects', 'Effects');
+  String get motionIntensity => t('Motion ပြင်းအား', 'Motion intensity');
+  String get motionDuration => t('Motion အချိန်', 'Motion duration');
+  String get effectIntensity => t('Effect ပြင်းအား', 'Effect intensity');
+  String get keyframes => t('Keyframes', 'Keyframes');
+  String get startFrame => t('အစ', 'Start');
+  String get endFrame => t('အဆုံး', 'End');
+  String get scaleLabel => t('အရွယ်', 'Scale');
+  String get positionX => t('ဘေး X', 'X');
+  String get positionY => t('အပေါ်အောက် Y', 'Y');
+  String get rotationLabel => t('လှည့်မှု', 'Rotation');
   String get subtitleSample =>
       t('ဤနေရာတွင် စာတန်းထိုး ပေါ်ပါမည်', 'Subtitle preview appears here');
   List<String> get processingStages => isMyanmar

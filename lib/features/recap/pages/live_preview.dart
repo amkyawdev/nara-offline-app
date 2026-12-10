@@ -113,7 +113,7 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     _intro = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 520),
-    )..forward();
+    )..value = 1;
     _wave = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -137,7 +137,15 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     }
     if (oldWidget.cues != widget.cues ||
         oldWidget.fallbackText != widget.fallbackText) {
+      // Show the first SRT line immediately, even while the player is paused
+      // or still initialising.
+      if (widget.fallbackText.trim().isNotEmpty) {
+        _activeText = widget.fallbackText;
+        _startTypewriter(_activeText);
+        _intro.forward(from: 0);
+      }
       _tick();
+      if (mounted) setState(() {});
     }
   }
 
@@ -271,6 +279,16 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     } else {
       _restartHide();
     }
+  }
+
+  String get _displayText {
+    if (_activeText.trim().isNotEmpty) return _activeText;
+    if (widget.fallbackText.trim().isNotEmpty) return widget.fallbackText;
+    final int position = _controller?.value.position.inMilliseconds ?? 0;
+    for (final SrtCue cue in widget.cues) {
+      if (position >= cue.startMs && position <= cue.endMs) return cue.text;
+    }
+    return widget.cues.isNotEmpty ? widget.cues.first.text : '';
   }
 
   double _effectiveX(String element) {
@@ -527,7 +545,7 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   }
 
   Widget _overlay(NaraPalette p, L10n l, double width, double height) {
-    final String text = _activeText;
+    final String text = _displayText;
     final int visible = widget.animation == 'typewriter'
         ? _visibleChars.clamp(0, text.length)
         : text.length;

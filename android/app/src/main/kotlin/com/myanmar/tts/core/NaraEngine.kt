@@ -679,6 +679,18 @@ class NaraEngine(private val context: Context) :
             watermarkX = (args["watermarkX"] as? Number)?.toFloat() ?: -1f,
             watermarkY = (args["watermarkY"] as? Number)?.toFloat() ?: -1f,
             watermarkScale = (args["watermarkScale"] as? Number)?.toFloat() ?: 1f,
+            motionKeyframes = (args["motionKeyframes"] as? List<*>)?.mapNotNull { raw ->
+                val map = raw as? Map<*, *> ?: return@mapNotNull null
+                RecapRenderer.MotionKeyframe(
+                    time = (map["time"] as? Number)?.toFloat() ?: 0f,
+                    scale = (map["scale"] as? Number)?.toFloat() ?: 1f,
+                    dx = (map["dx"] as? Number)?.toFloat() ?: 0f,
+                    dy = (map["dy"] as? Number)?.toFloat() ?: 0f,
+                    rotation = (map["rotation"] as? Number)?.toFloat() ?: 0f,
+                )
+            } ?: emptyList(),
+            motionDurationMs = (args["motionDurationMs"] as? Number)?.toLong() ?: 2000L,
+            effectIntensity = (args["effectIntensity"] as? Number)?.toFloat() ?: 0.7f,
             effects = (args["effects"] as? List<*>)?.mapNotNull { it as? String }
                 ?: emptyList(),
             onProgress = { percent, stage ->

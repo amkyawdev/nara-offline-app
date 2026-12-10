@@ -241,6 +241,56 @@
       "version": "1.0.0",
       "thumbnail": "thumbnails/playing_grid.png",
       "resource": null
+    },
+    {
+      "id": "glow",
+      "name": "Glow",
+      "category": "light",
+      "type": "native",
+      "description": "Soft warm bloom around highlights",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "film_grain",
+      "name": "Film Grain",
+      "category": "texture",
+      "type": "native",
+      "description": "Fine cinematic grain",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "light_leak",
+      "name": "Light Leak",
+      "category": "light",
+      "type": "native",
+      "description": "Warm light leak from the corner",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "bokeh",
+      "name": "Bokeh",
+      "category": "light",
+      "type": "native",
+      "description": "Soft out-of-focus light circles",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
+    },
+    {
+      "id": "lens_flare",
+      "name": "Lens Flare",
+      "category": "light",
+      "type": "native",
+      "description": "Anamorphic streak and flare",
+      "available": true,
+      "version": "1.0.0",
+      "thumbnail": ""
     }
   ]
 }
