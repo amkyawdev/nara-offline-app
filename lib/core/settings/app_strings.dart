@@ -442,6 +442,12 @@ class L10n {
   String get positionX => t('ဘေး X', 'X');
   String get positionY => t('အပေါ်အောက် Y', 'Y');
   String get rotationLabel => t('လှည့်မှု', 'Rotation');
+  String get subtitlesWriting =>
+      t('စာတန်းထိုး ရေးသားမှု', 'Subtitles Writing');
+  String get styleEditing => t('စတိုင် တည်းဖြတ်မှု', 'Style Editing');
+  String get textTransitions => t('စာသား ကူးပြောင်းမှု', 'Text Transitions');
+  String get saveEdits => t('သိမ်းမည်', 'Save');
+  String get savedNotice => t('သိမ်းပြီးပါပြီ', 'Saved');
   String get subtitleSample =>
       t('ဤနေရာတွင် စာတန်းထိုး ပေါ်ပါမည်', 'Subtitle preview appears here');
   List<String> get processingStages => isMyanmar

@@ -207,45 +207,91 @@ class _RecapPageState extends State<RecapPage> {
             : l.subtitleSample);
     return _Card(
       p: p,
-      child: RecapLivePreview(
-        key: ValueKey<String>('live-${c.videoUri ?? ''}'),
-        videoPath: c.videoPath,
-        contentUri: c.videoUri,
-        sourceWidth: c.videoWidth,
-        sourceHeight: c.videoHeight,
-        cues: cues,
-        fallbackText: fallback,
-        title: c.title,
-        watermark: c.watermark,
-        subtitlePosition: c.subtitlePosition,
-        subtitleAlign: c.subtitleAlign,
-        subtitleSize: c.subtitleSize,
-        subtitleMaxLines: c.subtitleMaxLines,
-        textColor: c.textColor,
-        backgroundColor: c.backgroundColor,
-        backgroundOpacity: c.backgroundOpacity,
-        fontFamily: c.font.family,
-        animation: c.subtitleAnimation,
-        subtitleX: c.subtitleX,
-        subtitleY: c.subtitleY,
-        subtitleScale: c.subtitleScale,
-        titleX: c.titleX,
-        titleY: c.titleY,
-        titleScale: c.titleScale,
-        watermarkX: c.watermarkX,
-        watermarkY: c.watermarkY,
-        watermarkScale: c.watermarkScale,
-        layoutTarget: c.layoutTarget,
-        onLayout: (String element, double? x, double? y, double? scale) =>
-            c.setLayout(element, x: x, y: y, scale: scale),
-        onLayoutTarget: c.setLayoutTarget,
-        onEditSubtitles: () => _openSubtitleEditor(p, l),
-        onOpenFull: () => _openVideo(
-          filePath: c.videoPath,
-          contentUri: c.videoUri,
-          title: c.videoName ?? l.importVideo,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          RecapLivePreview(
+            key: ValueKey<String>('live-${c.videoUri ?? ''}'),
+            videoPath: c.videoPath,
+            contentUri: c.videoUri,
+            sourceWidth: c.videoWidth,
+            sourceHeight: c.videoHeight,
+            cues: cues,
+            fallbackText: fallback,
+            title: c.title,
+            watermark: c.watermark,
+            subtitlePosition: c.subtitlePosition,
+            subtitleAlign: c.subtitleAlign,
+            subtitleSize: c.subtitleSize,
+            subtitleMaxLines: c.subtitleMaxLines,
+            textColor: c.textColor,
+            backgroundColor: c.backgroundColor,
+            backgroundOpacity: c.backgroundOpacity,
+            fontFamily: c.font.family,
+            animation: c.subtitleAnimation,
+            subtitleX: c.subtitleX,
+            subtitleY: c.subtitleY,
+            subtitleScale: c.subtitleScale,
+            titleX: c.titleX,
+            titleY: c.titleY,
+            titleScale: c.titleScale,
+            watermarkX: c.watermarkX,
+            watermarkY: c.watermarkY,
+            watermarkScale: c.watermarkScale,
+            layoutTarget: c.layoutTarget,
+            onLayout: (String element, double? x, double? y, double? scale) =>
+                c.setLayout(element, x: x, y: y, scale: scale),
+            onLayoutTarget: c.setLayoutTarget,
+            onEditSubtitles: () => _openWritingDialog(p, l),
+            onOpenFull: () => _openVideo(
+              filePath: c.videoPath,
+              contentUri: c.videoUri,
+              title: c.videoName ?? l.importVideo,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: <Widget>[
+              _dialogButton(
+                p,
+                Icons.edit_note_rounded,
+                l.subtitlesWriting,
+                () => _openWritingDialog(p, l),
+              ),
+              _dialogButton(
+                p,
+                Icons.palette_outlined,
+                l.styleEditing,
+                () => _openStyleDialog(p, l),
+              ),
+              _dialogButton(
+                p,
+                Icons.animation_rounded,
+                l.textTransitions,
+                () => _openTransitionsDialog(p, l),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _cueEditor(p, l),
+        ],
       ),
+    );
+  }
+
+  Widget _dialogButton(
+    NaraPalette p,
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
+    return OutlinedButton.icon(
+      onPressed: c.busy ? null : onTap,
+      style: _smallButtonStyle,
+      icon: Icon(icon, size: 16),
+      label: Text(label),
     );
   }
 
@@ -668,7 +714,9 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _cueEditor(NaraPalette p, L10n l) {
-    if (c.cues.isEmpty) return const SizedBox.shrink();
+    final List<SrtCue> source =
+        c.selectedCues.isNotEmpty ? c.selectedCues : c.cues;
+    if (source.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -676,35 +724,231 @@ class _RecapPageState extends State<RecapPage> {
           children: <Widget>[
             Expanded(child: _title(l, l.cueEditor)),
             Text(
-              '${c.cues.length}',
+              '${source.length}',
               style: TextStyle(fontSize: 11, color: p.muted),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        for (var i = 0; i < c.cues.length; i++)
+        for (var i = 0; i < source.length; i++)
           _CueTile(
             key: ValueKey<int>(i),
             p: p,
             index: i,
-            cue: c.cues[i],
+            cue: source[i],
             myanmar: l.isMyanmar,
-            onText: (String value) => c.updateCueText(i, value),
+            onText: (String value) => c.selectedCues.isNotEmpty
+                ? c.updateSelectedCueText(i, value)
+                : c.updateCueText(i, value),
           ),
       ],
     );
   }
 
-  List<Widget> _subtitleControls(NaraPalette p, L10n l) {
+  Widget _sheetHandle(NaraPalette p) {
+    return Center(
+      child: Container(
+        width: 44,
+        height: 4,
+        decoration: BoxDecoration(
+          color: p.muted.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+  }
+
+  Widget _sheetHeader(
+    NaraPalette p,
+    L10n l,
+    String title,
+    BuildContext sheetContext,
+  ) {
+    return Row(
+      children: <Widget>[
+        Expanded(child: _title(l, title)),
+        IconButton(
+          onPressed: () => Navigator.of(sheetContext).pop(),
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ],
+    );
+  }
+
+  void _openWritingDialog(NaraPalette p, L10n l) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.85,
+          minChildSize: 0.4,
+          maxChildSize: 0.95,
+          builder: (BuildContext context, ScrollController scrollController) {
+            return Container(
+              decoration: BoxDecoration(
+                color: p.card,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: AnimatedBuilder(
+                animation: c,
+                builder: (BuildContext context, Widget? _) {
+                  return ListView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                    children: <Widget>[
+                      _sheetHandle(p),
+                      _sheetHeader(p, l, l.subtitlesWriting, sheetContext),
+                      const SizedBox(height: 6),
+                      _cueEditor(p, l),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(l.savedNotice)),
+                          );
+                        },
+                        icon: const Icon(Icons.save_rounded, size: 18),
+                        label: Text(l.saveEdits),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openStyleDialog(NaraPalette p, L10n l) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.85,
+          minChildSize: 0.4,
+          maxChildSize: 0.95,
+          builder: (BuildContext context, ScrollController scrollController) {
+            return Container(
+              decoration: BoxDecoration(
+                color: p.card,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: AnimatedBuilder(
+                animation: c,
+                builder: (BuildContext context, Widget? _) {
+                  return ListView(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                    children: <Widget>[
+                      _sheetHandle(p),
+                      _sheetHeader(p, l, l.styleEditing, sheetContext),
+                      const SizedBox(height: 8),
+                      ..._subtitleControls(p, l, includeAnimation: false),
+                    ],
+                  );
+                },
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openTransitionsDialog(NaraPalette p, L10n l) {
+    final List<MapEntry<String, String>> options =
+        <MapEntry<String, String>>[
+      MapEntry<String, String>('fade', l.animFade),
+      MapEntry<String, String>('slide_up', l.animSlideUp),
+      MapEntry<String, String>('pop', l.animPop),
+      MapEntry<String, String>('typewriter', l.animTypewriter),
+      MapEntry<String, String>('wave', l.animWave),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) {
+        return Container(
+          decoration: BoxDecoration(
+            color: p.card,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          child: SafeArea(
+            top: false,
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (BuildContext context, Widget? _) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _sheetHandle(p),
+                    _sheetHeader(p, l, l.textTransitions, sheetContext),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (final MapEntry<String, String> option in options)
+                          ChoiceChip(
+                            label: Text(option.value),
+                            selected: c.subtitleAnimation == option.key,
+                            onSelected: (bool selected) {
+                              if (selected) c.setSubtitleAnimation(option.key);
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _subtitleControls(
+    NaraPalette p,
+    L10n l, {
+    bool includeAnimation = true,
+  }) {
     return <Widget>[
       _dropdown(
         p: p,
-        label: l.subtitleAnimation,
-        value: c.subtitleAnimation,
-        items: _animationItems(l),
-        onChanged: c.busy ? null : c.setSubtitleAnimation,
+        label: l.subtitleFont,
+        value: c.fontId,
+        items: recapFonts
+            .map((RecapFontOption f) =>
+                DropdownMenuItem<String>(value: f.id, child: Text(f.label)))
+            .toList(growable: false),
+        onChanged: c.busy ? null : c.setFont,
       ),
       const SizedBox(height: 12),
+      if (includeAnimation) ...<Widget>[
+        _dropdown(
+          p: p,
+          label: l.subtitleAnimation,
+          value: c.subtitleAnimation,
+          items: _animationItems(l),
+          onChanged: c.busy ? null : c.setSubtitleAnimation,
+        ),
+        const SizedBox(height: 12),
+      ],
       Row(
         children: <Widget>[
           Expanded(
@@ -957,57 +1201,7 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
           if (_effectsOpen) ...<Widget>[
-            const SizedBox(height: 12),
-            _sectionLabel(p, l.motion),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 92,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: motionPresets.length,
-                separatorBuilder: (BuildContext _, int __) =>
-                    const SizedBox(width: 8),
-                itemBuilder: (BuildContext context, int index) {
-                  final MotionPreset preset = motionPresets[index];
-                  return _motionTile(
-                    p,
-                    preset,
-                    c.selectedMotionId == preset.id,
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-            _sliderLabel(
-              p,
-              '${l.motionIntensity}: '
-              '${(c.motionIntensity * 100).toStringAsFixed(0)}%',
-            ),
-            Slider(
-              value: c.motionIntensity,
-              min: 0,
-              max: 1,
-              divisions: 10,
-              onChanged: c.busy ? null : c.setMotionIntensity,
-            ),
-            _sliderLabel(
-              p,
-              '${l.motionDuration}: '
-              '${(c.motionDurationMs / 1000).toStringAsFixed(1)}s',
-            ),
-            Slider(
-              value: c.motionDurationMs.toDouble(),
-              min: 300,
-              max: 8000,
-              divisions: 77,
-              onChanged: c.busy
-                  ? null
-                  : (double value) => c.setMotionDuration(value.round()),
-            ),
-            if (c.motionKeyframes.length >= 2) ..._keyframeControls(p, l),
-            const Divider(height: 24),
-            _sectionLabel(p, l.effects),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1037,10 +1231,10 @@ class _RecapPageState extends State<RecapPage> {
               }).toList(growable: false),
             ),
             const SizedBox(height: 8),
-            _sliderLabel(
-              p,
+            Text(
               '${l.effectIntensity}: '
               '${(c.effectIntensity * 100).toStringAsFixed(0)}%',
+              style: TextStyle(fontSize: 11, color: p.muted),
             ),
             Slider(
               value: c.effectIntensity,
@@ -1052,190 +1246,6 @@ class _RecapPageState extends State<RecapPage> {
           ],
         ],
       ),
-    );
-  }
-
-  Widget _sectionLabel(NaraPalette p, String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w800,
-        color: p.tealDeep,
-      ),
-    );
-  }
-
-  Widget _sliderLabel(NaraPalette p, String text) {
-    return Text(text, style: TextStyle(fontSize: 11, color: p.muted));
-  }
-
-  Widget _motionTile(NaraPalette p, MotionPreset preset, bool selected) {
-    return InkWell(
-      onTap: c.busy ? null : () => c.selectMotion(preset.id),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: 92,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: selected
-              ? p.teal.withValues(alpha: 0.14)
-              : p.ink.withValues(alpha: 0.03),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? p.teal : p.ink.withValues(alpha: 0.08),
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(preset.icon, size: 22, color: selected ? p.teal : p.ink),
-            const SizedBox(height: 5),
-            Text(
-              preset.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: selected ? p.tealDeep : p.ink,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _keyframeControls(NaraPalette p, L10n l) {
-    final int last = c.motionKeyframes.length - 1;
-    return <Widget>[
-      const SizedBox(height: 4),
-      _sectionLabel(p, l.keyframes),
-      _keyframeEditor(
-        p,
-        l,
-        l.startFrame,
-        c.motionKeyframes.first,
-        (double scale, double dx, double dy, double rotation) =>
-            c.updateMotionKeyframe(
-          0,
-          scale: scale,
-          dx: dx,
-          dy: dy,
-          rotation: rotation,
-        ),
-      ),
-      _keyframeEditor(
-        p,
-        l,
-        l.endFrame,
-        c.motionKeyframes[last],
-        (double scale, double dx, double dy, double rotation) =>
-            c.updateMotionKeyframe(
-          last,
-          scale: scale,
-          dx: dx,
-          dy: dy,
-          rotation: rotation,
-        ),
-      ),
-    ];
-  }
-
-  Widget _keyframeEditor(
-    NaraPalette p,
-    L10n l,
-    String label,
-    MotionKeyframe frame,
-    void Function(double scale, double dx, double dy, double rotation) onChanged,
-  ) {
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
-      decoration: BoxDecoration(
-        color: p.ink.withValues(alpha: 0.03),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: p.teal,
-            ),
-          ),
-          _keySlider(
-            p,
-            l.scaleLabel,
-            frame.scale,
-            0.5,
-            2.5,
-            (double v) => onChanged(v, frame.dx, frame.dy, frame.rotation),
-          ),
-          _keySlider(
-            p,
-            l.positionX,
-            frame.dx,
-            -0.3,
-            0.3,
-            (double v) => onChanged(frame.scale, v, frame.dy, frame.rotation),
-          ),
-          _keySlider(
-            p,
-            l.positionY,
-            frame.dy,
-            -0.3,
-            0.3,
-            (double v) => onChanged(frame.scale, frame.dx, v, frame.rotation),
-          ),
-          _keySlider(
-            p,
-            l.rotationLabel,
-            frame.rotation,
-            -12,
-            12,
-            (double v) => onChanged(frame.scale, frame.dx, frame.dy, v),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _keySlider(
-    NaraPalette p,
-    String label,
-    double value,
-    double min,
-    double max,
-    ValueChanged<double> onChanged,
-  ) {
-    return Row(
-      children: <Widget>[
-        SizedBox(
-          width: 62,
-          child: Text(label, style: TextStyle(fontSize: 10, color: p.muted)),
-        ),
-        Expanded(
-          child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            onChanged: c.busy ? null : onChanged,
-          ),
-        ),
-        SizedBox(
-          width: 42,
-          child: Text(
-            value.toStringAsFixed(2),
-            textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 10, color: p.muted),
-          ),
-        ),
-      ],
     );
   }
 

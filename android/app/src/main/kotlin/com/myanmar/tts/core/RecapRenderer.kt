@@ -352,8 +352,16 @@ class RecapRenderer(private val context: Context) {
                     .build(),
             )
         }
+        if ("jiggle_delete" in selected) {
+            val scale = 1f + 0.04f * i
+            effects.add(
+                ScaleAndRotateTransformation.Builder()
+                    .setScale(scale, scale)
+                    .build(),
+            )
+        }
 
-        val overlay = buildOverlayBitmap(
+        val overlays = buildOverlayBitmaps(
             request = request,
             segment = segment,
             index = index,
@@ -363,12 +371,24 @@ class RecapRenderer(private val context: Context) {
             k = k,
             outScale = outScale,
         )
-        if (overlay != null) {
+        if (overlays.base != null) {
+            effects.add(
+                OverlayEffect(
+                    listOf(
+                        BitmapOverlay.createStaticBitmapOverlay(
+                            overlays.base,
+                            fullFrameSettings(),
+                        ),
+                    ),
+                ),
+            )
+        }
+        if (overlays.subtitle != null) {
             effects.add(
                 OverlayEffect(
                     listOf(
                         AnimatedBitmapOverlay(
-                            bitmap = overlay,
+                            bitmap = overlays.subtitle,
                             animation = request.subtitleAnimation,
                             durationUs = (segment.endMs - segment.startMs)
                                 .coerceAtLeast(1) * 1000,
@@ -388,7 +408,14 @@ class RecapRenderer(private val context: Context) {
         return effects
     }
 
-    private fun buildOverlayBitmap(
+    private data class OverlayBitmaps(val base: Bitmap?, val subtitle: Bitmap?)
+
+    /**
+     * Title, watermark and visual effects live in a static base overlay; only
+     * the subtitle is placed in its own bitmap so text transitions never move
+     * the title or watermark.
+     */
+    private fun buildOverlayBitmaps(
         request: Request,
         segment: Segment,
         index: Int,
@@ -397,49 +424,33 @@ class RecapRenderer(private val context: Context) {
         overlayH: Int,
         k: Float,
         outScale: Float,
-    ): Bitmap? {
+    ): OverlayBitmaps {
         val selected = request.effects.toSet()
-        var drawn = false
-        val bitmap = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
         val margin = overlayW * 0.06f
-
         val intensity = request.effectIntensity.coerceIn(0f, 1f)
+
+        val base = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
+        val baseCanvas = Canvas(base)
+        var baseDrawn = false
         if ("playing_grid" in selected) {
-            drawGrid(canvas, overlayW, overlayH, intensity)
-            drawn = true
+            drawGrid(baseCanvas, overlayW, overlayH, intensity)
+            baseDrawn = true
         }
         if ("video_overlay" in selected) {
-            drawVignette(canvas, overlayW, overlayH, intensity)
-            drawn = true
+            drawVignette(baseCanvas, overlayW, overlayH, intensity)
+            baseDrawn = true
+        }
+        if ("scene_transitions" in selected) {
+            drawVignette(baseCanvas, overlayW, overlayH, intensity * 0.6f)
+            baseDrawn = true
         }
         if ("particle_effects" in selected) {
-            drawParticles(canvas, overlayW, overlayH, intensity)
-            drawn = true
-        }
-        if ("glow" in selected) {
-            drawGlow(canvas, overlayW, overlayH, intensity)
-            drawn = true
-        }
-        if ("film_grain" in selected) {
-            drawGrain(canvas, overlayW, overlayH, intensity)
-            drawn = true
-        }
-        if ("light_leak" in selected) {
-            drawLightLeak(canvas, overlayW, overlayH, intensity)
-            drawn = true
-        }
-        if ("bokeh" in selected) {
-            drawBokeh(canvas, overlayW, overlayH, intensity)
-            drawn = true
-        }
-        if ("lens_flare" in selected) {
-            drawLensFlare(canvas, overlayW, overlayH, intensity)
-            drawn = true
+            drawParticles(baseCanvas, overlayW, overlayH, intensity)
+            baseDrawn = true
         }
         if (request.watermark.isNotBlank()) {
             drawTextBlock(
-                canvas = canvas,
+                canvas = baseCanvas,
                 text = request.watermark,
                 typeface = font,
                 textPx = overlayTextPx(
@@ -462,11 +473,11 @@ class RecapRenderer(private val context: Context) {
                 centerX = request.watermarkX.takeIf { it >= 0f },
                 centerY = request.watermarkY.takeIf { it >= 0f },
             )
-            drawn = true
+            baseDrawn = true
         }
         if (index == 0 && request.title.isNotBlank()) {
             drawTextBlock(
-                canvas = canvas,
+                canvas = baseCanvas,
                 text = request.title,
                 typeface = font,
                 textPx = overlayTextPx(
@@ -489,11 +500,11 @@ class RecapRenderer(private val context: Context) {
                 centerX = request.titleX.takeIf { it >= 0f },
                 centerY = request.titleY.takeIf { it >= 0f },
             )
-            drawn = true
+            baseDrawn = true
         }
         if ("prompt_bar" in selected) {
             drawTextBlock(
-                canvas = canvas,
+                canvas = baseCanvas,
                 text = "ZERO RECAP",
                 typeface = font,
                 textPx = overlayTextPx(request.width * 0.032f, k, outScale),
@@ -510,11 +521,11 @@ class RecapRenderer(private val context: Context) {
                 maxLines = 1,
                 bold = true,
             )
-            drawn = true
+            baseDrawn = true
         }
         if ("comment_cta" in selected) {
             drawTextBlock(
-                canvas = canvas,
+                canvas = baseCanvas,
                 text = "Follow for more recaps",
                 typeface = font,
                 textPx = overlayTextPx(request.width * 0.034f, k, outScale),
@@ -531,12 +542,16 @@ class RecapRenderer(private val context: Context) {
                 maxLines = 1,
                 bold = true,
             )
-            drawn = true
+            baseDrawn = true
         }
+
+        val subtitle = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
+        val subtitleCanvas = Canvas(subtitle)
+        var subtitleDrawn = false
         if (segment.text.isNotBlank()) {
             val giant = "giant_captions" in selected
             drawTextBlock(
-                canvas = canvas,
+                canvas = subtitleCanvas,
                 text = segment.text,
                 typeface = font,
                 textPx = overlayTextPx(
@@ -560,12 +575,18 @@ class RecapRenderer(private val context: Context) {
                 centerX = request.subtitleX.takeIf { it >= 0f },
                 centerY = request.subtitleY.takeIf { it >= 0f },
             )
-            drawn = true
+            subtitleDrawn = true
         }
-        return if (drawn) bitmap else {
-            bitmap.recycle()
-            null
-        }
+        return OverlayBitmaps(
+            base = if (baseDrawn) base else {
+                base.recycle()
+                null
+            },
+            subtitle = if (subtitleDrawn) subtitle else {
+                subtitle.recycle()
+                null
+            },
+        )
     }
 
     private fun overlayTextPx(desiredOutputPx: Float, k: Float, outScale: Float): Float =

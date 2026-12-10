@@ -489,9 +489,40 @@ class RecapController extends ChangeNotifier {
               effect != 'layer_explode' &&
               effects.any((RecapEffect e) => e.id == effect && e.available))
           .toSet();
-      if (title.trim().isEmpty) title = prompt.name;
+      title = prompt.name;
+      targetSeconds = _promptSeconds(prompt.duration);
+      _applySubtitleStyle(prompt.subtitleStyle);
+      _selectCues();
+      notice = 'Prompt applied: ${prompt.name}';
     }
     notifyListeners();
+  }
+
+  double _promptSeconds(String duration) {
+    final RegExpMatch? match = RegExp(r'(\d+)').firstMatch(duration);
+    final int value = int.tryParse(match?.group(1) ?? '') ?? 3;
+    final int seconds =
+        duration.toLowerCase().contains('minute') ? value * 60 : value;
+    return seconds.clamp(10, 180).toDouble();
+  }
+
+  void _applySubtitleStyle(String style) {
+    final String value = style.toLowerCase();
+    if (value.contains('bold')) {
+      subtitleSize = 0.065;
+      subtitleMaxLines = 2;
+    } else if (value.contains('large')) {
+      subtitleSize = 0.072;
+      subtitleMaxLines = 2;
+    } else if (value.contains('minimal')) {
+      subtitleSize = 0.045;
+      subtitleMaxLines = 1;
+    } else if (value.contains('cinematic')) {
+      subtitleSize = 0.055;
+      fontId = 'serif';
+    } else {
+      subtitleSize = 0.052;
+    }
   }
 
   Future<void> previewPrompt(RecapPrompt prompt) async {
@@ -636,6 +667,31 @@ class RecapController extends ChangeNotifier {
         index: cue.index,
         startMs: cue.startMs,
         endMs: cue.endMs,
+        text: text,
+      );
+    _selectCues();
+    notifyListeners();
+  }
+
+  /// Edit one of the cues that will actually be rendered. The matching cue in
+  /// the full SRT list is updated, then the selection is rebuilt so the live
+  /// preview and the render both use the new text.
+  void updateSelectedCueText(int selectedIndex, String text) {
+    if (selectedIndex < 0 || selectedIndex >= selectedCues.length) return;
+    final SrtCue target = selectedCues[selectedIndex];
+    final int sourceIndex = cues.indexWhere(
+      (SrtCue cue) =>
+          cue.index == target.index &&
+          cue.startMs == target.startMs &&
+          cue.endMs == target.endMs,
+    );
+    if (sourceIndex < 0) return;
+    final SrtCue source = cues[sourceIndex];
+    cues = List<SrtCue>.of(cues)
+      ..[sourceIndex] = SrtCue(
+        index: source.index,
+        startMs: source.startMs,
+        endMs: source.endMs,
         text: text,
       );
     _selectCues();
