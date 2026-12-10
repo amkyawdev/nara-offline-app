@@ -124,42 +124,47 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   }
 
   Future<void> _open() async {
-    final VideoPlayerController? next = _build();
-    if (next == null) return;
-    try {
-      await next.initialize();
-      next.setLooping(true);
-      next.addListener(_tick);
-      await next.play();
-      if (!mounted) {
-        next.dispose();
-        return;
-      }
-      final VideoPlayerController? old = _controller;
-      old?.removeListener(_tick);
-      old?.dispose();
-      setState(() {
-        _controller = next;
-        _error = null;
-      });
-      _restartHide();
-      _tick();
-    } on Object catch (exception) {
-      next.dispose();
-      if (mounted) setState(() => _error = '$exception');
-    }
-  }
-
-  VideoPlayerController? _build() {
+    final List<VideoPlayerController> candidates = <VideoPlayerController>[];
     final String? path = widget.videoPath;
     if (path != null && path.isNotEmpty) {
-      return VideoPlayerController.file(File(path));
+      candidates.add(VideoPlayerController.file(File(path)));
     }
     final String? uri = widget.contentUri;
     if (uri != null && uri.isNotEmpty) {
-      return VideoPlayerController.contentUri(Uri.parse(uri));
+      final Uri parsed = Uri.parse(uri);
+      // A file:// URI is already covered by the local file controller.
+      if (candidates.isEmpty || parsed.scheme != 'file') {
+        candidates.add(VideoPlayerController.contentUri(parsed));
+      }
     }
-    return null;
+    if (candidates.isEmpty) return;
+    Object? last;
+    for (final VideoPlayerController next in candidates) {
+      try {
+        await next.initialize();
+        next.setLooping(true);
+        next.addListener(_tick);
+        await next.play();
+        if (!mounted) {
+          next.dispose();
+          return;
+        }
+        final VideoPlayerController? old = _controller;
+        old?.removeListener(_tick);
+        old?.dispose();
+        setState(() {
+          _controller = next;
+          _error = null;
+        });
+        _restartHide();
+        _tick();
+        return;
+      } on Object catch (exception) {
+        last = exception;
+        next.dispose();
+      }
+    }
+    if (mounted) setState(() => _error = '${last ?? 'video error'}');
   }
 
   double get _aspect {
@@ -336,16 +341,31 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
           children: <Widget>[
             if (_error != null)
               Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        onPressed: widget.onOpenFull,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                        label: Text(l.watchVideo),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          textStyle: const TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               )

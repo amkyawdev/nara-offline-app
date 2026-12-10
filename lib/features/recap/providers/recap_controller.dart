@@ -89,6 +89,7 @@ class RecapController extends ChangeNotifier {
   RecapRenderResult? output;
   String? srtPath;
   String? jobPath;
+  String? renderLogPath;
 
   int get selectedCount => selectedCues.length;
 
@@ -631,6 +632,7 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       final RecapResolution size = resolution;
       var fallbackNotice = '';
+      Object? lastError;
       try {
         output = await _renderRecap(
           uri: uri,
@@ -642,6 +644,7 @@ class RecapController extends ChangeNotifier {
           effects: selectedEffectIds.toList(growable: false),
         );
       } on Object catch (first) {
+        lastError = first;
         renderStage = 'Fallback 720p';
         notifyListeners();
         try {
@@ -653,11 +656,31 @@ class RecapController extends ChangeNotifier {
             narrationPath: narrationPath,
             narrationMs: narrationMs,
             effects: const <String>[],
+            animation: 'none',
           );
-          fallbackNotice =
-              '1080p render မရလို့ 720p ဖြင့် ထုတ်ထားပါသည်။';
+          fallbackNotice = '720p + static subtitles ဖြင့် ထုတ်ထားပါသည်။';
         } on Object catch (second) {
-          throw StateError('$first / $second');
+          lastError = second;
+          renderStage = 'Fallback video + subtitles';
+          notifyListeners();
+          try {
+            output = await _renderRecap(
+              uri: uri,
+              outputPath: '$dir/exports/recap-$stamp-720p-novoice.mp4',
+              width: 720,
+              height: 1280,
+              narrationPath: null,
+              narrationMs: 0,
+              effects: const <String>[],
+              animation: 'none',
+            );
+            narrationPath = null;
+            narrationMs = 0;
+            fallbackNotice =
+                'Narration မပါဘဲ 720p + စာတန်းထိုးဖြင့် ထုတ်ထားပါသည်။';
+          } on Object catch (third) {
+            throw StateError('$lastError / $third');
+          }
         }
       }
       srtPath = _writeRecapSubtitle(
@@ -682,10 +705,33 @@ class RecapController extends ChangeNotifier {
       error = 'အခမဲ့ အသုံးပြုခွင့် ကုန်ပါပြီ။ Admin ကို ဆက်သွယ်ပါ။';
     } on Object catch (exception) {
       final String text = '$exception';
+      String logPath = '';
+      try {
+        final String dir = await engine.filesDir();
+        final File log = File(
+          '$dir/exports/recap-error-${DateTime.now().millisecondsSinceEpoch}.log',
+        );
+        log.parent.createSync(recursive: true);
+        log.writeAsStringSync(
+          'version=$kAppVersion\n'
+          'video=${videoName ?? ''}\n'
+          'videoUri=${videoUri ?? ''}\n'
+          'cues=${selectedCues.length}\n'
+          'narration=$narrationEnabled\n'
+          'animation=$subtitleAnimation\n'
+          'effects=${selectedEffectIds.join(',')}\n'
+          'error=$text\n',
+          flush: true,
+        );
+        logPath = log.path;
+      } on Object {
+        // Best-effort diagnostics; never mask the render error.
+      }
+      renderLogPath = logPath.isEmpty ? null : logPath;
       error = text.contains('trackTypes')
-          ? 'Recap render error (v$kAppVersion): Media3 sequence error. '
-              'ဒီ APK က အဟောင်း ဖြစ်နိုင်ပါတယ် — v2.0.4 ကို uninstall လုပ်ပြီး ပြန်ထည့်ပါ။'
-          : 'Recap ထုတ်၍ မရပါ (v$kAppVersion) - $exception';
+          ? 'Recap render error (v$kAppVersion): Media3 sequence error.\n$text'
+          : 'Recap ထုတ်၍ မရပါ (v$kAppVersion) - $text'
+              '${logPath.isEmpty ? '' : '\nLog: $logPath'}';
     } finally {
       busy = false;
       renderStage = '';
@@ -707,6 +753,7 @@ class RecapController extends ChangeNotifier {
     required String? narrationPath,
     required int narrationMs,
     required List<String> effects,
+    String? animation,
   }) {
     return engine.renderRecap(
       videoUri: uri,
@@ -736,7 +783,7 @@ class RecapController extends ChangeNotifier {
       sourceWidth: videoWidth,
       sourceHeight: videoHeight,
       sourceHasAudio: videoHasAudio,
-      subtitleAnimation: subtitleAnimation,
+      subtitleAnimation: animation ?? subtitleAnimation,
       effects: effects,
     );
   }

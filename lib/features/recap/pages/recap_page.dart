@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
@@ -1188,7 +1189,32 @@ class _RecapPageState extends State<RecapPage> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: fg.withValues(alpha: 0.3)),
       ),
-      child: Text(message, style: TextStyle(fontSize: 12.5, color: fg)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: SelectableText(
+              message,
+              style: TextStyle(fontSize: 12.5, color: fg),
+            ),
+          ),
+          if (error)
+            IconButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: message));
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Error copied')),
+                );
+              },
+              tooltip: 'Copy',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.copy_rounded, size: 16, color: fg),
+            ),
+        ],
+      ),
     );
   }
 }
