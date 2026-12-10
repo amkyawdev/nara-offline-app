@@ -11,6 +11,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/storage/voice_store.dart';
+import 'package:nara_tts/core/utils/srt_parser.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 import 'package:nara_tts/shared/models/voice_metadata.dart';
 import 'package:nara_tts/shared/models/voices.dart';
@@ -277,51 +278,9 @@ class StudioController extends ChangeNotifier {
       .replaceAll('\r', '\n')
       .trim();
 
-  /// Parse SRT cues, keeping their start/end times and dialogue text.
-  List<SrtCue> _parseSrtCues(String raw) {
-    final String normalized = _normalizeText(raw);
-    final List<SrtCue> cues = <SrtCue>[];
-    for (final String block in normalized.split(RegExp(r'\n{2,}'))) {
-      final List<String> lines = block
-          .split('\n')
-          .map((String line) => line.trim())
-          .where((String line) => line.isNotEmpty)
-          .toList();
-      if (lines.length < 2) continue;
-      var start = 0;
-      var index = cues.length + 1;
-      if (RegExp(r'^\d+$').hasMatch(lines[0])) {
-        index = int.parse(lines[0]);
-        start = 1;
-      }
-      if (start >= lines.length || !lines[start].contains('-->')) continue;
-      final List<String> times =
-          lines[start].split('-->').map((String s) => s.trim()).toList();
-      if (times.length != 2) continue;
-      final int startMs = _parseSrtTime(times[0]);
-      final int endMs = _parseSrtTime(times[1]);
-      final String cueText = lines.sublist(start + 1).join(' ').trim();
-      if (cueText.isEmpty) continue;
-      cues.add(SrtCue(
-        index: index,
-        startMs: startMs,
-        endMs: endMs,
-        text: cueText,
-      ));
-    }
-    return cues;
-  }
-
-  int _parseSrtTime(String value) {
-    final RegExpMatch? match =
-        RegExp(r'(\d+):(\d+):(\d+)[,.](\d+)').firstMatch(value);
-    if (match == null) return 0;
-    final int h = int.parse(match.group(1)!);
-    final int m = int.parse(match.group(2)!);
-    final int s = int.parse(match.group(3)!);
-    final int ms = int.parse(match.group(4)!.padRight(3, '0').substring(0, 3));
-    return ((h * 60 + m) * 60 + s) * 1000 + ms;
-  }
+  /// Parse SRT cues with the shared line-scanner (tolerates files that omit
+  /// the blank line between cues).
+  List<SrtCue> _parseSrtCues(String raw) => parseSrtCues(raw);
 
   Future<void> selectVoice(NaraVoice next) async {
     final String dir = await store.directoryFor(next);

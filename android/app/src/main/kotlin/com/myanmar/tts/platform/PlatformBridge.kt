@@ -347,24 +347,44 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         val uri = data.data!!
         try {
             val name = displayName(uri) ?: "import.txt"
-            val content = context.contentResolver.openInputStream(uri)?.use { stream ->
-                stream.bufferedReader(Charsets.UTF_8).use { reader ->
-                    val builder = StringBuilder()
-                    val buffer = CharArray(8192)
-                    while (builder.length < MAX_IMPORT_CHARS) {
-                        val read = reader.read(buffer)
-                        if (read <= 0) break
-                        val take = minOf(read, MAX_IMPORT_CHARS - builder.length)
-                        builder.append(buffer, 0, take)
-                    }
-                    builder.toString()
-                }
-            } ?: ""
+            val bytes = context.contentResolver.openInputStream(uri)
+                ?.use { it.readBytes() }
+                ?: ByteArray(0)
+            val content = decodeText(bytes).take(MAX_IMPORT_CHARS)
             result.success(mapOf("name" to name, "content" to content))
         } catch (error: Exception) {
             result.error("read_failed", error.message, null)
         }
         return true
+    }
+
+    /**
+     * SRT files are often UTF-16 with a BOM, while .txt files are usually
+     * UTF-8. Decode the BOM when present; otherwise fall back to the encoding
+     * that leaves the fewest NUL characters.
+     */
+    private fun decodeText(bytes: ByteArray): String {
+        if (bytes.size >= 2) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 0xFF && b1 == 0xFE) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            }
+            if (b0 == 0xFE && b1 == 0xFF) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            }
+        }
+        var text = String(bytes, Charsets.UTF_8)
+        if (text.contains('\u0000')) {
+            val le = String(bytes, Charsets.UTF_16LE)
+            val be = String(bytes, Charsets.UTF_16BE)
+            text = if (le.count { it == '\u0000' } <= be.count { it == '\u0000' }) {
+                le
+            } else {
+                be
+            }
+        }
+        return text.removePrefix("\uFEFF")
     }
 
     private fun displayName(uri: Uri): String? {

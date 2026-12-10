@@ -242,6 +242,7 @@ class _RecapPageState extends State<RecapPage> {
             onLayout: (String element, double? x, double? y, double? scale) =>
                 c.setLayout(element, x: x, y: y, scale: scale),
             onLayoutTarget: c.setLayoutTarget,
+            onPosition: c.setCurrentPosition,
             onEditSubtitles: () => _openWritingDialog(p, l),
             onOpenFull: () => _openVideo(
               filePath: c.videoPath,
@@ -250,27 +251,65 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
+          Row(
             children: <Widget>[
-              _dialogButton(
-                p,
-                Icons.edit_note_rounded,
-                l.subtitlesWriting,
-                () => _openWritingDialog(p, l),
+              Expanded(
+                child: _dialogButton(
+                  p,
+                  Icons.edit_note_rounded,
+                  l.subtitlesWriting,
+                  () => _openWritingDialog(p, l),
+                ),
               ),
-              _dialogButton(
-                p,
-                Icons.palette_outlined,
-                l.styleEditing,
-                () => _openStyleDialog(p, l),
-              ),
-              _dialogButton(
-                p,
-                Icons.animation_rounded,
-                l.textTransitions,
-                () => _openTransitionsDialog(p, l),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
+                enabled: !c.busy,
+                tooltip: l.more,
+                onSelected: (String value) {
+                  switch (value) {
+                    case 'style':
+                      _openStyleDialog(p, l);
+                    case 'transitions':
+                      _openTransitionsDialog(p, l);
+                    case 'reset':
+                      c.resetLayout('subtitle');
+                      c.resetLayout('title');
+                      c.resetLayout('watermark');
+                  }
+                },
+                itemBuilder: (BuildContext context) =>
+                    <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'style',
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.palette_outlined, size: 18),
+                      title: Text(l.styleEditing),
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'transitions',
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.animation_rounded, size: 18),
+                      title: Text(l.textTransitions),
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'reset',
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.restart_alt_rounded, size: 18),
+                      title: Text(l.resetLayout),
+                    ),
+                  ),
+                ],
+                child: OutlinedButton.icon(
+                  onPressed: c.busy ? null : () {},
+                  style: _smallButtonStyle,
+                  icon: const Icon(Icons.more_horiz_rounded, size: 16),
+                  label: Text(l.more),
+                ),
               ),
             ],
           ),
@@ -714,9 +753,18 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _cueEditor(NaraPalette p, L10n l) {
-    final List<SrtCue> source =
-        c.selectedCues.isNotEmpty ? c.selectedCues : c.cues;
-    if (source.isEmpty) return const SizedBox.shrink();
+    final SrtCue? cue = c.currentCue;
+    final int index = c.currentCueSelectedIndex;
+    if (cue == null || index < 0) {
+      return Text(
+        l.noSrt,
+        style: TextStyle(
+          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+          fontSize: 12,
+          color: p.muted,
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -724,23 +772,20 @@ class _RecapPageState extends State<RecapPage> {
           children: <Widget>[
             Expanded(child: _title(l, l.cueEditor)),
             Text(
-              '${source.length}',
+              '${index + 1} / ${c.selectedCues.length}',
               style: TextStyle(fontSize: 11, color: p.muted),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        for (var i = 0; i < source.length; i++)
-          _CueTile(
-            key: ValueKey<int>(i),
-            p: p,
-            index: i,
-            cue: source[i],
-            myanmar: l.isMyanmar,
-            onText: (String value) => c.selectedCues.isNotEmpty
-                ? c.updateSelectedCueText(i, value)
-                : c.updateCueText(i, value),
-          ),
+        _CueTile(
+          key: ValueKey<int>(index),
+          p: p,
+          index: index,
+          cue: cue,
+          myanmar: l.isMyanmar,
+          onText: (String value) => c.updateSelectedCueText(index, value),
+        ),
       ],
     );
   }

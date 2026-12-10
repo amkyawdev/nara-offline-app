@@ -51,6 +51,7 @@ class RecapLivePreview extends StatefulWidget {
     required this.onLayoutTarget,
     required this.onEditSubtitles,
     required this.onOpenFull,
+    this.onPosition,
   });
 
   final String? videoPath;
@@ -85,6 +86,7 @@ class RecapLivePreview extends StatefulWidget {
   final ValueChanged<String> onLayoutTarget;
   final VoidCallback onEditSubtitles;
   final VoidCallback onOpenFull;
+  final ValueChanged<int>? onPosition;
 
   @override
   State<RecapLivePreview> createState() => _RecapLivePreviewState();
@@ -181,7 +183,6 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
         await next.initialize();
         next.setLooping(true);
         next.addListener(_tick);
-        await next.play();
         if (!mounted) {
           next.dispose();
           return;
@@ -219,6 +220,7 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     final VideoPlayerController? c = _controller;
     if (c == null || !c.value.isInitialized) return;
     final int position = c.value.position.inMilliseconds;
+    widget.onPosition?.call(position);
     int active = -1;
     for (var i = 0; i < widget.cues.length; i++) {
       final SrtCue cue = widget.cues[i];

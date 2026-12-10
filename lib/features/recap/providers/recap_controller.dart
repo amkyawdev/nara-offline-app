@@ -55,6 +55,8 @@ class RecapController extends ChangeNotifier {
   String? srtName;
   List<SrtCue> cues = const <SrtCue>[];
   List<SrtCue> selectedCues = const <SrtCue>[];
+  int currentPositionMs = 0;
+  int? currentCueIndex;
   String script = '';
   double targetSeconds = 45;
 
@@ -112,6 +114,37 @@ class RecapController extends ChangeNotifier {
   String? renderLogPath;
 
   int get selectedCount => selectedCues.length;
+
+  SrtCue? get currentCue {
+    if (currentCueIndex != null && currentCueIndex! < selectedCues.length) {
+      return selectedCues[currentCueIndex!];
+    }
+    return selectedCues.isNotEmpty ? selectedCues.first : null;
+  }
+
+  int get currentCueSelectedIndex {
+    if (currentCueIndex != null && currentCueIndex! < selectedCues.length) {
+      return currentCueIndex!;
+    }
+    return selectedCues.isEmpty ? -1 : 0;
+  }
+
+  /// Called by the live player. Only notifies when the active cue changes.
+  void setCurrentPosition(int ms) {
+    currentPositionMs = ms;
+    int? active;
+    for (var i = 0; i < selectedCues.length; i++) {
+      final SrtCue cue = selectedCues[i];
+      if (ms >= cue.startMs && ms <= cue.endMs) {
+        active = i;
+        break;
+      }
+    }
+    if (active != currentCueIndex) {
+      currentCueIndex = active;
+      notifyListeners();
+    }
+  }
 
   RecapPrompt? get selectedPrompt {
     for (final RecapPrompt prompt in prompts) {
@@ -222,16 +255,22 @@ class RecapController extends ChangeNotifier {
   Future<void> importSrt() async {
     final PickedTextFile? file = await _bridge.pickTextFile();
     if (file == null) return;
-    final List<SrtCue> parsed = parseSrtCues(file.content);
+    final List<SrtCue> parsed = parseSubtitleFile(file.content);
     if (parsed.isEmpty) {
-      error = 'SRT ဖိုင်ထဲမှာ စာတန်းထိုး မတွေ့ပါ။';
+      error = 'SRT/TXT ဖိုင်ထဲမှာ စာတန်းထိုး မတွေ့ပါ။';
       notifyListeners();
       return;
     }
+    final bool hasTiming = file.content.contains('-->');
     srtName = file.name;
     cues = parsed;
+    currentPositionMs = 0;
+    currentCueIndex = null;
     error = null;
     _selectCues();
+    notice = hasTiming
+        ? '${parsed.length} cues loaded'
+        : 'Plain text: ${parsed.length} lines timed at 3s each';
     notifyListeners();
   }
 

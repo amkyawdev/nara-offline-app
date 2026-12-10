@@ -448,6 +448,7 @@ class L10n {
   String get textTransitions => t('စာသား ကူးပြောင်းမှု', 'Text Transitions');
   String get saveEdits => t('သိမ်းမည်', 'Save');
   String get savedNotice => t('သိမ်းပြီးပါပြီ', 'Saved');
+  String get more => t('ပိုမို', 'More');
   String get subtitleSample =>
       t('ဤနေရာတွင် စာတန်းထိုး ပေါ်ပါမည်', 'Subtitle preview appears here');
   List<String> get processingStages => isMyanmar
