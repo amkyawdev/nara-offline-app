@@ -215,8 +215,8 @@ class _RecapPageState extends State<RecapPage> {
             contentUri: c.videoUri,
             sourceWidth: c.videoWidth,
             sourceHeight: c.videoHeight,
-            outputWidth: c.resolution.width,
-            outputHeight: c.resolution.height,
+            outputWidth: c.effectiveResolution.width,
+            outputHeight: c.effectiveResolution.height,
             cues: cues,
             fallbackText: fallback,
             title: c.title,
@@ -1329,6 +1329,12 @@ class _RecapPageState extends State<RecapPage> {
                 onChanged: c.busy ? null : c.setResolution,
               )),
             ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${l.outputSize}: ${c.effectiveResolution.label}'
+            ' · ${l.sourceOrientation}',
+            style: TextStyle(fontSize: 11, color: p.muted),
           ),
           const SizedBox(height: 12),
           TextField(

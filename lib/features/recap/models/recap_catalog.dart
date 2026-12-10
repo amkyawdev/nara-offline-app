@@ -165,6 +165,29 @@ class RecapResolution {
   final String label;
   final int width;
   final int height;
+
+  /// Keep the source orientation: a landscape clip renders landscape and a
+  /// portrait clip renders portrait. The short side comes from the selected
+  /// preset (720 or 1080).
+  RecapResolution resolve(int sourceWidth, int sourceHeight) {
+    if (sourceWidth <= 0 || sourceHeight <= 0) return this;
+    final int shortSide = width < height ? width : height;
+    final int longSide = width < height ? height : width;
+    if (sourceWidth > sourceHeight) {
+      return RecapResolution(
+        id: id,
+        label: '$longSide × $shortSide',
+        width: longSide,
+        height: shortSide,
+      );
+    }
+    return RecapResolution(
+      id: id,
+      label: '$shortSide × $longSide',
+      width: shortSide,
+      height: longSide,
+    );
+  }
 }
 
 const List<RecapResolution> recapResolutions = <RecapResolution>[

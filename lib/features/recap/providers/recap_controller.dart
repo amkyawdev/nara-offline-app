@@ -169,6 +169,10 @@ class RecapController extends ChangeNotifier {
     return recapResolutions.last;
   }
 
+  /// The selected preset with the source orientation applied.
+  RecapResolution get effectiveResolution =>
+      resolution.resolve(videoWidth, videoHeight);
+
   List<RecapEffect> get availableEffects => effects
       .where((RecapEffect e) => e.available && e.id != 'layer_explode')
       .toList(growable: false);
@@ -886,7 +890,9 @@ class RecapController extends ChangeNotifier {
       renderStage = 'Rendering';
       renderProgress = 0.15;
       notifyListeners();
-      final RecapResolution size = resolution;
+      final RecapResolution size = effectiveResolution;
+      final RecapResolution fallback720 =
+          recapResolutions.first.resolve(videoWidth, videoHeight);
       var fallbackNotice = '';
       Object? lastError;
       try {
@@ -907,8 +913,8 @@ class RecapController extends ChangeNotifier {
           output = await _renderRecap(
             uri: uri,
             outputPath: '$dir/exports/recap-$stamp-720p.mp4',
-            width: 720,
-            height: 1280,
+            width: fallback720.width,
+            height: fallback720.height,
             narrationPath: narrationPath,
             narrationMs: narrationMs,
             effects: const <String>[],
@@ -923,8 +929,8 @@ class RecapController extends ChangeNotifier {
             output = await _renderRecap(
               uri: uri,
               outputPath: '$dir/exports/recap-$stamp-720p-novoice.mp4',
-              width: 720,
-              height: 1280,
+              width: fallback720.width,
+              height: fallback720.height,
               narrationPath: null,
               narrationMs: 0,
               effects: const <String>[],
@@ -1101,7 +1107,7 @@ class RecapController extends ChangeNotifier {
     required int narrationMs,
     required String? narrationPath,
   }) {
-    final RecapResolution size = resolution;
+    final RecapResolution size = effectiveResolution;
     final Map<String, Object?> job = <String, Object?>{
       'version': '2.0',
       'createdAt': DateTime.now().toUtc().toIso8601String(),
