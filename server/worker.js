@@ -1208,6 +1208,10 @@ async function handleTelegram(request, env, url) {
         return json({ ok: true });
       }
       return runAdminAction(env, chatId, command, args[0], args[1]);
+    case 'find':
+    case 'user':
+      await sendMessage(env, chatId, await findUserText(env, args[0]));
+      return json({ ok: true });
     case 'payments':
       await sendMessage(env, chatId, await paymentsText(env));
       return json({ ok: true });
@@ -2208,18 +2212,51 @@ async function adminReset(env, chatId, ident) {
   return json({ ok: true });
 }
 
+function planBadge(row) {
+  if (row.status === 'blocked') return '🚫 Blocked';
+  if (row.status === 'locked') return '🔒 Locked';
+  if (row.payment_status === 'approved') return '💳 Paid';
+  if (row.payment_status === 'pending' || row.payment_token) return '💠 Payment pending';
+  if (row.trial_expires) return '🎁 Trial';
+  return '🆓 Free';
+}
+
+function shortDate(value) {
+  if (!value) return '';
+  return new Date(Number(value)).toLocaleDateString('en-GB', {
+    timeZone: 'Asia/Yangon',
+  });
+}
+
+const USER_COLUMNS =
+  'rowid AS user_id, id, email, status, code, code_expires_at, license, device_id, ' +
+  'plan, amount, payment_status, payment_token, expiry_date, trial_expires, ' +
+  'subscription_status, created_at';
+
 async function usersText(env, statusFilter) {
   const db = dbOf(env);
   const allowed = new Set(['pending', 'approved', 'used', 'rejected', 'locked', 'blocked']);
   const filter = String(statusFilter || '').toLowerCase();
-  let sql =
-    'SELECT rowid AS user_id, email, status, code, code_expires_at, created_at FROM registrations';
+  let sql = `SELECT ${USER_COLUMNS} FROM registrations`;
   const params = [];
   if (allowed.has(filter)) {
     sql += ' WHERE status = ?';
     params.push(filter);
+  } else if (filter === 'paid') {
+    sql += " WHERE payment_status = 'approved'";
+  } else if (filter === 'free') {
+    sql +=
+      " WHERE (payment_status IS NULL OR payment_status != 'approved') AND trial_expires IS NULL";
+  } else if (filter === 'trial') {
+    sql +=
+      " WHERE (payment_status IS NULL OR payment_status != 'approved') AND trial_expires IS NOT NULL";
+  } else if (filter === 'payment_pending') {
+    sql += " WHERE payment_status = 'pending'";
+  } else if (filter === 'expiring') {
+    sql += ' WHERE expiry_date IS NOT NULL AND expiry_date BETWEEN ? AND ?';
+    params.push(Date.now(), Date.now() + 7 * 24 * 60 * 60 * 1000);
   }
-  sql += ' ORDER BY created_at DESC LIMIT 25';
+  sql += ' ORDER BY created_at DESC LIMIT 30';
   const rows = await db.prepare(sql).bind(...params).all();
   const list = rows.results || [];
   if (list.length === 0) return 'မတွေ့ပါ။';
@@ -2236,11 +2273,68 @@ async function usersText(env, statusFilter) {
               })})`
             : '')
         : '';
-    return `👤 USER_ID: <code>${row.user_id}</code> · ${escapeHtml(row.email)}\n   ${
-      STATUS_LABELS[row.status] || row.status
-    }${code} · ${when}`;
+    const extra = [];
+    if (row.plan) extra.push(`plan ${escapeHtml(row.plan)}`);
+    if (row.amount) extra.push(`amount ${escapeHtml(String(row.amount))}`);
+    if (row.expiry_date) extra.push(`exp ${shortDate(row.expiry_date)}`);
+    if (row.trial_expires) extra.push(`trial ${shortDate(row.trial_expires)}`);
+    const meta = extra.length ? ` · ${extra.join(' · ')}` : '';
+    return (
+      `👤 USER_ID: <code>${row.user_id}</code> · ${escapeHtml(row.email)}\n` +
+      `   ${planBadge(row)} · ${STATUS_LABELS[row.status] || row.status}` +
+      `${meta}${code} · ${when}`
+    );
   });
-  return `<b>Users</b> (${list.length}${allowed.has(filter) ? ` · ${filter}` : ''})\n\n${lines.join('\n\n')}`;
+  const title = allowed.has(filter)
+    ? filter
+    : filter || 'all';
+  return `<b>Users</b> (${list.length} · ${title})\n\n${lines.join('\n\n')}`;
+}
+
+async function findUserText(env, query) {
+  const q = String(query || '').trim();
+  if (!q) return 'အသုံးပြုနည်း: /find <email | USER_ID | license>';
+  const db = dbOf(env);
+  let row = null;
+  const numeric = Number(q);
+  if (Number.isInteger(numeric) && numeric > 0) {
+    row = await db
+      .prepare(`SELECT ${USER_COLUMNS} FROM registrations WHERE rowid = ?`)
+      .bind(numeric)
+      .first();
+  }
+  if (!row && q.includes('@')) {
+    row = await db
+      .prepare(
+        `SELECT ${USER_COLUMNS} FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(normaliseEmail(q))
+      .first();
+  }
+  if (!row) {
+    row = await db
+      .prepare(`SELECT ${USER_COLUMNS} FROM registrations WHERE license = ?`)
+      .bind(q)
+      .first();
+  }
+  if (!row) return 'User မတွေ့ပါ။';
+  const day = new Date().toISOString().slice(0, 10);
+  const translate = Number(await env.NARA_KV.get(`translate:${row.user_id}:${day}`)) || 0;
+  const asr = Number(await env.NARA_KV.get(`asr:${row.user_id}:${day}`)) || 0;
+  return [
+    '👤 <b>User</b>',
+    `ID: <code>${row.user_id}</code>`,
+    `Email: ${escapeHtml(row.email)}`,
+    `State: ${planBadge(row)} · ${STATUS_LABELS[row.status] || row.status}`,
+    `License: ${row.license ? `<code>${row.license}</code>` : '—'}`,
+    `Plan: ${row.plan ? escapeHtml(row.plan) : '—'}${row.amount ? ` · ${escapeHtml(String(row.amount))}` : ''}`,
+    `Payment: ${row.payment_status || 'none'}${row.payment_token ? ' · token set' : ''}`,
+    `Trial: ${row.trial_expires ? shortDate(row.trial_expires) : '—'}`,
+    `Expiry: ${row.expiry_date ? shortDate(row.expiry_date) : '—'}`,
+    `Device: ${row.device_id ? `<code>${String(row.device_id).slice(0, 10)}…</code>` : '—'}`,
+    `Today: translate ${translate}/10 · ASR ${asr}/5`,
+    `Created: ${new Date(row.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Yangon' })}`,
+  ].join('\n');
 }
 
 async function statsText(env) {
@@ -2254,9 +2348,27 @@ async function statsText(env) {
   const last24 = await db.prepare(
     'SELECT COUNT(*) AS c FROM registrations WHERE created_at > ?',
   ).bind(Date.now() - 24 * 60 * 60 * 1000).first();
+  const paid = await db
+    .prepare("SELECT COUNT(*) AS c FROM registrations WHERE payment_status = 'approved'")
+    .first();
+  const trial = await db
+    .prepare(
+      "SELECT COUNT(*) AS c FROM registrations WHERE (payment_status IS NULL OR payment_status != 'approved') AND trial_expires IS NOT NULL",
+    )
+    .first();
+  const free = await db
+    .prepare(
+      "SELECT COUNT(*) AS c FROM registrations WHERE (payment_status IS NULL OR payment_status != 'approved') AND trial_expires IS NULL",
+    )
+    .first();
+  const revenue = await db
+    .prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM registrations WHERE payment_status = 'approved'")
+    .first();
   return [
     '📊 <b>Nara TTS Stats</b>',
     `👥 Total: <b>${total}</b>`,
+    `💳 Paid: <b>${paid?.c || 0}</b> · 🎁 Trial: ${trial?.c || 0} · 🆓 Free: ${free?.c || 0}`,
+    `💰 Revenue: ${Number(revenue?.s || 0).toLocaleString('en-GB')}`,
     `⏳ Pending: ${counts.pending || 0}`,
     `✅ Approved: ${counts.approved || 0}`,
     `🟢 Active: ${counts.used || 0}`,
@@ -2311,7 +2423,8 @@ function helpText() {
     '<b>Commands</b>',
     '/start — Bot အကြောင်း',
     '/help — Command စာရင်း',
-    '/users [status] — Users စာရင်း',
+    '/users [paid|free|trial|expiring|pending|used] — Users စာရင်း',
+    '/find <email|ID|license> — User အသေးစိတ်',
     '/pending — စောင့်ဆိုင်းနေသူများ',
     '/approve — User list ကြည့်ပြီး ရွေးရန်',
     '/reject — User list ကြည့်ပြီး ရွေးရန်',

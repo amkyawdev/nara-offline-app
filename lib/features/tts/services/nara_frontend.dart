@@ -134,7 +134,9 @@ class NaraTextPlanner {
     int limit = 200,
     int firstLimit = 0,
   }) {
-    final String spoken = normalizeNumbers ? verbalizeNumbers(rawText) : rawText;
+    final String cleanText = stripSpeechAnnotations(rawText);
+    final String spoken =
+        normalizeNumbers ? verbalizeNumbers(cleanText) : cleanText;
     final List<String> pieces =
         planChunks(spoken, limit: limit, firstLimit: firstLimit);
     final List<PlannedChunk> chunks = <PlannedChunk>[];

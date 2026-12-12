@@ -173,3 +173,24 @@ String verbalizeNumbers(String text) {
   out = out.replaceAll(RegExp(' (?=[!?.,။၊])'), '');
   return out.trim();
 }
+
+
+/// Non-speech annotations in subtitles, e.g. ``[ဂီတ]``, ``[music]`` or
+/// ``<applause>``. TTS must skip them instead of reading the words.
+final RegExp _speechAnnotations = RegExp(
+  r'\[[^\]]*\]|［[^］]*］|\{[^}]*\}|<[^>]{1,40}>',
+  dotAll: true,
+);
+final RegExp _annotationSpaces = RegExp(r'[ \t]{2,}');
+final RegExp _spaceBeforePunctuation = RegExp(r'[ \t]+([။၊.!?…;:,])');
+
+String stripSpeechAnnotations(String text) {
+  var out = text.replaceAll(_speechAnnotations, ' ');
+  out = out.replaceAll(_annotationSpaces, ' ');
+  out = out.replaceAllMapped(
+    _spaceBeforePunctuation,
+    (Match match) => match[1] ?? '',
+  );
+  out = out.replaceAll(RegExp(r'\n[ \t]*\n+'), '\n');
+  return out.trim();
+}
