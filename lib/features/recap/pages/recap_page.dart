@@ -17,6 +17,7 @@ import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
+import 'package:nara_tts/features/voices/voice_page.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 
 class RecapPage extends StatefulWidget {
@@ -158,6 +159,8 @@ class _RecapPageState extends State<RecapPage> {
                 if (c.videoUri != null) ...<Widget>[
                   const SizedBox(height: 14),
                   _scenesCard(p, l),
+                  const SizedBox(height: 14),
+                  _voiceCard(p, l),
                 ],
             const SizedBox(height: 14),
             _promptGallery(p, l),
@@ -1038,17 +1041,6 @@ class _RecapPageState extends State<RecapPage> {
     bool includeAnimation = true,
   }) {
     return <Widget>[
-      _dropdown(
-        p: p,
-        label: l.subtitleFont,
-        value: c.fontId,
-        items: recapFonts
-            .map((RecapFontOption f) =>
-                DropdownMenuItem<String>(value: f.id, child: Text(f.label)))
-            .toList(growable: false),
-        onChanged: c.busy ? null : c.setFont,
-      ),
-      const SizedBox(height: 12),
       if (includeAnimation) ...<Widget>[
         _dropdown(
           p: p,
@@ -1215,6 +1207,93 @@ class _RecapPageState extends State<RecapPage> {
             checkmarkColor: p.teal,
           ),
       ],
+    );
+  }
+
+  Future<void> _openVoices() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VoicesScreen(controller: c.studio),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget _voiceCard(NaraPalette p, L10n l) {
+    final voices = c.studio.installed;
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _title(l, 'Voice / narration'),
+          Text(
+            'Engine: Nara (offline)',
+            style: TextStyle(fontSize: 12, color: p.muted),
+          ),
+          const SizedBox(height: 8),
+          if (voices.isEmpty)
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'No Nara voice pack is installed yet.',
+                    style: TextStyle(fontSize: 12, color: p.muted),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: c.busy ? null : _openVoices,
+                  icon: const Icon(Icons.download_rounded, size: 17),
+                  label: const Text('Open voices'),
+                ),
+              ],
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: voices.map((voice) {
+                final bool on = c.studio.voice?.id == voice.voice.id;
+                return InkWell(
+                  onTap: c.busy
+                      ? null
+                      : () async {
+                          await c.studio.selectVoice(voice.voice);
+                          if (mounted) setState(() {});
+                        },
+                  borderRadius: BorderRadius.circular(9),
+                  child: Container(
+                    width: 112,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(
+                        color: on ? p.teal : p.muted.withValues(alpha: 0.25),
+                        width: on ? 2 : 1,
+                      ),
+                    ),
+                    child: Text(
+                      voice.voice.name,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: p.ink,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(growable: false),
+            ),
+          const SizedBox(height: 6),
+          Text(
+            '${voices.length} voices · '
+            '${c.narrationEnabled ? 'narration on' : 'narration off'}',
+            style: TextStyle(fontSize: 10.5, color: p.muted),
+          ),
+        ],
+      ),
     );
   }
 
