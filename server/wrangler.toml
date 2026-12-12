@@ -3,6 +3,7 @@
 #
 #   npm i -g wrangler         # or: npx wrangler
 #   wrangler d1 create ...    # only if these databases do not exist yet
+#   wrangler secret put CHATANYWHERE_API_KEY   # ChatAnywhere key (server side)
 #   wrangler secret put TELEGRAM_BOT_TOKEN
 #   wrangler secret put ADMIN_CHAT_ID        # 7471069920
 #   wrangler secret put TG_WEBHOOK_SECRET    # any long random string

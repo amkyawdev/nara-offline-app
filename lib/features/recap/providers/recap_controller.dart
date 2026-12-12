@@ -106,6 +106,7 @@ class RecapController extends ChangeNotifier {
   String translateModel = 'gpt-5.4-mini';
   String translateEngine = 'auto';
   String asrEngine = 'ondevice';
+  String geminiKey = '';
   final TranslationService _translation = TranslationService();
   final AsrService _asr = AsrService();
   bool asrReady = false;
@@ -352,6 +353,11 @@ class RecapController extends ChangeNotifier {
       return;
     }
     if (translating || busy) return;
+    if (translateEngine == 'gemini' && geminiKey.isEmpty) {
+      error = 'Gemini အတွက် Settings မှာ API key ထည့်ပါ။';
+      notifyListeners();
+      return;
+    }
     translating = true;
     error = null;
     notice = null;
@@ -363,6 +369,7 @@ class RecapController extends ChangeNotifier {
         texts: cues.map((SrtCue cue) => cue.text).toList(growable: false),
         model: translateModel,
         engine: translateEngine,
+        geminiKey: geminiKey,
       );
       cues = cues
           .asMap()
@@ -432,6 +439,7 @@ class RecapController extends ChangeNotifier {
             email: email,
             license: license,
             wavPath: wavPath,
+            geminiKey: geminiKey,
           );
           if (segments.isEmpty) {
             await quota.refund(QuotaFeature.subtitleExtract);

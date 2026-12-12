@@ -14,10 +14,12 @@ class AppSettings extends ChangeNotifier {
 
   AppLanguage _language = AppLanguage.my;
   bool _lightMode = true;
+  String _geminiKey = '';
   bool _loaded = false;
 
   AppLanguage get language => _language;
   bool get lightMode => _lightMode;
+  String get geminiKey => _geminiKey;
   bool get loaded => _loaded;
   L10n get l10n => L10n(_language);
 
@@ -25,6 +27,7 @@ class AppSettings extends ChangeNotifier {
     final Map<String, String> values = await _bridge.settings();
     _language = values['language'] == 'en' ? AppLanguage.en : AppLanguage.my;
     _lightMode = values['lightMode'] != 'false';
+    _geminiKey = values['geminiKey'] ?? '';
     _loaded = true;
     notifyListeners();
   }
@@ -47,9 +50,18 @@ class AppSettings extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> setGeminiKey(String value) async {
+    final String next = value.trim();
+    if (_geminiKey == next) return;
+    _geminiKey = next;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> _persist() => _bridge.saveSettings(<String, String>{
         'language': _language.name,
         'lightMode': _lightMode.toString(),
+        'geminiKey': _geminiKey,
       });
 }
 

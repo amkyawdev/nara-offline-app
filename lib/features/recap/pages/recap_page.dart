@@ -58,6 +58,12 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    c.geminiKey = context.appSettings.geminiKey;
+  }
+
+  @override
   void dispose() {
     c.removeListener(_refresh);
     widget.activation.removeListener(_refresh);

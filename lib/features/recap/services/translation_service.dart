@@ -21,6 +21,7 @@ class TranslationService {
     required List<String> texts,
     String? model,
     String engine = 'auto',
+    String geminiKey = '',
   }) async {
     final HttpClient client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
@@ -34,6 +35,7 @@ class TranslationService {
         'texts': texts,
         if (model != null && model.isNotEmpty) 'model': model,
         if (engine.isNotEmpty) 'engine': engine,
+        if (geminiKey.isNotEmpty) 'geminiKey': geminiKey,
       }));
       final HttpClientResponse response = await request.close();
       final String payload = await response.transform(utf8.decoder).join();

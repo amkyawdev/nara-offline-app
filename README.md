@@ -86,6 +86,10 @@ A new admin approval code issues a new license and resets the free allowance.
   the worker `/api/asr` endpoint (15 MB / ~8 minutes limit)
 - The worker uses ChatAnywhere `whisper-1` (`verbose_json` segments) with a
   Gemini audio fallback, returning timestamped cues
+- Gemini keys are entered by the user in **Settings → Gemini API key** and sent
+  with each request; the worker never stores them
+- ChatAnywhere uses the worker secret `CHATANYWHERE_API_KEY`
+  (`https://api.chatanywhere.tech`, with `api.chatanywhere.org` fallback)
 
 ### Offline Burmese ASR
 - `freococo` Myanmar ASR ONNX (about 78 MB) downloads once and runs on the phone

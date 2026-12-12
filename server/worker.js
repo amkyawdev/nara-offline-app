@@ -238,6 +238,32 @@ export default {
 
 /* ------------------------------------------------------------------ routes */
 
+function chatAnywhereBases(env) {
+  const configured = String(env.CHATANYWHERE_BASE || '').trim();
+  const bases = [
+    configured || 'https://api.chatanywhere.tech',
+    'https://api.chatanywhere.org',
+  ];
+  return [...new Set(bases.map((base) => base.replace(/\/$/, '')))];
+}
+
+async function chatAnywhereRequest(path, options, env) {
+  let lastError = null;
+  for (const base of chatAnywhereBases(env)) {
+    try {
+      const response = await fetch(`${base}${path}`, options);
+      if (response.status >= 500) {
+        lastError = new Error(`${base}: HTTP ${response.status}`);
+        continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error('ChatAnywhere unreachable');
+}
+
 async function handleTranslate(request, env) {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   const body = await readJson(request);
@@ -270,6 +296,8 @@ async function handleTranslate(request, env) {
   const model = TRANSLATE_MODELS.has(requestedModel)
     ? requestedModel
     : (env.CHATANYWHERE_MODEL || 'gpt-5.4-mini');
+  const geminiKey =
+    String(body.geminiKey || '').trim() || String(env.GEMINI_API_KEY || '').trim();
   const requestedEngine = String(body.engine || 'auto').trim().toLowerCase();
   const engine = ['auto', 'chatanywhere', 'gemini', 'google'].includes(requestedEngine)
     ? requestedEngine
@@ -298,7 +326,7 @@ async function handleTranslate(request, env) {
     }
   } else if (engine === 'gemini') {
     try {
-      translations = await translateWithGemini(texts, env);
+      translations = await translateWithGemini(texts, geminiKey);
       usedEngine = 'gemini';
     } catch (error) {
       errors.push(`gemini: ${error}`);
@@ -316,7 +344,7 @@ async function handleTranslate(request, env) {
     }
     if (translations.length !== texts.length && engine === 'auto' && env.GEMINI_API_KEY) {
       try {
-        translations = await translateWithGemini(texts, env);
+        translations = await translateWithGemini(texts, geminiKey);
         usedEngine = 'gemini';
       } catch (error) {
         errors.push(`gemini: ${error}`);
@@ -347,7 +375,7 @@ async function handleTranslate(request, env) {
 }
 
 async function translateWithChatAnywhere(texts, env, model) {
-  const response = await fetch('https://api.chatanywhere.tech/v1/chat/completions', {
+  const response = await chatAnywhereRequest('/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
@@ -373,13 +401,13 @@ async function translateWithChatAnywhere(texts, env, model) {
   return parseTranslationArray(content, texts.length);
 }
 
-async function translateWithGemini(texts, env) {
-  if (!env.GEMINI_API_KEY) throw new Error('not configured');
+async function translateWithGemini(texts, apiKey) {
+  if (!apiKey) throw new Error('Gemini key missing');
   const prompt =
     'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.\n\n' +
     JSON.stringify(texts);
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -434,6 +462,8 @@ async function handleAsr(request, env) {
   const license = String(body.license || '').trim();
   const audio = String(body.audio || '');
   const mime = String(body.mime || 'audio/wav');
+  const geminiKey =
+    String(body.geminiKey || '').trim() || String(env.GEMINI_API_KEY || '').trim();
   if (!email || !license) {
     return json({ error: 'auth_required', message: 'Active license required.' }, 403);
   }
@@ -473,7 +503,7 @@ async function handleAsr(request, env) {
   }
   if (!result && env.GEMINI_API_KEY) {
     try {
-      result = await transcribeWithGemini(audio, mime, env);
+      result = await transcribeWithGemini(audio, mime, geminiKey);
     } catch (error) {
       errors.push(`gemini: ${error}`);
     }
@@ -503,7 +533,7 @@ async function transcribeWithChatAnywhere(audio, mime, env) {
   form.append('file', new Blob([bytes], { type: mime }), 'audio.wav');
   form.append('model', 'whisper-1');
   form.append('response_format', 'verbose_json');
-  const response = await fetch('https://api.chatanywhere.tech/v1/audio/transcriptions', {
+  const response = await chatAnywhereRequest('/v1/audio/transcriptions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}` },
     body: form,
@@ -522,14 +552,14 @@ async function transcribeWithChatAnywhere(audio, mime, env) {
   return { text: String(data.text || ''), segments, engine: 'chatanywhere' };
 }
 
-async function transcribeWithGemini(audio, mime, env) {
-  if (!env.GEMINI_API_KEY) throw new Error('not configured');
+async function transcribeWithGemini(audio, mime, apiKey) {
+  if (!apiKey) throw new Error('Gemini key missing');
   const prompt =
     'Transcribe this audio. Return only JSON of the form ' +
     '{"segments":[{"start":0.0,"end":2.5,"text":"..."}]} with one segment per ' +
     'spoken phrase, timestamps in seconds. No commentary.';
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
