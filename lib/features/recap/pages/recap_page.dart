@@ -1322,6 +1322,44 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
+  Widget _fontPicker(NaraPalette p) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: recapFonts.map((RecapFontOption f) {
+        final bool on = c.fontId == f.id;
+        return InkWell(
+          onTap: c.busy ? null : () => c.setFont(f.id),
+          borderRadius: BorderRadius.circular(9),
+          child: Container(
+            width: 82,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: on ? p.teal : p.muted.withValues(alpha: 0.25),
+                width: on ? 2 : 1,
+              ),
+            ),
+            child: Text(
+              'မင်္ဂလာပါ',
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: TextStyle(
+                fontFamily: f.family,
+                fontSize: 15,
+                height: 1.2,
+                color: p.ink,
+              ),
+            ),
+          ),
+        );
+      }).toList(growable: false),
+    );
+  }
+
   Widget _styleCard(NaraPalette p, L10n l) {
     return _Card(
       p: p,
@@ -1330,32 +1368,24 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           _title(l, l.styleOptions),
           const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              Expanded(child: _dropdown(
-                p: p,
-                label: l.subtitleFont,
-                value: c.fontId,
-                items: recapFonts
-                    .map((RecapFontOption f) =>
-                        DropdownMenuItem<String>(value: f.id, child: Text(f.label)))
-                    .toList(growable: false),
-                onChanged: c.busy ? null : c.setFont,
-              )),
-              const SizedBox(width: 10),
-              Expanded(child: _dropdown(
-                p: p,
-                label: l.outputSize,
-                value: c.resolutionId,
-                items: recapResolutions
-                    .map((RecapResolution r) => DropdownMenuItem<String>(
-                          value: r.id,
-                          child: Text(r.label),
-                        ))
-                    .toList(growable: false),
-                onChanged: c.busy ? null : c.setResolution,
-              )),
-            ],
+          Text(
+            l.subtitleFont,
+            style: TextStyle(fontSize: 11, color: p.muted),
+          ),
+          const SizedBox(height: 6),
+          _fontPicker(p),
+          const SizedBox(height: 10),
+          _dropdown(
+            p: p,
+            label: l.outputSize,
+            value: c.resolutionId,
+            items: recapResolutions
+                .map((RecapResolution r) => DropdownMenuItem<String>(
+                      value: r.id,
+                      child: Text(r.label),
+                    ))
+                .toList(growable: false),
+            onChanged: c.busy ? null : c.setResolution,
           ),
           const SizedBox(height: 6),
           Text(
