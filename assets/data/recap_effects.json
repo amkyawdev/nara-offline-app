@@ -97,44 +97,6 @@
       }
     },
     {
-      "id": "title_card",
-      "name": "Title Card",
-      "category": "text_transitions",
-      "type": "preset",
-      "description": "Full title card with a dimmed background.",
-      "native_filters": [
-        "drawtext_title_card"
-      ],
-      "available": true,
-      "version": "1.0.0",
-      "thumbnail": "thumbnails/title_card.png",
-      "resource": {
-        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/presets/title_card.json",
-        "sha256": "39a5fea7b7467986af748243ef171d04c560cd6876a2e9c424c7a30d2aeabee6",
-        "bytes": 91,
-        "version": "1.0.0"
-      }
-    },
-    {
-      "id": "layer_explode",
-      "name": "Layer Explode",
-      "category": "motion",
-      "type": "onnx",
-      "description": "ONNX U-2-Netp separates the subject from a blurred background.",
-      "native_filters": [
-        "onnx_layer_explode"
-      ],
-      "available": true,
-      "version": "1.0.0",
-      "thumbnail": "thumbnails/layer_explode.png",
-      "resource": {
-        "url": "https://huggingface.co/amkyawdev/zero-recap-effects/resolve/main/onnx/u2netp.onnx",
-        "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
-        "bytes": 4574861,
-        "version": "1.0.0"
-      }
-    },
-    {
       "id": "grade_slider",
       "name": "Grade Slider",
       "category": "editor_visual",
@@ -248,26 +210,6 @@
       "category": "light",
       "type": "native",
       "description": "Warm highlight lift",
-      "available": true,
-      "version": "1.0.0",
-      "thumbnail": ""
-    },
-    {
-      "id": "text_overlay",
-      "name": "Text Overlay",
-      "category": "text",
-      "type": "native",
-      "description": "Title and lower-third text",
-      "available": true,
-      "version": "1.0.0",
-      "thumbnail": ""
-    },
-    {
-      "id": "text_animation",
-      "name": "Text Animation",
-      "category": "text",
-      "type": "native",
-      "description": "Animated title text",
       "available": true,
       "version": "1.0.0",
       "thumbnail": ""

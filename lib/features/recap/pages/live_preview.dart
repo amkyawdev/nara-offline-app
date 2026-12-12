@@ -9,6 +9,7 @@ import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 
 /// Inline live editor for the recap.
@@ -48,6 +49,9 @@ class RecapLivePreview extends StatefulWidget {
     required this.watermarkX,
     required this.watermarkY,
     required this.watermarkScale,
+    this.motionKeyframes = const <MotionKeyframe>[],
+    this.effects = const <String>[],
+    this.effectIntensity = 0.5,
     required this.layoutTarget,
     required this.onLayout,
     required this.onLayoutTarget,
@@ -84,6 +88,9 @@ class RecapLivePreview extends StatefulWidget {
   final double watermarkX;
   final double watermarkY;
   final double watermarkScale;
+  final List<MotionKeyframe> motionKeyframes;
+  final List<String> effects;
+  final double effectIntensity;
   final String layoutTarget;
   final void Function(String element, double? x, double? y, double? scale)
       onLayout;
@@ -537,9 +544,25 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                   fit: StackFit.expand,
                   children: <Widget>[
                     Center(
-                      child: AspectRatio(
-                        aspectRatio: c.value.aspectRatio,
-                        child: VideoPlayer(c),
+                      child: AnimatedBuilder(
+                        animation: _wave,
+                        builder: (BuildContext context, Widget? child) {
+                          final MotionKeyframe frame =
+                              _motionFrame(_wave.value);
+                          final Matrix4 matrix = Matrix4.identity()
+                            ..translate(frame.dx * width, frame.dy * height)
+                            ..rotateZ(frame.rotation * math.pi / 180)
+                            ..scale(frame.scale);
+                          return Transform(
+                            alignment: Alignment.center,
+                            transform: matrix,
+                            child: _grade(child!),
+                          );
+                        },
+                        child: AspectRatio(
+                          aspectRatio: c.value.aspectRatio,
+                          child: VideoPlayer(c),
+                        ),
                       ),
                     ),
                     IgnorePointer(child: _overlay(p, l, width, height)),
@@ -550,6 +573,83 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
           ],
         ),
       ),
+    );
+  }
+
+  MotionKeyframe _motionFrame(double t) {
+    final List<MotionKeyframe> frames = widget.motionKeyframes;
+    if (frames.length < 2) {
+      return const MotionKeyframe(
+        time: 0,
+        scale: 1,
+        dx: 0,
+        dy: 0,
+        rotation: 0,
+      );
+    }
+    final List<MotionKeyframe> sorted = List<MotionKeyframe>.of(frames)
+      ..sort((MotionKeyframe a, MotionKeyframe b) => a.time.compareTo(b.time));
+    if (t <= sorted.first.time) return sorted.first;
+    if (t >= sorted.last.time) return sorted.last;
+    for (var index = 0; index < sorted.length - 1; index++) {
+      final MotionKeyframe a = sorted[index];
+      final MotionKeyframe b = sorted[index + 1];
+      if (t >= a.time && t <= b.time) {
+        final double span =
+            (b.time - a.time).abs() < 1e-6 ? 1e-6 : b.time - a.time;
+        final double f = (t - a.time) / span;
+        return MotionKeyframe(
+          time: t,
+          scale: a.scale + (b.scale - a.scale) * f,
+          dx: a.dx + (b.dx - a.dx) * f,
+          dy: a.dy + (b.dy - a.dy) * f,
+          rotation: a.rotation + (b.rotation - a.rotation) * f,
+        );
+      }
+    }
+    return sorted.last;
+  }
+
+  Widget _grade(Widget child) {
+    final Set<String> selected = widget.effects.toSet();
+    final double intensity = widget.effectIntensity.clamp(0.0, 1.0);
+    List<double>? matrix;
+    if (selected.contains('film_look')) {
+      matrix = <double>[
+        1.08, 0.03, 0.0, 0.0, 6 * intensity,
+        0.02, 1.02, 0.0, 0.0, 3 * intensity,
+        0.0, 0.0, 0.92, 0.0, -4 * intensity,
+        0.0, 0.0, 0.0, 1.0, 0.0,
+      ];
+    } else if (selected.contains('cinematic_colours')) {
+      matrix = <double>[
+        1.05, 0.0, 0.0, 0.0, 5 * intensity,
+        0.0, 1.0, 0.0, 0.0, 2 * intensity,
+        0.0, 0.04, 0.96, 0.0, -5 * intensity,
+        0.0, 0.0, 0.0, 1.0, 0.0,
+      ];
+    } else if (selected.contains('grade_slider')) {
+      final double c = 1.0 + 0.18 * intensity;
+      final double t = 128 * (1 - c);
+      matrix = <double>[
+        c, 0, 0, 0, t,
+        0, c, 0, 0, t,
+        0, 0, c, 0, t,
+        0, 0, 0, 1, 0,
+      ];
+    } else if (selected.contains('day_dial')) {
+      final double b = 1.0 + 0.12 * intensity;
+      matrix = <double>[
+        b, 0, 0, 0, 0,
+        0, b, 0, 0, 0,
+        0, 0, b, 0, 0,
+        0, 0, 0, 1, 0,
+      ];
+    }
+    if (matrix == null) return child;
+    return ColorFiltered(
+      colorFilter: ColorFilter.matrix(matrix),
+      child: child,
     );
   }
 

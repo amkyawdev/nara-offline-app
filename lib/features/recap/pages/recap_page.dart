@@ -337,6 +337,9 @@ class _RecapPageState extends State<RecapPage> {
             watermarkX: c.watermarkX,
             watermarkY: c.watermarkY,
             watermarkScale: c.watermarkScale,
+            motionKeyframes: c.motionKeyframes,
+            effects: c.selectedEffectIds.toList(growable: false),
+            effectIntensity: c.effectIntensity,
             layoutTarget: c.layoutTarget,
             onLayout: (String element, double? x, double? y, double? scale) =>
                 c.setLayout(element, x: x, y: y, scale: scale),
@@ -1462,6 +1465,11 @@ class _RecapPageState extends State<RecapPage> {
               ],
             ),
           ),
+          const SizedBox(height: 4),
+          Text(
+            'Colour grades preview live; particles and transitions apply on render.',
+            style: TextStyle(fontSize: 10.5, color: p.muted),
+          ),
           if (_effectsOpen) ...<Widget>[
             const SizedBox(height: 10),
             Wrap(
@@ -1569,52 +1577,17 @@ class _RecapPageState extends State<RecapPage> {
     return Wrap(
       spacing: 6,
       runSpacing: 6,
-      children: _transitionOptions(l).map((MapEntry<String, String> option) {
-        final bool on = c.subtitleAnimation == option.key;
-        return InkWell(
-          onTap: c.busy ? null : () => c.setSubtitleAnimation(option.key),
-          borderRadius: BorderRadius.circular(9),
-          child: Container(
-            width: 96,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(
-                color: on ? p.teal : p.muted.withValues(alpha: 0.25),
-                width: on ? 2 : 1,
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Text(
-                  'Zero Recap',
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  option.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: TextStyle(
-                    fontSize: 8,
-                    letterSpacing: 0.06,
-                    color: p.muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }).toList(growable: false),
+      children: _transitionOptions(l)
+          .map((MapEntry<String, String> option) => _TransitionCard(
+                palette: p,
+                animation: option.key,
+                label: option.value,
+                selected: c.subtitleAnimation == option.key,
+                onTap: c.busy
+                    ? null
+                    : () => c.setSubtitleAnimation(option.key),
+              ))
+          .toList(growable: false),
     );
   }
 
@@ -2308,6 +2281,179 @@ class _CueTileState extends State<_CueTile> {
             onChanged: widget.onText,
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+class _TransitionCard extends StatefulWidget {
+  const _TransitionCard({
+    required this.palette,
+    required this.animation,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final NaraPalette palette;
+  final String animation;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  State<_TransitionCard> createState() => _TransitionCardState();
+}
+
+class _TransitionCardState extends State<_TransitionCard>
+    with SingleTickerProviderStateMixin {
+  static const String _sample = 'Zero Recap';
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selected) _controller.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TransitionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected && !oldWidget.selected) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _play() {
+    if (widget.onTap == null) return;
+    _controller.forward(from: 0);
+  }
+
+  Widget _animatedText(Color color) {
+    final double t = Curves.easeOut.transform(_controller.value);
+    Widget text = Text(
+      widget.animation == 'typewriter'
+          ? _sample.substring(
+              0,
+              (_sample.length * _controller.value).round().clamp(0, _sample.length),
+            )
+          : _sample,
+      maxLines: 1,
+      overflow: TextOverflow.clip,
+      style: TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+        color: color,
+      ),
+    );
+    switch (widget.animation) {
+      case 'none':
+        return text;
+      case 'fade':
+        return Opacity(opacity: t, child: text);
+      case 'slide_up':
+        return Transform.translate(
+          offset: Offset(0, (1 - t) * 14),
+          child: Opacity(opacity: t, child: text),
+        );
+      case 'slide_left':
+        return Transform.translate(
+          offset: Offset((1 - t) * 16, 0),
+          child: Opacity(opacity: t, child: text),
+        );
+      case 'pop':
+        return Transform.scale(
+          scale: 0.72 + 0.28 * Curves.elasticOut.transform(_controller.value),
+          child: Opacity(opacity: t, child: text),
+        );
+      case 'blur_in':
+        return Transform.scale(
+          scale: 0.96 + 0.04 * t,
+          child: Opacity(opacity: t, child: text),
+        );
+      case 'bounce':
+        final double bounce = Curves.elasticOut.transform(_controller.value);
+        return Transform.translate(
+          offset: Offset(0, (1 - bounce) * -10),
+          child: Opacity(opacity: t, child: text),
+        );
+      case 'rotate':
+        return Transform.rotate(
+          angle: (1 - t) * -0.18,
+          child: Opacity(opacity: t, child: text),
+        );
+      case 'zoom_out':
+        return Transform.scale(
+          scale: 1.3 - 0.3 * t,
+          child: Opacity(opacity: t, child: text),
+        );
+      case 'karaoke':
+        return Transform.scale(
+          scale: 0.95 + 0.05 * t,
+          child: Opacity(opacity: t, child: text),
+        );
+      default:
+        return Opacity(opacity: t, child: text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = widget.palette;
+    final bool on = widget.selected;
+    return MouseRegion(
+      onEnter: (_) => _play(),
+      child: GestureDetector(
+        onTap: () {
+          widget.onTap?.call();
+          _play();
+        },
+        child: Container(
+          width: 96,
+          height: 44,
+          clipBehavior: Clip.antiAlias,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: on ? p.teal : p.muted.withValues(alpha: 0.25),
+              width: on ? 2 : 1,
+            ),
+          ),
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (BuildContext context, Widget? _) {
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  _animatedText(on ? p.teal : p.ink),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    style: TextStyle(
+                      fontSize: 8,
+                      letterSpacing: 0.06,
+                      color: p.muted,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

@@ -15,8 +15,7 @@
       "narration_style": "Calm, low, trailer-like; slow pauses before the final line.",
       "visual_effects": [
         "film_look",
-        "light_effects",
-        "title_card"
+        "light_effects"
       ],
       "prompt": "Recap the film as a cinematic trailer: establish the setting, highlight the emotional turn, and end on the strongest image. Keep the Burmese narration calm and deliberate.",
       "thumbnail": "prompt_demos/cinematic_movie_recap.png",
@@ -78,8 +77,7 @@
       "narration_style": "Warm, intimate, natural; let dialogue breathe.",
       "visual_effects": [
         "grade_slider",
-        "day_dial",
-        "text_overlay"
+        "day_dial"
       ],
       "prompt": "Recap the drama through character choices: set up the relationship, show the turning point, and end on the reconciliation. Use warm Burmese narration.",
       "thumbnail": "prompt_demos/drama_recap.png",
@@ -120,7 +118,6 @@
       "narration_style": "Neutral, clear, measured; explain terms briefly.",
       "visual_effects": [
         "grade_slider",
-        "text_overlay",
         "playing_grid"
       ],
       "prompt": "Summarize the documentary: problem, evidence, response. Keep the Burmese narration neutral and explain key terms in one short clause.",
@@ -141,8 +138,7 @@
       "narration_style": "Soft, slow, close; avoid melodrama.",
       "visual_effects": [
         "light_effects",
-        "film_look",
-        "text_animation"
+        "film_look"
       ],
       "prompt": "Recap the story through small details: the letter, the reaction, the empty chair. Use gentle Burmese narration and leave room for silence.",
       "thumbnail": "prompt_demos/emotional_story_recap.png",
@@ -162,7 +158,6 @@
       "narration_style": "Upbeat, clear, structured; signpost each chapter.",
       "visual_effects": [
         "kinetic_hook",
-        "text_overlay",
         "comment_cta"
       ],
       "prompt": "Summarize the video in three chapters with a one-line takeaway. Use upbeat Burmese narration and clear chapter captions.",
@@ -204,7 +199,6 @@
       "narration_style": "Clear, patient, step-by-step; pause between steps.",
       "visual_effects": [
         "grade_slider",
-        "text_overlay",
         "playing_grid"
       ],
       "prompt": "Recap the lesson in three steps with one example and a closing question. Use clear Burmese narration and pause between steps.",
