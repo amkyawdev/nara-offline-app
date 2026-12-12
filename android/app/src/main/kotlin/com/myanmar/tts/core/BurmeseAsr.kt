@@ -24,6 +24,44 @@ import kotlin.math.min
  */
 class BurmeseAsr(private val context: Context) {
 
+    /** Decode the video's audio track to a 16 kHz mono PCM WAV file. */
+    fun extractAudio(videoUri: String, outputPath: String): String {
+        val samples = decodeAudio(videoUri) { _, _ -> }
+        val pcm = com.myanmar.tts.audio.AudioConverter.floatToPcm16(samples)
+        val file = File(outputPath)
+        file.parentFile?.mkdirs()
+        java.io.DataOutputStream(
+            java.io.BufferedOutputStream(java.io.FileOutputStream(file))
+        ).use { out ->
+            fun le16(value: Int) {
+                out.write(value and 0xFF)
+                out.write((value ushr 8) and 0xFF)
+            }
+            fun le32(value: Int) {
+                out.write(value and 0xFF)
+                out.write((value ushr 8) and 0xFF)
+                out.write((value ushr 16) and 0xFF)
+                out.write((value ushr 24) and 0xFF)
+            }
+            val dataSize = pcm.size * 2
+            out.write("RIFF".toByteArray())
+            le32(36 + dataSize)
+            out.write("WAVE".toByteArray())
+            out.write("fmt ".toByteArray())
+            le32(16)
+            le16(1)
+            le16(1)
+            le32(16000)
+            le32(16000 * 2)
+            le16(2)
+            le16(16)
+            out.write("data".toByteArray())
+            le32(dataSize)
+            for (value in pcm) le16(value.toInt())
+        }
+        return file.absolutePath
+    }
+
     fun transcribe(
         videoUri: String,
         modelDir: String,

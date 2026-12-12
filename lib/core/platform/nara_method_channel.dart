@@ -533,6 +533,16 @@ class NaraEngine {
         .toList(growable: false);
   }
 
+  /// Decode the video's audio track to a 16 kHz mono WAV file.
+  Future<String> extractAudio(String videoUri, String outputPath) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'extractAudio',
+      <String, Object?>{'videoUri': videoUri, 'outputPath': outputPath},
+    );
+    return '${raw?['path'] ?? outputPath}';
+  }
+
   /// Start playing a rendered WAV/MP3 file from the beginning.
   Future<PlaybackState> playFile(String path) async => PlaybackState.fromMap(
         await _channel.invokeMethod<Map<Object?, Object?>>(

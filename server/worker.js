@@ -209,6 +209,8 @@ export default {
             telegramBotToken: Boolean(env.TELEGRAM_BOT_TOKEN),
             adminChatId: Boolean(env.ADMIN_CHAT_ID),
             webhookSecret: Boolean(env.TG_WEBHOOK_SECRET),
+            chatanywhere: Boolean(env.CHATANYWHERE_API_KEY),
+            gemini: Boolean(env.GEMINI_API_KEY),
           },
           database: Boolean(env.NARA_DB || env.DB),
           kv: Boolean(env.NARA_KV),
@@ -219,6 +221,7 @@ export default {
       if (url.pathname === '/api/status') return await handleStatus(request, env);
       if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
       if (url.pathname === '/api/translate') return await handleTranslate(request, env);
+      if (url.pathname === '/api/asr') return await handleAsr(request, env);
       if (url.pathname === '/tg' || url.pathname.startsWith('/tg/')) {
         return await handleTelegram(request, env, url);
       }
@@ -422,6 +425,157 @@ function parseTranslationArray(content, expected) {
     // fall through
   }
   return [];
+}
+
+async function handleAsr(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const body = await readJson(request);
+  const email = String(body.email || '').trim().toLowerCase();
+  const license = String(body.license || '').trim();
+  const audio = String(body.audio || '');
+  const mime = String(body.mime || 'audio/wav');
+  if (!email || !license) {
+    return json({ error: 'auth_required', message: 'Active license required.' }, 403);
+  }
+  if (!audio || audio.length > 21000000) {
+    return json({ error: 'invalid_audio', message: 'Audio is missing or larger than 15 MB.' }, 400);
+  }
+
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    "SELECT rowid AS user_id, status, license FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(normaliseEmail(email), license).first();
+  if (!row || row.status !== 'used' || !row.license) {
+    return json({ error: 'not_authorized', message: 'Active license required.' }, 403);
+  }
+
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `asr:${row.user_id}:${day}`;
+  const count = Number(await env.NARA_KV.get(key)) || 0;
+  if (count >= 5) {
+    return json(
+      { error: 'rate_limited', message: 'ယနေ့ ASR အသုံးပြုခွင့် ၅ ကြိမ် ပြည့်ပါပြီ။' },
+      429,
+    );
+  }
+
+  const errors = [];
+  let result = null;
+  if (env.CHATANYWHERE_API_KEY) {
+    try {
+      result = await transcribeWithChatAnywhere(audio, mime, env);
+    } catch (error) {
+      errors.push(`chatanywhere: ${error}`);
+    }
+  } else {
+    errors.push('chatanywhere: not configured');
+  }
+  if (!result && env.GEMINI_API_KEY) {
+    try {
+      result = await transcribeWithGemini(audio, mime, env);
+    } catch (error) {
+      errors.push(`gemini: ${error}`);
+    }
+  }
+  if (!result) {
+    return json(
+      { error: 'upstream', message: errors.length ? errors.join('; ') : 'ASR failed.' },
+      502,
+    );
+  }
+
+  await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
+  return json({
+    ok: true,
+    text: result.text,
+    segments: result.segments,
+    engine: result.engine,
+    count: count + 1,
+    limit: 5,
+  });
+}
+
+async function transcribeWithChatAnywhere(audio, mime, env) {
+  if (!env.CHATANYWHERE_API_KEY) throw new Error('not configured');
+  const bytes = base64ToBytes(audio);
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: mime }), 'audio.wav');
+  form.append('model', 'whisper-1');
+  form.append('response_format', 'verbose_json');
+  const response = await fetch('https://api.chatanywhere.tech/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}` },
+    body: form,
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  const segments = Array.isArray(data.segments)
+    ? data.segments
+        .map((segment) => ({
+          startMs: Math.max(0, Math.round(Number(segment.start || 0) * 1000)),
+          endMs: Math.max(0, Math.round(Number(segment.end || 0) * 1000)),
+          text: String(segment.text || '').trim(),
+        }))
+        .filter((segment) => segment.text)
+    : [];
+  return { text: String(data.text || ''), segments, engine: 'chatanywhere' };
+}
+
+async function transcribeWithGemini(audio, mime, env) {
+  if (!env.GEMINI_API_KEY) throw new Error('not configured');
+  const prompt =
+    'Transcribe this audio. Return only JSON of the form ' +
+    '{"segments":[{"start":0.0,"end":2.5,"text":"..."}]} with one segment per ' +
+    'spoken phrase, timestamps in seconds. No commentary.';
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mime, data: audio } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.0, maxOutputTokens: 4096 },
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  const content = (data?.candidates?.[0]?.content?.parts || [])
+    .map((part) => part?.text || '')
+    .join('');
+  const match = content.match(/\{[\s\S]*\}/);
+  const parsed = JSON.parse(match ? match[0] : content);
+  const segments = Array.isArray(parsed.segments)
+    ? parsed.segments
+        .map((segment) => ({
+          startMs: Math.max(0, Math.round(Number(segment.start || 0) * 1000)),
+          endMs: Math.max(0, Math.round(Number(segment.end || 0) * 1000)),
+          text: String(segment.text || '').trim(),
+        }))
+        .filter((segment) => segment.text)
+    : [];
+  return {
+    text: segments.map((segment) => segment.text).join(' '),
+    segments,
+    engine: 'gemini',
+  };
+}
+
+function base64ToBytes(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
 }
 
 async function handleDeviceStatus(request, env) {

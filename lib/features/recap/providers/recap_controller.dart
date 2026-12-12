@@ -17,6 +17,7 @@ import 'package:nara_tts/core/utils/srt_parser.dart';
 import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
+import 'package:nara_tts/features/recap/services/asr_service.dart';
 import 'package:nara_tts/features/recap/services/translation_service.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
@@ -104,7 +105,9 @@ class RecapController extends ChangeNotifier {
   bool translating = false;
   String translateModel = 'gpt-5.4-mini';
   String translateEngine = 'auto';
+  String asrEngine = 'ondevice';
   final TranslationService _translation = TranslationService();
+  final AsrService _asr = AsrService();
   bool asrReady = false;
   bool asrDownloading = false;
   double asrProgress = 0;
@@ -408,6 +411,48 @@ class RecapController extends ChangeNotifier {
     asrStage = 'Preparing';
     notifyListeners();
     try {
+      if (asrEngine == 'cloud') {
+        final String? email = activation.email;
+        final String? license = activation.license;
+        if (email == null || email.isEmpty || license == null || license.isEmpty) {
+          await quota.refund(QuotaFeature.subtitleExtract);
+          error = 'Cloud ASR အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
+          return;
+        }
+        final int stamp = DateTime.now().millisecondsSinceEpoch;
+        final Directory exports = Directory('$dir/exports');
+        await exports.create(recursive: true);
+        final String wavPath = '$dir/exports/asr-$stamp.wav';
+        asrStage = 'Extracting audio';
+        notifyListeners();
+        await engine.extractAudio(uri, wavPath);
+        asrStage = 'Transcribing with Whisper';
+        notifyListeners();
+        final List<AsrSegment> segments = await _asr.transcribe(
+          email: email,
+          license: license,
+          wavPath: wavPath,
+        );
+        if (segments.isEmpty) {
+          await quota.refund(QuotaFeature.subtitleExtract);
+          error = 'ဗီဒီယိုထဲမှာ စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+          return;
+        }
+        cues = segments
+            .asMap()
+            .entries
+            .map((MapEntry<int, AsrSegment> entry) => SrtCue(
+                  index: entry.key + 1,
+                  startMs: entry.value.startMs,
+                  endMs: entry.value.endMs,
+                  text: entry.value.text,
+                ))
+            .toList(growable: false);
+        srtName = 'Whisper transcription';
+        _selectCues();
+        notice = '${cues.length} cues transcribed with Whisper';
+        return;
+      }
       if (!asrReady) {
         asrDownloading = true;
         asrStage = 'Downloading ASR model';
@@ -679,6 +724,11 @@ class RecapController extends ChangeNotifier {
 
   void setTranslateEngine(String value) {
     translateEngine = value;
+    notifyListeners();
+  }
+
+  void setAsrEngine(String value) {
+    asrEngine = value;
     notifyListeners();
   }
 

@@ -427,6 +427,17 @@ class NaraEngine(private val context: Context) :
                     }
                 }
             }
+            "extractAudio" -> {
+                val uri = call.argument<String>("videoUri")
+                val outputPath = call.argument<String>("outputPath")
+                if (uri == null || outputPath == null) {
+                    result.error("nara_error", "Missing audio arguments", null)
+                    return
+                }
+                async(result) {
+                    mapOf("path" to asr.extractAudio(uri, outputPath))
+                }
+            }
             "renderRecap" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                 async(result) { renderRecapImpl(args) }

@@ -50,6 +50,8 @@ A new admin approval code issues a new license and resets the free allowance.
   Myanmar Angoun, KT Unicode, MON3 Anonta and Akkhayar
 - Compact Video/SRT import buttons with 14 px icons
 - Translation engine picker: Auto Model (ChatAnywhere), Gemini, Google (HTTP)
+- ASR engine picker: On-device freococo or Whisper (cloud via the worker)
+- Worker `/api/asr` uses ChatAnywhere Whisper with a Gemini audio fallback
 
 ## What's new in 2.0
 
@@ -77,6 +79,13 @@ A new admin approval code issues a new license and resets the free allowance.
 - Translate the SRT cues to Burmese through the worker with **Auto Model
   (ChatAnywhere)**, **Gemini**, or a **Google (HTTP)** fallback (10 requests/day
   per license)
+
+### Whisper ASR (cloud)
+- Select **Whisper (cloud)** in the Recap page
+- The video audio is decoded to a 16 kHz mono WAV on the phone and sent to
+  the worker `/api/asr` endpoint (15 MB / ~8 minutes limit)
+- The worker uses ChatAnywhere `whisper-1` (`verbose_json` segments) with a
+  Gemini audio fallback, returning timestamped cues
 
 ### Offline Burmese ASR
 - `freococo` Myanmar ASR ONNX (about 78 MB) downloads once and runs on the phone

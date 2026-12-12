@@ -458,6 +458,19 @@ class _RecapPageState extends State<RecapPage> {
             ],
           ),
           const SizedBox(height: 8),
+          _dropdown(
+            p: p,
+            label: 'ASR engine',
+            value: c.asrEngine,
+            items: const <DropdownMenuItem<String>>[
+              DropdownMenuItem<String>(
+                  value: 'ondevice', child: Text('On-device (freococo)')),
+              DropdownMenuItem<String>(
+                  value: 'cloud', child: Text('Whisper (cloud)')),
+            ],
+            onChanged: c.busy ? null : c.setAsrEngine,
+          ),
+          const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
