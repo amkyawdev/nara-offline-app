@@ -419,39 +419,44 @@ class RecapController extends ChangeNotifier {
           error = 'Cloud ASR အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
           return;
         }
-        final int stamp = DateTime.now().millisecondsSinceEpoch;
-        final Directory exports = Directory('$dir/exports');
-        await exports.create(recursive: true);
-        final String wavPath = '$dir/exports/asr-$stamp.wav';
-        asrStage = 'Extracting audio';
-        notifyListeners();
-        await engine.extractAudio(uri, wavPath);
-        asrStage = 'Transcribing with Whisper';
-        notifyListeners();
-        final List<AsrSegment> segments = await _asr.transcribe(
-          email: email,
-          license: license,
-          wavPath: wavPath,
-        );
-        if (segments.isEmpty) {
-          await quota.refund(QuotaFeature.subtitleExtract);
-          error = 'ဗီဒီယိုထဲမှာ စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+        final Directory work =
+            await Directory.systemTemp.createTemp('nara-asr-');
+        final String wavPath = '${work.path}/audio.wav';
+        try {
+          asrStage = 'Extracting audio';
+          notifyListeners();
+          await engine.extractAudio(uri, wavPath);
+          asrStage = 'Transcribing with Whisper';
+          notifyListeners();
+          final List<AsrSegment> segments = await _asr.transcribe(
+            email: email,
+            license: license,
+            wavPath: wavPath,
+          );
+          if (segments.isEmpty) {
+            await quota.refund(QuotaFeature.subtitleExtract);
+            error = 'ဗီဒီယိုထဲမှာ စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+            return;
+          }
+          cues = segments
+              .asMap()
+              .entries
+              .map((MapEntry<int, AsrSegment> entry) => SrtCue(
+                    index: entry.key + 1,
+                    startMs: entry.value.startMs,
+                    endMs: entry.value.endMs,
+                    text: entry.value.text,
+                  ))
+              .toList(growable: false);
+          srtName = 'Whisper transcription';
+          _selectCues();
+          notice = '${cues.length} cues transcribed with Whisper';
           return;
+        } finally {
+          try {
+            await work.delete(recursive: true);
+          } catch (_) {}
         }
-        cues = segments
-            .asMap()
-            .entries
-            .map((MapEntry<int, AsrSegment> entry) => SrtCue(
-                  index: entry.key + 1,
-                  startMs: entry.value.startMs,
-                  endMs: entry.value.endMs,
-                  text: entry.value.text,
-                ))
-            .toList(growable: false);
-        srtName = 'Whisper transcription';
-        _selectCues();
-        notice = '${cues.length} cues transcribed with Whisper';
-        return;
       }
       if (!asrReady) {
         asrDownloading = true;
