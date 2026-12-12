@@ -507,66 +507,76 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
           const SizedBox(height: 8),
-          if (c.cues.isNotEmpty) ...<Widget>[
-            _dropdown(
-              p: p,
-              label: 'Translate engine',
-              value: c.translateEngine,
-              items: const <DropdownMenuItem<String>>[
-                DropdownMenuItem<String>(
-                    value: 'auto', child: Text('Auto Model')),
-                DropdownMenuItem<String>(
-                    value: 'gemini', child: Text('Gemini')),
-                DropdownMenuItem<String>(
-                    value: 'google', child: Text('Google (HTTP)')),
-              ],
-              onChanged: c.translating ? null : c.setTranslateEngine,
-            ),
-            const SizedBox(height: 6),
-            _dropdown(
-              p: p,
-              label: l.translateModel,
-              value: c.translateModel,
-              items: const <DropdownMenuItem<String>>[
-                DropdownMenuItem<String>(
-                    value: 'gpt-5.4-mini', child: Text('gpt-5.4-mini')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-5-mini', child: Text('gpt-5-mini')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-5.4-nano', child: Text('gpt-5.4-nano')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-5.4', child: Text('gpt-5.4')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-4.1-mini', child: Text('gpt-4.1-mini')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-4o-mini', child: Text('gpt-4o-mini')),
-                DropdownMenuItem<String>(
-                    value: 'deepseek-v4.1-flash',
-                    child: Text('deepseek-v4.1-flash')),
-                DropdownMenuItem<String>(
-                    value: 'deepseek-v4-pro', child: Text('deepseek-v4-pro')),
-              ],
-              onChanged: c.busy || c.translating ? null : c.setTranslateModel,
-            ),
-            const SizedBox(height: 8),
-          ],
-          if (c.cues.isNotEmpty)
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: c.busy || c.translating ? null : c.translateCues,
-                icon: c.translating
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.translate_rounded, size: 18),
-                label: Text(
-                  c.translating ? l.translatingCues : l.translateToBurmese,
-                ),
+          _dropdown(
+            p: p,
+            label: 'Translate engine',
+            value: c.translateEngine,
+            items: const <DropdownMenuItem<String>>[
+              DropdownMenuItem<String>(
+                  value: 'auto', child: Text('Auto Model')),
+              DropdownMenuItem<String>(
+                  value: 'gemini', child: Text('Gemini')),
+              DropdownMenuItem<String>(
+                  value: 'google', child: Text('Google (HTTP)')),
+            ],
+            onChanged: c.cues.isEmpty || c.translating
+                ? null
+                : c.setTranslateEngine,
+          ),
+          const SizedBox(height: 6),
+          _dropdown(
+            p: p,
+            label: l.translateModel,
+            value: c.translateModel,
+            items: const <DropdownMenuItem<String>>[
+              DropdownMenuItem<String>(
+                  value: 'gpt-5.4-mini', child: Text('gpt-5.4-mini')),
+              DropdownMenuItem<String>(
+                  value: 'gpt-5-mini', child: Text('gpt-5-mini')),
+              DropdownMenuItem<String>(
+                  value: 'gpt-5.4-nano', child: Text('gpt-5.4-nano')),
+              DropdownMenuItem<String>(
+                  value: 'gpt-5.4', child: Text('gpt-5.4')),
+              DropdownMenuItem<String>(
+                  value: 'gpt-4.1-mini', child: Text('gpt-4.1-mini')),
+              DropdownMenuItem<String>(
+                  value: 'gpt-4o-mini', child: Text('gpt-4o-mini')),
+              DropdownMenuItem<String>(
+                  value: 'deepseek-v4.1-flash',
+                  child: Text('deepseek-v4.1-flash')),
+              DropdownMenuItem<String>(
+                  value: 'deepseek-v4-pro', child: Text('deepseek-v4-pro')),
+            ],
+            onChanged: c.cues.isEmpty || c.busy || c.translating
+                ? null
+                : c.setTranslateModel,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            c.geminiKey.isEmpty
+                ? 'Gemini key: missing (Settings → Gemini API key)'
+                : 'Gemini key: saved on this device',
+            style: TextStyle(fontSize: 10.5, color: p.muted),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: c.busy || c.translating || c.cues.isEmpty
+                  ? null
+                  : c.translateCues,
+              icon: c.translating
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.translate_rounded, size: 18),
+              label: Text(
+                c.translating ? l.translatingCues : l.translateToBurmese,
               ),
             ),
+          ),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
@@ -582,7 +592,9 @@ class _RecapPageState extends State<RecapPage> {
                     )
                   : const Icon(Icons.record_voice_over_rounded, size: 18),
               label: Text(
-                c.asrReady ? l.transcribeAudio : l.downloadAsrModel,
+                c.asrEngine == 'cloud'
+                    ? 'Transcribe with Whisper'
+                    : (c.asrReady ? l.transcribeAudio : l.downloadAsrModel),
               ),
             ),
           ),

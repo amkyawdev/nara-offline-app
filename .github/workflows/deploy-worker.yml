@@ -1,0 +1,47 @@
+name: Deploy Worker
+
+# Deploys the Nara activation/translation/ASR worker.
+# Add these repository secrets (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN   - token with Workers Scripts:Edit, D1:Edit, Workers KV:Edit
+#   CLOUDFLARE_ACCOUNT_ID  - 73a91cff5adad74f9fd1a55fbe1a3f70
+#   CHATANYWHERE_API_KEY   - ChatAnywhere key (server-side secret)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Deploy worker
+        working-directory: server
+        env:
+          CI: 'true'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CHATANYWHERE_API_KEY: ${{ secrets.CHATANYWHERE_API_KEY }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set"
+            exit 1
+          fi
+          npx --yes wrangler@4 deploy
+          if [ -n "$CHATANYWHERE_API_KEY" ]; then
+            printf '%s' "$CHATANYWHERE_API_KEY" | npx --yes wrangler@4 secret put CHATANYWHERE_API_KEY
+          else
+            echo "::warning::CHATANYWHERE_API_KEY is not set; Auto Model, translate and Whisper will fail."
+          fi
+
+      - name: Verify health
+        run: |
+          sleep 5
+          curl -fsS https://nara.amkyaw-dev.workers.dev/api/health || true
