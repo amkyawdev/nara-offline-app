@@ -40,3 +40,30 @@ flutter:
     - family: Akkhayar
       fonts:
         - asset: assets/fonts/Akkhayar-Space-Regular.ttf
+    - family: Pyidaungsu
+      fonts:
+        - asset: assets/fonts/Pyidaungsu-Regular.ttf
+    - family: Myanmar3
+      fonts:
+        - asset: assets/fonts/Myanmar3.ttf
+    - family: MasterpieceUniRound
+      fonts:
+        - asset: assets/fonts/MasterpieceUniRound.ttf
+    - family: CherryUnicode
+      fonts:
+        - asset: assets/fonts/CherryUnicode.ttf
+    - family: JasmineUnicode
+      fonts:
+        - asset: assets/fonts/JasmineUnicode.ttf
+    - family: Gantgaw
+      fonts:
+        - asset: assets/fonts/Gantgaw-Regular.ttf
+    - family: MyanmarAngoun
+      fonts:
+        - asset: assets/fonts/MyanmarAngoun.ttf
+    - family: KTUnicode
+      fonts:
+        - asset: assets/fonts/KTUnicode.ttf
+    - family: MON3Anonta
+      fonts:
+        - asset: assets/fonts/MON3Anonta.ttf

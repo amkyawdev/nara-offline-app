@@ -262,79 +262,166 @@ async function handleTranslate(request, env) {
   if (!row || row.status !== 'used' || !row.license) {
     return json({ error: 'not_authorized', message: 'Active license required.' }, 403);
   }
-  if (!env.CHATANYWHERE_API_KEY) {
-    return json(
-      {
-        error: 'not_configured',
-        message: 'ဘာသာပြန် ဝန်ဆောင်မှု မဖွင့်ထားပါ။ Admin ကို ဆက်သွယ်ပါ။',
-      },
-      503,
-    );
-  }
 
   const requestedModel = String(body.model || '').trim();
   const model = TRANSLATE_MODELS.has(requestedModel)
     ? requestedModel
     : (env.CHATANYWHERE_MODEL || 'gpt-5.4-mini');
+  const requestedEngine = String(body.engine || 'auto').trim().toLowerCase();
+  const engine = ['auto', 'chatanywhere', 'gemini', 'google'].includes(requestedEngine)
+    ? requestedEngine
+    : 'auto';
 
   const day = new Date().toISOString().slice(0, 10);
   const key = `translate:${row.user_id}:${day}`;
   const count = Number(await env.NARA_KV.get(key)) || 0;
   if (count >= 10) {
     return json(
-      {
-        error: 'rate_limited',
-        message: 'ယနေ့ ဘာသာပြန် အသုံးပြုခွင့် ၁၀ ကြိမ် ပြည့်ပါပြီ။',
-      },
+      { error: 'rate_limited', message: 'ယနေ့ ဘာသာပြန် အသုံးပြုခွင့် ၁၀ ကြိမ် ပြည့်ပါပြီ။' },
       429,
     );
   }
 
-  let response;
-  try {
-    response = await fetch('https://api.chatanywhere.tech/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.',
-          },
-          { role: 'user', content: JSON.stringify(texts) },
-        ],
-        max_tokens: Math.min(4000, 200 + texts.length * 120),
-        temperature: 0.2,
-      }),
-    });
-  } catch (error) {
-    return json({ error: 'upstream_unreachable', message: String(error) }, 502);
-  }
-  if (!response.ok) {
-    return json({ error: 'upstream', status: response.status }, 502);
-  }
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content || '';
+  const errors = [];
   let translations = [];
-  try {
-    const match = content.match(/\[[\s\S]*\]/);
-    translations = JSON.parse(match ? match[0] : content);
-  } catch (error) {
-    translations = [];
+  let usedEngine = '';
+
+  if (engine === 'google') {
+    try {
+      translations = await translateWithGoogle(texts);
+      usedEngine = 'google';
+    } catch (error) {
+      errors.push(`google: ${error}`);
+    }
+  } else if (engine === 'gemini') {
+    try {
+      translations = await translateWithGemini(texts, env);
+      usedEngine = 'gemini';
+    } catch (error) {
+      errors.push(`gemini: ${error}`);
+    }
+  } else {
+    if (env.CHATANYWHERE_API_KEY) {
+      try {
+        translations = await translateWithChatAnywhere(texts, env, model);
+        usedEngine = 'chatanywhere';
+      } catch (error) {
+        errors.push(`chatanywhere: ${error}`);
+      }
+    } else {
+      errors.push('chatanywhere: not configured');
+    }
+    if (translations.length !== texts.length && engine === 'auto' && env.GEMINI_API_KEY) {
+      try {
+        translations = await translateWithGemini(texts, env);
+        usedEngine = 'gemini';
+      } catch (error) {
+        errors.push(`gemini: ${error}`);
+      }
+    }
+    if (translations.length !== texts.length && engine === 'auto') {
+      try {
+        translations = await translateWithGoogle(texts);
+        usedEngine = 'google';
+      } catch (error) {
+        errors.push(`google: ${error}`);
+      }
+    }
   }
-  if (!Array.isArray(translations) || translations.length !== texts.length) {
+
+  if (translations.length !== texts.length) {
     return json(
-      { error: 'bad_response', message: 'Translation response was not a matching array.' },
+      {
+        error: 'upstream',
+        message: errors.length ? errors.join('; ') : 'Translation failed.',
+      },
       502,
     );
   }
+
   await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
-  return json({ ok: true, translations, model, count: count + 1, limit: 10 });
+  return json({ ok: true, translations, model, engine: usedEngine, count: count + 1, limit: 10 });
+}
+
+async function translateWithChatAnywhere(texts, env, model) {
+  const response = await fetch('https://api.chatanywhere.tech/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.',
+        },
+        { role: 'user', content: JSON.stringify(texts) },
+      ],
+      max_tokens: Math.min(4000, 200 + texts.length * 120),
+      temperature: 0.2,
+    }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  const content = data?.choices?.[0]?.message?.content || '';
+  return parseTranslationArray(content, texts.length);
+}
+
+async function translateWithGemini(texts, env) {
+  if (!env.GEMINI_API_KEY) throw new Error('not configured');
+  const prompt =
+    'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.\n\n' +
+    JSON.stringify(texts);
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  const content = (data?.candidates?.[0]?.content?.parts || [])
+    .map((part) => part?.text || '')
+    .join('');
+  return parseTranslationArray(content, texts.length);
+}
+
+async function translateWithGoogle(texts) {
+  const output = [];
+  for (const text of texts) {
+    const url =
+      'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=my&dt=t&q=' +
+      encodeURIComponent(text);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    const parts = Array.isArray(data?.[0]) ? data[0] : [];
+    const translated = parts.map((part) => (Array.isArray(part) ? part[0] || '' : '')).join('');
+    output.push(translated || text);
+  }
+  if (output.length !== texts.length) throw new Error('length mismatch');
+  return output;
+}
+
+function parseTranslationArray(content, expected) {
+  try {
+    const match = content.match(/\[[\s\S]*\]/);
+    const parsed = JSON.parse(match ? match[0] : content);
+    if (Array.isArray(parsed) && parsed.length === expected) {
+      return parsed.map((value) => String(value));
+    }
+  } catch (error) {
+    // fall through
+  }
+  return [];
 }
 
 async function handleDeviceStatus(request, env) {

@@ -151,6 +151,60 @@ const List<RecapFontOption> recapFonts = <RecapFontOption>[
     asset: 'assets/fonts/Akkhayar-Space-Regular.ttf',
     family: 'Akkhayar',
   ),
+  RecapFontOption(
+    id: 'pyidaungsu',
+    label: 'Pyidaungsu',
+    asset: 'assets/fonts/Pyidaungsu-Regular.ttf',
+    family: 'Pyidaungsu',
+  ),
+  RecapFontOption(
+    id: 'myanmar3',
+    label: 'Myanmar3',
+    asset: 'assets/fonts/Myanmar3.ttf',
+    family: 'Myanmar3',
+  ),
+  RecapFontOption(
+    id: 'masterpiece',
+    label: 'Masterpiece Uni Round',
+    asset: 'assets/fonts/MasterpieceUniRound.ttf',
+    family: 'MasterpieceUniRound',
+  ),
+  RecapFontOption(
+    id: 'cherry',
+    label: 'Cherry Unicode',
+    asset: 'assets/fonts/CherryUnicode.ttf',
+    family: 'CherryUnicode',
+  ),
+  RecapFontOption(
+    id: 'jasmine',
+    label: 'Jasmine Unicode',
+    asset: 'assets/fonts/JasmineUnicode.ttf',
+    family: 'JasmineUnicode',
+  ),
+  RecapFontOption(
+    id: 'gantgaw',
+    label: 'Gantgaw',
+    asset: 'assets/fonts/Gantgaw-Regular.ttf',
+    family: 'Gantgaw',
+  ),
+  RecapFontOption(
+    id: 'angoun',
+    label: 'Myanmar Angoun',
+    asset: 'assets/fonts/MyanmarAngoun.ttf',
+    family: 'MyanmarAngoun',
+  ),
+  RecapFontOption(
+    id: 'kt',
+    label: 'KT Unicode',
+    asset: 'assets/fonts/KTUnicode.ttf',
+    family: 'KTUnicode',
+  ),
+  RecapFontOption(
+    id: 'mon3',
+    label: 'MON3 Anonta',
+    asset: 'assets/fonts/MON3Anonta.ttf',
+    family: 'MON3Anonta',
+  ),
 ];
 
 class RecapResolution {

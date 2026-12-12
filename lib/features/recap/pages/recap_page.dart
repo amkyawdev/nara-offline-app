@@ -358,13 +358,19 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: c.busy || c.pickingVideo ? null : c.pickVideo,
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: const Size(0, 32),
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
                   icon: c.pickingVideo
                       ? const SizedBox(
-                          width: 16,
-                          height: 16,
+                          width: 12,
+                          height: 12,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.movie_outlined, size: 18),
+                      : const Icon(Icons.movie_outlined, size: 14),
                   label: Text(
                     c.pickingVideo
                         ? '${l.importVideo}…'
@@ -428,7 +434,13 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: c.busy ? null : c.importSrt,
-                  icon: const Icon(Icons.subtitles_outlined, size: 18),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: const Size(0, 32),
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                  icon: const Icon(Icons.subtitles_outlined, size: 14),
                   label: Text(
                     c.srtName ?? l.importSrt,
                     maxLines: 1,
@@ -477,6 +489,21 @@ class _RecapPageState extends State<RecapPage> {
           ),
           const SizedBox(height: 8),
           if (c.cues.isNotEmpty) ...<Widget>[
+            _dropdown(
+              p: p,
+              label: 'Translate engine',
+              value: c.translateEngine,
+              items: const <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                    value: 'auto', child: Text('Auto Model')),
+                DropdownMenuItem<String>(
+                    value: 'gemini', child: Text('Gemini')),
+                DropdownMenuItem<String>(
+                    value: 'google', child: Text('Google (HTTP)')),
+              ],
+              onChanged: c.translating ? null : c.setTranslateEngine,
+            ),
+            const SizedBox(height: 6),
             _dropdown(
               p: p,
               label: l.translateModel,

@@ -44,6 +44,13 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Recap page updates (feature/zero-recap-offline-update)
+- 13 Myanmar subtitle fonts: Noto Sans/Serif Myanmar, Padauk, Pyidaungsu,
+  Myanmar3, Masterpiece Uni Round, Cherry Unicode, Jasmine Unicode, Gantgaw,
+  Myanmar Angoun, KT Unicode, MON3 Anonta and Akkhayar
+- Compact Video/SRT import buttons with 14 px icons
+- Translation engine picker: Auto Model (ChatAnywhere), Gemini, Google (HTTP)
+
 ## What's new in 2.0
 
 ### Voice Clone (offline)
@@ -61,14 +68,15 @@ A new admin approval code issues a new license and resets the free allowance.
 - Add Nara narration mixed under the selected segments
 - Zero ONNX **Prompt Gallery** (10 presets with demo previews) and **Effects & Motion**
 - Subtitle editor: position, alignment, size, max lines, text colour, background
-  colour and opacity, plus four fonts
+  colour and opacity, plus 13 Myanmar fonts
 - In-app video player for the source clip, prompt demos and the rendered MP4
-- Four subtitle fonts, 720 × 1280 or 1080 × 1920 output
+- 13 Myanmar subtitle fonts, 720 × 1280 or 1080 × 1920 output
 - Export subtitles as SRT, ASS or VTT, plus a versioned pipeline-job JSON
 - Source video is not modified; everything runs offline after the voice is installed
 - **Watermark editing is unlocked only after the payment is approved**
-- Translate the SRT cues to Burmese through the worker (ChatAnywhere free
-  text model, 10 requests/day per license)
+- Translate the SRT cues to Burmese through the worker with **Auto Model
+  (ChatAnywhere)**, **Gemini**, or a **Google (HTTP)** fallback (10 requests/day
+  per license)
 
 ### Offline Burmese ASR
 - `freococo` Myanmar ASR ONNX (about 78 MB) downloads once and runs on the phone

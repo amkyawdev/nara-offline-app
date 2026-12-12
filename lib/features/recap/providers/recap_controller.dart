@@ -103,6 +103,7 @@ class RecapController extends ChangeNotifier {
   String renderStage = '';
   bool translating = false;
   String translateModel = 'gpt-5.4-mini';
+  String translateEngine = 'auto';
   final TranslationService _translation = TranslationService();
   bool asrReady = false;
   bool asrDownloading = false;
@@ -358,6 +359,7 @@ class RecapController extends ChangeNotifier {
         license: license,
         texts: cues.map((SrtCue cue) => cue.text).toList(growable: false),
         model: translateModel,
+        engine: translateEngine,
       );
       cues = cues
           .asMap()
@@ -672,6 +674,11 @@ class RecapController extends ChangeNotifier {
 
   void setTranslateModel(String value) {
     translateModel = value;
+    notifyListeners();
+  }
+
+  void setTranslateEngine(String value) {
+    translateEngine = value;
     notifyListeners();
   }
 
