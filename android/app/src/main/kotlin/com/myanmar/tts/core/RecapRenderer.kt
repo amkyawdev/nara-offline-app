@@ -933,6 +933,43 @@ class RecapRenderer(private val context: Context) {
                     .setAlphaScale(t)
                     .setOverlayFrameAnchor(0f, -0.18f * (1f - eased))
                     .build()
+                "slide_left" -> StaticOverlaySettings.Builder()
+                    .setAlphaScale(t)
+                    .setOverlayFrameAnchor(0.18f * (1f - eased), 0f)
+                    .build()
+                "blur_in" -> {
+                    val scale = 0.98f + 0.02f * eased
+                    StaticOverlaySettings.Builder()
+                        .setAlphaScale(t)
+                        .setScale(scale, scale)
+                        .build()
+                }
+                "bounce" -> {
+                    val pulse = kotlin.math.sin(t * kotlin.math.PI).toFloat()
+                    val scale = 0.85f + 0.15f * eased + 0.06f * pulse
+                    StaticOverlaySettings.Builder()
+                        .setAlphaScale(t)
+                        .setScale(scale, scale)
+                        .build()
+                }
+                "rotate" -> StaticOverlaySettings.Builder()
+                    .setAlphaScale(t)
+                    .setRotationDegrees(10f * (1f - eased))
+                    .build()
+                "zoom_out" -> {
+                    val scale = 1.25f - 0.25f * eased
+                    StaticOverlaySettings.Builder()
+                        .setAlphaScale(t)
+                        .setScale(scale, scale)
+                        .build()
+                }
+                "karaoke" -> {
+                    val scale = 0.96f + 0.04f * eased
+                    StaticOverlaySettings.Builder()
+                        .setAlphaScale(t)
+                        .setScale(scale, scale)
+                        .build()
+                }
                 "pop" -> {
                     val scale = 0.78f + 0.22f * eased
                     StaticOverlaySettings.Builder()

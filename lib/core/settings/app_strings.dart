@@ -409,11 +409,18 @@ class L10n {
   String get subtitleEditor => t('စာတန်းထိုး တည်းဖြတ်မည်', 'Subtitle editor');
   String get subtitleAnimation =>
       t('စာတန်းထိုး လှုပ်ရှားမှု', 'Subtitle animation');
+  String get animNone => t('မလှုပ်ရှား', 'None');
   String get animFade => 'Fade';
   String get animSlideUp => 'Slide up';
+  String get animSlideLeft => 'Slide left';
   String get animPop => 'Pop';
+  String get animBlurIn => 'Blur in';
+  String get animBounce => 'Bounce';
+  String get animRotate => 'Rotate';
+  String get animZoomOut => 'Zoom out';
   String get animTypewriter => 'Typewriter';
   String get animWave => 'Wave';
+  String get animKaraoke => 'Karaoke';
   String get tapToShowControls =>
       t('ထိန်းချုပ်မှု ပြရန် နှိပ်ပါ', 'Tap to show controls');
   String get processingScript => t('Processing script', 'Processing script');

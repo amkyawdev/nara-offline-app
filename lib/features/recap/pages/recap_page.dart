@@ -285,8 +285,6 @@ class _RecapPageState extends State<RecapPage> {
                   switch (value) {
                     case 'style':
                       _openStyleDialog(p, l);
-                    case 'transitions':
-                      _openTransitionsDialog(p, l);
                     case 'reset':
                       c.resetLayout('subtitle');
                       c.resetLayout('title');
@@ -301,14 +299,6 @@ class _RecapPageState extends State<RecapPage> {
                       dense: true,
                       leading: const Icon(Icons.palette_outlined, size: 18),
                       title: Text(l.styleEditing),
-                    ),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'transitions',
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.animation_rounded, size: 18),
-                      title: Text(l.textTransitions),
                     ),
                   ),
                   PopupMenuItem<String>(
@@ -707,35 +697,19 @@ class _RecapPageState extends State<RecapPage> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _dropdown(
-                  p: p,
-                  label: l.subtitleAnimation,
-                  value: c.subtitleAnimation,
-                  items: _animationItems(l),
-                  onChanged: c.busy ? null : c.setSubtitleAnimation,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _dropdown(
-                  p: p,
-                  label: l.subtitlePosition,
-                  value: c.subtitlePosition,
-                  items: <DropdownMenuItem<String>>[
-                    DropdownMenuItem<String>(
-                        value: 'bottom', child: Text(l.positionBottom)),
-                    DropdownMenuItem<String>(
-                        value: 'middle', child: Text(l.positionMiddle)),
-                    DropdownMenuItem<String>(
-                        value: 'top', child: Text(l.positionTop)),
-                  ],
-                  onChanged: c.busy ? null : c.setSubtitlePosition,
-                ),
-              ),
+          _dropdown(
+            p: p,
+            label: l.subtitlePosition,
+            value: c.subtitlePosition,
+            items: <DropdownMenuItem<String>>[
+              DropdownMenuItem<String>(
+                  value: 'bottom', child: Text(l.positionBottom)),
+              DropdownMenuItem<String>(
+                  value: 'middle', child: Text(l.positionMiddle)),
+              DropdownMenuItem<String>(
+                  value: 'top', child: Text(l.positionTop)),
             ],
+            onChanged: c.busy ? null : c.setSubtitlePosition,
           ),
           const SizedBox(height: 8),
           Text(
@@ -747,17 +721,6 @@ class _RecapPageState extends State<RecapPage> {
         ],
       ),
     );
-  }
-
-  List<DropdownMenuItem<String>> _animationItems(L10n l) {
-    return <DropdownMenuItem<String>>[
-      DropdownMenuItem<String>(value: 'fade', child: Text(l.animFade)),
-      DropdownMenuItem<String>(value: 'slide_up', child: Text(l.animSlideUp)),
-      DropdownMenuItem<String>(value: 'pop', child: Text(l.animPop)),
-      DropdownMenuItem<String>(
-          value: 'typewriter', child: Text(l.animTypewriter)),
-      DropdownMenuItem<String>(value: 'wave', child: Text(l.animWave)),
-    ];
   }
 
   void _openSubtitleEditor(NaraPalette p, L10n l) {
@@ -967,7 +930,7 @@ class _RecapPageState extends State<RecapPage> {
                       _sheetHandle(p),
                       _sheetHeader(p, l, l.styleEditing, sheetContext),
                       const SizedBox(height: 8),
-                      ..._subtitleControls(p, l, includeAnimation: false),
+                      ..._subtitleControls(p, l),
                     ],
                   );
                 },
@@ -979,78 +942,8 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  void _openTransitionsDialog(NaraPalette p, L10n l) {
-    final List<MapEntry<String, String>> options =
-        <MapEntry<String, String>>[
-      MapEntry<String, String>('fade', l.animFade),
-      MapEntry<String, String>('slide_up', l.animSlideUp),
-      MapEntry<String, String>('pop', l.animPop),
-      MapEntry<String, String>('typewriter', l.animTypewriter),
-      MapEntry<String, String>('wave', l.animWave),
-    ];
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext sheetContext) {
-        return Container(
-          decoration: BoxDecoration(
-            color: p.card,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          child: SafeArea(
-            top: false,
-            child: AnimatedBuilder(
-              animation: c,
-              builder: (BuildContext context, Widget? _) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _sheetHandle(p),
-                    _sheetHeader(p, l, l.textTransitions, sheetContext),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: <Widget>[
-                        for (final MapEntry<String, String> option in options)
-                          ChoiceChip(
-                            label: Text(option.value),
-                            selected: c.subtitleAnimation == option.key,
-                            onSelected: (bool selected) {
-                              if (selected) c.setSubtitleAnimation(option.key);
-                            },
-                          ),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  List<Widget> _subtitleControls(
-    NaraPalette p,
-    L10n l, {
-    bool includeAnimation = true,
-  }) {
+  List<Widget> _subtitleControls(NaraPalette p, L10n l) {
     return <Widget>[
-      if (includeAnimation) ...<Widget>[
-        _dropdown(
-          p: p,
-          label: l.subtitleAnimation,
-          value: c.subtitleAnimation,
-          items: _animationItems(l),
-          onChanged: c.busy ? null : c.setSubtitleAnimation,
-        ),
-        const SizedBox(height: 12),
-      ],
       Row(
         children: <Widget>[
           Expanded(
@@ -1623,6 +1516,75 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
+  List<MapEntry<String, String>> _transitionOptions(L10n l) {
+    return <MapEntry<String, String>>[
+      MapEntry<String, String>('none', l.animNone),
+      MapEntry<String, String>('fade', l.animFade),
+      MapEntry<String, String>('slide_up', l.animSlideUp),
+      MapEntry<String, String>('slide_left', l.animSlideLeft),
+      MapEntry<String, String>('pop', l.animPop),
+      MapEntry<String, String>('blur_in', l.animBlurIn),
+      MapEntry<String, String>('bounce', l.animBounce),
+      MapEntry<String, String>('rotate', l.animRotate),
+      MapEntry<String, String>('zoom_out', l.animZoomOut),
+      MapEntry<String, String>('typewriter', l.animTypewriter),
+      MapEntry<String, String>('karaoke', l.animKaraoke),
+    ];
+  }
+
+  Widget _transitionCards(NaraPalette p, L10n l) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: _transitionOptions(l).map((MapEntry<String, String> option) {
+        final bool on = c.subtitleAnimation == option.key;
+        return InkWell(
+          onTap: c.busy ? null : () => c.setSubtitleAnimation(option.key),
+          borderRadius: BorderRadius.circular(9),
+          child: Container(
+            width: 96,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: on ? p.teal : p.muted.withValues(alpha: 0.25),
+                width: on ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Text(
+                  'Zero Recap',
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  option.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  style: TextStyle(
+                    fontSize: 8,
+                    letterSpacing: 0.06,
+                    color: p.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(growable: false),
+    );
+  }
+
   Widget _styleCard(NaraPalette p, L10n l) {
     return _Card(
       p: p,
@@ -1637,6 +1599,13 @@ class _RecapPageState extends State<RecapPage> {
           ),
           const SizedBox(height: 6),
           _fontPicker(p),
+          const SizedBox(height: 12),
+          Text(
+            l.textTransitions,
+            style: TextStyle(fontSize: 11, color: p.muted),
+          ),
+          const SizedBox(height: 6),
+          _transitionCards(p, l),
           const SizedBox(height: 10),
           _dropdown(
             p: p,

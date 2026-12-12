@@ -15,7 +15,7 @@ import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 ///
 /// The source clip plays inside a box that keeps its original aspect ratio
 /// (16:9 landscape or 9:16 portrait), auto-fitted to the available width. The
-/// subtitle style and one of five text animations are drawn on top while the
+/// subtitle style and one of ten text animations are drawn on top while the
 /// user edits. Playback controls hide themselves and reappear on tap.
 class RecapLivePreview extends StatefulWidget {
   const RecapLivePreview({
@@ -652,14 +652,47 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
         final double t = Curves.easeOut.transform(_intro.value);
         Widget value = child!;
         switch (widget.animation) {
+          case 'none':
+            break;
           case 'slide_up':
             value = Transform.translate(
               offset: Offset(0, (1 - t) * 26),
               child: Opacity(opacity: t, child: value),
             );
+          case 'slide_left':
+            value = Transform.translate(
+              offset: Offset(-(1 - t) * 30, 0),
+              child: Opacity(opacity: t, child: value),
+            );
           case 'pop':
             value = Transform.scale(
               scale: 0.75 + 0.25 * Curves.elasticOut.transform(_intro.value),
+              child: Opacity(opacity: t, child: value),
+            );
+          case 'blur_in':
+            value = Transform.scale(
+              scale: 0.98 + 0.02 * t,
+              child: Opacity(opacity: t, child: value),
+            );
+          case 'bounce':
+            final double bounce = Curves.elasticOut.transform(_intro.value);
+            value = Transform.translate(
+              offset: Offset(0, (1 - bounce) * -16),
+              child: Opacity(opacity: t, child: value),
+            );
+          case 'rotate':
+            value = Transform.rotate(
+              angle: (1 - t) * -0.12,
+              child: Opacity(opacity: t, child: value),
+            );
+          case 'zoom_out':
+            value = Transform.scale(
+              scale: 1.25 - 0.25 * t,
+              child: Opacity(opacity: t, child: value),
+            );
+          case 'karaoke':
+            value = Transform.scale(
+              scale: 0.96 + 0.04 * t,
               child: Opacity(opacity: t, child: value),
             );
           case 'wave':
