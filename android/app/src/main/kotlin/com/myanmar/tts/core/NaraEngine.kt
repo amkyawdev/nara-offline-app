@@ -92,6 +92,7 @@ class NaraEngine(private val context: Context) :
         ),
     )
     private val asr = BurmeseAsr(context)
+    private val sceneDetector = SceneDetector(context)
     private val recapRenderer = RecapRenderer(context)
     @Volatile private var toneColorEngine: ToneColorEngine? = null
 
@@ -437,6 +438,16 @@ class NaraEngine(private val context: Context) :
                 async(result) {
                     mapOf("path" to asr.extractAudio(uri, outputPath))
                 }
+            }
+            "detectScenes" -> {
+                val uri = call.argument<String>("videoUri")
+                val thumbDir = call.argument<String>("thumbDir")
+                    ?: File(context.cacheDir, "scenes").absolutePath
+                if (uri == null) {
+                    result.error("nara_error", "Missing videoUri", null)
+                    return
+                }
+                async(result) { sceneDetector.detect(uri, thumbDir) }
             }
             "renderRecap" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()

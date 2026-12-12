@@ -9,6 +9,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'package:nara_tts/features/recap/models/recap_scene.dart';
+
 /// One subtitle cue for timeline playback/export.
 class TimelineCue {
   const TimelineCue({required this.startMs, required this.chunks});
@@ -530,6 +532,21 @@ class NaraEngine {
     return (raw ?? const <Object?>[])
         .whereType<Map<Object?, Object?>>()
         .map(EmbeddedSubtitle.fromMap)
+        .toList(growable: false);
+  }
+
+  /// Split the video into scenes and write thumbnails to [thumbDir].
+  Future<List<RecapScene>> detectScenes(
+    String videoUri,
+    String thumbDir,
+  ) async {
+    final List<Object?>? raw = await _channel.invokeListMethod<Object?>(
+      'detectScenes',
+      <String, Object?>{'videoUri': videoUri, 'thumbDir': thumbDir},
+    );
+    return (raw ?? const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
+        .map(RecapScene.fromMap)
         .toList(growable: false);
   }
 

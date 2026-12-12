@@ -17,6 +17,7 @@ import 'package:nara_tts/core/utils/srt_parser.dart';
 import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
+import 'package:nara_tts/features/recap/models/recap_scene.dart';
 import 'package:nara_tts/features/recap/services/asr_service.dart';
 import 'package:nara_tts/features/recap/services/translation_service.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
@@ -56,6 +57,8 @@ class RecapController extends ChangeNotifier {
   String? srtName;
   List<SrtCue> cues = const <SrtCue>[];
   List<SrtCue> selectedCues = const <SrtCue>[];
+  List<RecapScene> scenes = const <RecapScene>[];
+  bool detectingScenes = false;
   int currentPositionMs = 0;
   int? currentCueIndex;
   String script = '';
@@ -253,6 +256,7 @@ class RecapController extends ChangeNotifier {
         videoWidth = info.width;
         videoHeight = info.height;
         videoHasAudio = info.hasAudio;
+        scenes = const <RecapScene>[];
         if (cues.isNotEmpty) _selectCues();
         notifyListeners();
       } on Object {
@@ -849,33 +853,97 @@ class RecapController extends ChangeNotifier {
             : cues)
         .where((SrtCue cue) => cue.endMs > cue.startMs + 50)
         .toList(growable: false);
-    if (source.isEmpty) {
+    final List<(int, int)> ranges = scenes
+        .where((RecapScene scene) => scene.selected)
+        .map((RecapScene scene) => (scene.startMs, scene.endMs))
+        .toList(growable: false);
+    final List<SrtCue> pool = ranges.isEmpty
+        ? source
+        : source
+            .where((SrtCue cue) => ranges.any(
+                ((int, int) range) =>
+                    cue.startMs >= range.$1 && cue.startMs < range.$2))
+            .toList(growable: false);
+    if (pool.isEmpty) {
       selectedCues = const <SrtCue>[];
       script = '';
       return;
     }
-    final int totalMs = source.fold<int>(
+    final int totalMs = pool.fold<int>(
       0,
       (int sum, SrtCue cue) => sum + (cue.endMs - cue.startMs).clamp(0, 600000),
     );
-    final double averageMs = totalMs / source.length;
+    final double averageMs = totalMs / pool.length;
     final int desired = averageMs <= 0
-        ? source.length
-        : (targetSeconds * 1000 / averageMs).floor().clamp(1, source.length);
-    if (desired >= source.length) {
-      selectedCues = List<SrtCue>.of(source);
+        ? pool.length
+        : (targetSeconds * 1000 / averageMs).floor().clamp(1, pool.length);
+    if (desired >= pool.length) {
+      selectedCues = List<SrtCue>.of(pool);
     } else {
       final List<SrtCue> picked = <SrtCue>[];
       final Set<int> seen = <int>{};
       for (var i = 0; i < desired; i++) {
         final int index = desired == 1
             ? 0
-            : (i * (source.length - 1) / (desired - 1)).round();
-        if (seen.add(index)) picked.add(source[index]);
+            : (i * (pool.length - 1) / (desired - 1)).round();
+        if (seen.add(index)) picked.add(pool[index]);
       }
       selectedCues = picked;
     }
     script = selectedCues.map((SrtCue cue) => cue.text).join('\n');
+  }
+
+  Future<void> detectScenes() async {
+    final String? uri = videoUri;
+    if (uri == null) {
+      error = 'ဗီဒီယို ဖိုင် အရင်ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
+    if (detectingScenes) return;
+    detectingScenes = true;
+    error = null;
+    notice = null;
+    notifyListeners();
+    try {
+      final Directory folder =
+          await Directory.systemTemp.createTemp('nara-scenes-');
+      final List<RecapScene> found =
+          await engine.detectScenes(uri, folder.path);
+      scenes = found;
+      _selectCues();
+      notice = '${found.length} scenes detected';
+    } on Object catch (exception) {
+      error = 'Scene ခွဲ၍ မရပါ - $exception';
+    } finally {
+      detectingScenes = false;
+      notifyListeners();
+    }
+  }
+
+  void toggleScene(int index) {
+    if (index < 0 || index >= scenes.length) return;
+    final List<RecapScene> next = List<RecapScene>.of(scenes);
+    next[index] = next[index].copyWith(selected: !next[index].selected);
+    scenes = next;
+    _selectCues();
+    notifyListeners();
+  }
+
+  void deleteScene(int index) {
+    if (index < 0 || index >= scenes.length) return;
+    final List<RecapScene> next = List<RecapScene>.of(scenes)..removeAt(index);
+    scenes = next;
+    _selectCues();
+    notifyListeners();
+  }
+
+  void setAllScenes(bool selected) {
+    scenes = scenes
+        .map((RecapScene scene) => scene.copyWith(selected: selected))
+        .toList(growable: false);
+    _selectCues();
+    notifyListeners();
   }
 
   Future<void> generate() async {

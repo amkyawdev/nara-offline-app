@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
+import 'package:nara_tts/features/recap/models/recap_scene.dart';
 import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
@@ -153,6 +155,10 @@ class _RecapPageState extends State<RecapPage> {
                 _srtCard(p, l),
                 const SizedBox(height: 14),
                 _subtitleQuickCard(p, l),
+                if (c.videoUri != null) ...<Widget>[
+                  const SizedBox(height: 14),
+                  _scenesCard(p, l),
+                ],
             const SizedBox(height: 14),
             _promptGallery(p, l),
             const SizedBox(height: 14),
@@ -1209,6 +1215,153 @@ class _RecapPageState extends State<RecapPage> {
             checkmarkColor: p.teal,
           ),
       ],
+    );
+  }
+
+  Widget _scenesCard(NaraPalette p, L10n l) {
+    final int selected =
+        c.scenes.where((RecapScene scene) => scene.selected).length;
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _title(l, 'Scenes'),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  c.scenes.isEmpty
+                      ? 'Detect scenes to choose which parts go into the recap.'
+                      : '${c.scenes.length} scenes · $selected selected',
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 12,
+                    height: 1.5,
+                    color: p.muted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                onPressed: c.detectingScenes ? null : c.detectScenes,
+                icon: c.detectingScenes
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.grid_view_rounded, size: 17),
+                label: Text(c.detectingScenes ? 'Detecting…' : 'Detect'),
+              ),
+            ],
+          ),
+          if (c.scenes.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 6),
+            Row(
+              children: <Widget>[
+                TextButton(
+                  onPressed: c.busy ? null : () => c.setAllScenes(true),
+                  child: const Text('Select all'),
+                ),
+                TextButton(
+                  onPressed: c.busy ? null : () => c.setAllScenes(false),
+                  child: const Text('Clear'),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: c.scenes
+                  .asMap()
+                  .entries
+                  .map((MapEntry<int, RecapScene> entry) =>
+                      _sceneTile(p, entry.key, entry.value))
+                  .toList(growable: false),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sceneTile(NaraPalette p, int index, RecapScene scene) {
+    return SizedBox(
+      width: 132,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Stack(
+            children: <Widget>[
+              GestureDetector(
+                onTap: c.busy ? null : () => c.toggleScene(index),
+                child: Container(
+                  height: 74,
+                  width: double.infinity,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: p.cream,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: scene.selected
+                          ? p.teal
+                          : p.muted.withValues(alpha: 0.25),
+                      width: scene.selected ? 2 : 1,
+                    ),
+                  ),
+                  child: scene.thumbPath.isEmpty
+                      ? Center(
+                          child: Icon(Icons.movie_outlined, color: p.muted),
+                        )
+                      : Image.file(
+                          File(scene.thumbPath),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Center(
+                            child: Icon(Icons.movie_outlined, color: p.muted),
+                          ),
+                        ),
+                ),
+              ),
+              Positioned(
+                top: 2,
+                right: 2,
+                child: GestureDetector(
+                  onTap: c.busy ? null : () => c.deleteScene(index),
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 14,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              if (scene.selected)
+                Positioned(
+                  left: 4,
+                  bottom: 4,
+                  child: Icon(
+                    Icons.check_circle_rounded,
+                    size: 17,
+                    color: p.teal,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            scene.clock,
+            style: TextStyle(fontSize: 10.5, color: p.muted),
+          ),
+        ],
+      ),
     );
   }
 
