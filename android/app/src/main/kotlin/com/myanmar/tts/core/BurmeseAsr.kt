@@ -351,12 +351,34 @@ class BurmeseAsr(private val context: Context) {
                 System.arraycopy(chunk, 0, merged, at, chunk.size)
                 at += chunk.size
             }
-            return Resampler.resample(merged, sampleRate, 16_000)
+            return normalizeLoudness(Resampler.resample(merged, sampleRate, 16_000))
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             extractor.release()
         }
+    }
+
+    /**
+     * Approximate -16 dBFS RMS normalisation (the Space uses -16 LUFS).
+     * Keeps ASR and cloud-upload audio at a consistent level.
+     */
+    private fun normalizeLoudness(samples: FloatArray): FloatArray {
+        if (samples.isEmpty()) return samples
+        var sum = 0.0
+        for (value in samples) {
+            val sample = value.toDouble()
+            sum += sample * sample
+        }
+        val rms = kotlin.math.sqrt(sum / samples.size)
+        if (rms < 1e-6) return samples
+        val target = 0.15848931924611134 // 10^(-16/20)
+        val gain = (target / rms).toFloat().coerceIn(0.05f, 20f)
+        val output = FloatArray(samples.size)
+        for (index in samples.indices) {
+            output[index] = (samples[index] * gain).coerceIn(-1f, 1f)
+        }
+        return output
     }
 
     private fun downmix(samples: FloatArray, channels: Int): FloatArray {
