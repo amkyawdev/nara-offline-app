@@ -43,6 +43,7 @@ class _RecapPageState extends State<RecapPage> {
   final FocusNode _watermarkFocus = FocusNode();
   bool _promptsOpen = false;
   bool _effectsOpen = false;
+  String _tool = 'text';
 
   RecapController get c => widget.controller;
 
@@ -144,32 +145,17 @@ class _RecapPageState extends State<RecapPage> {
                   const SizedBox(height: 12),
                   const LinearProgressIndicator(minHeight: 3),
                 ],
-                const SizedBox(height: 14),
-                _quotaCard(p, l),
-                const SizedBox(height: 14),
-                _videoCard(p, l),
+                const SizedBox(height: 10),
                 if (c.videoUri != null) ...<Widget>[
-                  const SizedBox(height: 14),
                   _liveCard(p, l),
+                  const SizedBox(height: 10),
+                ] else ...<Widget>[
+                  _videoCard(p, l),
+                  const SizedBox(height: 10),
                 ],
-                const SizedBox(height: 14),
-                _srtCard(p, l),
-                const SizedBox(height: 14),
-                _subtitleQuickCard(p, l),
-                if (c.videoUri != null) ...<Widget>[
-                  const SizedBox(height: 14),
-                  _scenesCard(p, l),
-                  const SizedBox(height: 14),
-                  _voiceCard(p, l),
-                ],
-            const SizedBox(height: 14),
-            _promptGallery(p, l),
-            const SizedBox(height: 14),
-            _effectsCard(p, l),
-            const SizedBox(height: 14),
-            _styleCard(p, l),
-            const SizedBox(height: 14),
-            _renderCard(p, l),
+                _studioTools(p, l),
+                const SizedBox(height: 10),
+                ..._activePanel(p, l),
             if (c.error != null) ...<Widget>[
               const SizedBox(height: 12),
               _banner(c.error!, p, error: true),
@@ -208,6 +194,103 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _studioTools(NaraPalette p, L10n l) {
+    const List<(String, IconData, String)> tools = <(String, IconData, String)>[
+      ('text', Icons.article_outlined, 'Text'),
+      ('scenes', Icons.grid_view_rounded, 'Scenes'),
+      ('voice', Icons.record_voice_over_outlined, 'Voice'),
+      ('style', Icons.palette_outlined, 'Style'),
+      ('ai', Icons.auto_awesome_outlined, 'AI'),
+      ('output', Icons.ios_share_rounded, 'Output'),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: tools.map(((String, IconData, String) tool) {
+          final bool on = _tool == tool.$1;
+          return Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              selected: on,
+              onSelected: (_) => setState(() => _tool = tool.$1),
+              visualDensity: VisualDensity.compact,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              avatar: Icon(tool.$2, size: 15, color: on ? p.teal : p.muted),
+              label: Text(
+                tool.$3,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: on ? p.teal : p.ink,
+                ),
+              ),
+            ),
+          );
+        }).toList(growable: false),
+      ),
+    );
+  }
+
+  List<Widget> _activePanel(NaraPalette p, L10n l) {
+    switch (_tool) {
+      case 'scenes':
+        return c.videoUri == null
+            ? <Widget>[_emptyHint(p, 'Upload a video to split scenes.')]
+            : <Widget>[_scenesCard(p, l)];
+      case 'voice':
+        return c.videoUri == null
+            ? <Widget>[_emptyHint(p, 'Upload a video to choose a voice.')]
+            : <Widget>[_voiceCard(p, l)];
+      case 'style':
+        return <Widget>[
+          _styleCard(p, l),
+          const SizedBox(height: 12),
+          _Card(
+            p: p,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _title(l, 'Subtitle size & colour'),
+                const SizedBox(height: 8),
+                ..._subtitleControls(p, l),
+              ],
+            ),
+          ),
+        ];
+      case 'ai':
+        return <Widget>[
+          _promptGallery(p, l),
+          const SizedBox(height: 12),
+          _effectsCard(p, l),
+        ];
+      case 'output':
+        return <Widget>[_renderCard(p, l)];
+      case 'text':
+      default:
+        return <Widget>[
+          if (c.videoUri != null) ...<Widget>[
+            _videoCard(p, l),
+            const SizedBox(height: 12),
+          ],
+          _quotaCard(p, l),
+          const SizedBox(height: 12),
+          _srtCard(p, l),
+          const SizedBox(height: 12),
+          _subtitleQuickCard(p, l),
+        ];
+    }
+  }
+
+  Widget _emptyHint(NaraPalette p, String text) {
+    return _Card(
+      p: p,
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 12, color: p.muted),
       ),
     );
   }
@@ -283,8 +366,6 @@ class _RecapPageState extends State<RecapPage> {
                 tooltip: l.more,
                 onSelected: (String value) {
                   switch (value) {
-                    case 'style':
-                      _openStyleDialog(p, l);
                     case 'reset':
                       c.resetLayout('subtitle');
                       c.resetLayout('title');
@@ -293,14 +374,6 @@ class _RecapPageState extends State<RecapPage> {
                 },
                 itemBuilder: (BuildContext context) =>
                     <PopupMenuEntry<String>>[
-                  PopupMenuItem<String>(
-                    value: 'style',
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.palette_outlined, size: 18),
-                      title: Text(l.styleEditing),
-                    ),
-                  ),
                   PopupMenuItem<String>(
                     value: 'reset',
                     child: ListTile(
@@ -891,46 +964,6 @@ class _RecapPageState extends State<RecapPage> {
                         icon: const Icon(Icons.save_rounded, size: 18),
                         label: Text(l.saveEdits),
                       ),
-                    ],
-                  );
-                },
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _openStyleDialog(NaraPalette p, L10n l) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext sheetContext) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.85,
-          minChildSize: 0.4,
-          maxChildSize: 0.95,
-          builder: (BuildContext context, ScrollController scrollController) {
-            return Container(
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: AnimatedBuilder(
-                animation: c,
-                builder: (BuildContext context, Widget? _) {
-                  return ListView(
-                    controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                    children: <Widget>[
-                      _sheetHandle(p),
-                      _sheetHeader(p, l, l.styleEditing, sheetContext),
-                      const SizedBox(height: 8),
-                      ..._subtitleControls(p, l),
                     ],
                   );
                 },

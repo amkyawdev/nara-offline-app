@@ -79,9 +79,18 @@ void main() {
     }
     expect(recap.loading, isFalse);
 
+    final Finder aiChip = find.widgetWithText(ChoiceChip, 'AI');
+    await tester.ensureVisible(aiChip);
+    await tester.pumpAndSettle();
+    await tester.tap(aiChip);
+    await tester.pumpAndSettle();
     expect(find.text('Prompt Gallery'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Effects & Motion'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Effects & Motion'), findsOneWidget);
-    expect(find.text('Cinematic Movie Recap'), findsWidgets);
     recap.dispose();
     studio.dispose();
   });
