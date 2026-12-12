@@ -104,7 +104,11 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Language'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Storage permission'), 300);
+    await tester.scrollUntilVisible(
+      find.text('Storage permission'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Storage permission'), findsOneWidget);
 
     await tester.pumpWidget(wrap(const DocsPage()));
