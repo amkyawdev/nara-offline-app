@@ -826,6 +826,23 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Manual male/female override for one cue (null = unknown).
+  void setCueGender(int index, String? gender) {
+    if (index < 0 || index >= cues.length) return;
+    final SrtCue cue = cues[index];
+    final String? next = gender == cue.gender ? null : gender;
+    cues = List<SrtCue>.of(cues)
+      ..[index] = SrtCue(
+        index: cue.index,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+        text: cue.text,
+        gender: next,
+      );
+    _selectCues();
+    notifyListeners();
+  }
+
   void updateCueTiming(int index, int startMs, int endMs) {
     if (index < 0 || index >= cues.length) return;
     final SrtCue cue = cues[index];

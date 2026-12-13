@@ -337,21 +337,7 @@ class _RecapPageState extends State<RecapPage> {
             ? <Widget>[_emptyHint(p, 'Upload a video to choose a voice.')]
             : <Widget>[_voiceCard(p, l)];
       case 'style':
-        return <Widget>[
-          _styleCard(p, l),
-          const SizedBox(height: 12),
-          _Card(
-            p: p,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                _title(l, 'Subtitle size & colour'),
-                const SizedBox(height: 8),
-                ..._subtitleControls(p, l),
-              ],
-            ),
-          ),
-        ];
+        return <Widget>[_styleCard(p, l)];
       case 'ai':
         return <Widget>[
           _promptGallery(p, l),
@@ -363,11 +349,13 @@ class _RecapPageState extends State<RecapPage> {
       case 'text':
       default:
         return <Widget>[
+          _srtCard(p, l),
+          const SizedBox(height: 10),
+          _translateCard(p, l),
+          const SizedBox(height: 10),
           _Card(p: p, child: _cueEditor(p, l)),
           const SizedBox(height: 10),
           _subtitleQuickCard(p, l),
-          const SizedBox(height: 10),
-          _srtCard(p, l),
           const SizedBox(height: 10),
           _titleTextCard(p, l),
         ];
@@ -591,25 +579,38 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _srtCard(NaraPalette p, L10n l) {
+    final int male =
+        c.cues.where((SrtCue cue) => cue.gender == 'male').length;
+    final int female =
+        c.cues.where((SrtCue cue) => cue.gender == 'female').length;
     return _Card(
       p: p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _title(l, l.importSrt),
-          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(child: _title(l, 'Subtitles')),
+              _miniChip(p, '${c.cues.length} cues', p.teal),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'SRT ဖိုင်၊ ဗီဒီယိုရဲ့ CC သို့မဟုတ် အသံကနေ စာတန်းထုတ်ပါ။',
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 10.5,
+              height: 1.5,
+              color: p.muted,
+            ),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: <Widget>[
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: c.busy ? null : c.importSrt,
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    minimumSize: const Size(0, 32),
-                    textStyle: const TextStyle(fontSize: 12),
-                  ),
-                  icon: const Icon(Icons.subtitles_outlined, size: 14),
+                  icon: const Icon(Icons.subtitles_outlined, size: 15),
                   label: Text(
                     c.srtName ?? l.importSrt,
                     maxLines: 1,
@@ -617,129 +618,254 @@ class _RecapPageState extends State<RecapPage> {
                   ),
                 ),
               ),
-              if (c.cues.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 8),
-                Text(
-                  '${c.cues.length} cues',
-                  style: TextStyle(fontSize: 11, color: p.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed:
+                      c.busy || c.videoUri == null || !_canExtractSubtitles
+                          ? null
+                          : c.extractEmbedded,
+                  icon: Icon(
+                    _canExtractSubtitles
+                        ? Icons.closed_caption_outlined
+                        : Icons.lock_outline_rounded,
+                    size: 15,
+                  ),
+                  label: const Text('Video CC'),
                 ),
-              ],
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          _dropdown(
-            p: p,
-            label: 'ASR engine',
-            value: c.asrEngine,
-            items: const <DropdownMenuItem<String>>[
-              DropdownMenuItem<String>(
-                  value: 'ondevice', child: Text('On-device (freococo)')),
-              DropdownMenuItem<String>(
-                  value: 'cloud',
-                  child: Text('Whisper (cloud)')),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.memory_rounded,
+                  title: 'On-device',
+                  subtitle: 'freococo · offline',
+                  selected: c.asrEngine == 'ondevice',
+                  onTap: c.busy ? null : () => c.setAsrEngine('ondevice'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.cloud_outlined,
+                  title: 'Cloud',
+                  subtitle: 'Workers AI Whisper',
+                  selected: c.asrEngine == 'cloud',
+                  onTap: c.busy ? null : () => c.setAsrEngine('cloud'),
+                ),
+              ),
             ],
-            onChanged: c.busy ? null : c.setAsrEngine,
           ),
           if (c.asrEngine == 'cloud') ...<Widget>[
             const SizedBox(height: 4),
             Text(
-              'Cloud ASR က Workers AI Whisper ကို အရင်သုံးပါတယ် (key မလို)။ '
-              'မရရင် premium ChatAnywhere/Gemini key ကို ဆက်စမ်းပါတယ်။ '
-              'Key မရှိရင် On-device ASR ကို ရွေးပါ။',
+              'Cloud ASR က Workers AI Whisper ကို အရင်သုံးပါတယ် (key မလို)။',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10.5,
-                height: 1.5,
+                fontSize: 10,
+                height: 1.45,
                 color: p.muted,
               ),
             ),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: c.busy || c.videoUri == null || !_canExtractSubtitles
-                  ? null
-                  : c.extractEmbedded,
-              icon: Icon(
-                _canExtractSubtitles
-                    ? Icons.closed_caption_outlined
-                    : Icons.lock_outline_rounded,
-                size: 18,
+            child: FilledButton.icon(
+              onPressed: c.busy || c.videoUri == null ? null : c.transcribeAudio,
+              icon: c.asrDownloading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.record_voice_over_rounded, size: 18),
+              label: Text(
+                c.asrEngine == 'cloud'
+                    ? 'Transcribe (cloud)'
+                    : (c.asrReady
+                        ? 'Transcribe on-device'
+                        : 'Download model & transcribe'),
               ),
-              label: Text(l.extractSubtitles),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            _canExtractSubtitles
-                ? '${l.extractRemaining}: '
-                    '${c.quota.remaining(QuotaFeature.subtitleExtract)} / '
-                    '${c.quota.limit(QuotaFeature.subtitleExtract)}'
-                : l.watermarkLocked,
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 11,
-              height: 1.5,
-              color: p.muted,
+          if (c.asrDownloading || c.asrStage.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: c.asrProgress == 0 ? null : c.asrProgress,
+                minHeight: 5,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          _dropdown(
-            p: p,
-            label: 'Translate engine',
-            value: c.translateEngine,
-            items: const <DropdownMenuItem<String>>[
-              DropdownMenuItem<String>(
-                  value: 'auto', child: Text('Auto Model')),
-              DropdownMenuItem<String>(
-                  value: 'gemini', child: Text('Gemini')),
-              DropdownMenuItem<String>(
-                  value: 'google', child: Text('Google (HTTP)')),
+            const SizedBox(height: 3),
+            Text(
+              '${c.asrDownloading ? l.downloadAsrModel : l.asrTranscribing} '
+              '${(c.asrProgress * 100).toStringAsFixed(0)}%'
+              '${c.asrStage.isEmpty ? '' : ' · ${c.asrStage}'}',
+              style: TextStyle(fontSize: 10.5, color: p.muted),
+            ),
+          ],
+          if (c.cues.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                _miniChip(p, '♂ $male', p.teal),
+                _miniChip(p, '♀ $female', p.gold),
+                _miniChip(p, '${c.selectedCount} selected', p.muted),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _translateCard(NaraPalette p, L10n l) {
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(child: _title(l, 'Translate to Myanmar')),
+              if (c.translating)
+                _miniChip(p, l.translatingCues, p.gold)
+              else if (c.geminiKey.isNotEmpty)
+                _miniChip(p, 'Gemini key ✓', p.teal),
             ],
-            onChanged: c.cues.isEmpty || c.translating
-                ? null
-                : c.setTranslateEngine,
           ),
           const SizedBox(height: 6),
-          _dropdown(
-            p: p,
-            label: l.translateModel,
-            value: c.translateModel,
-            items: const <DropdownMenuItem<String>>[
-              DropdownMenuItem<String>(
-                  value: 'gpt-5.4-mini', child: Text('gpt-5.4-mini')),
-              DropdownMenuItem<String>(
-                  value: 'gpt-5-mini', child: Text('gpt-5-mini')),
-              DropdownMenuItem<String>(
-                  value: 'gpt-5.4-nano', child: Text('gpt-5.4-nano')),
-              DropdownMenuItem<String>(
-                  value: 'gpt-5.4', child: Text('gpt-5.4')),
-              DropdownMenuItem<String>(
-                  value: 'gpt-4.1-mini', child: Text('gpt-4.1-mini')),
-              DropdownMenuItem<String>(
-                  value: 'gpt-4o-mini', child: Text('gpt-4o-mini')),
-              DropdownMenuItem<String>(
-                  value: 'deepseek-v4.1-flash',
-                  child: Text('deepseek-v4.1-flash')),
-              DropdownMenuItem<String>(
-                  value: 'deepseek-v4-pro', child: Text('deepseek-v4-pro')),
-            ],
-            onChanged: c.cues.isEmpty || c.busy || c.translating
-                ? null
-                : c.setTranslateModel,
-          ),
-          const SizedBox(height: 4),
           Text(
-            c.geminiKey.isEmpty
-                ? 'Gemini key: missing (Settings → Gemini API key)'
-                : 'Gemini key: saved on this device',
+            'Auto Model = Nara worker · Gemini = your key · Google = free HTTP',
             style: TextStyle(fontSize: 10.5, color: p.muted),
           ),
           const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.auto_awesome_rounded,
+                  title: 'Auto Model',
+                  subtitle: 'Nara worker',
+                  selected: c.translateEngine == 'auto',
+                  onTap: c.cues.isEmpty || c.translating
+                      ? null
+                      : () => c.setTranslateEngine('auto'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.diamond_outlined,
+                  title: 'Gemini',
+                  subtitle: 'Your API key',
+                  selected: c.translateEngine == 'gemini',
+                  onTap: c.cues.isEmpty || c.translating
+                      ? null
+                      : () => c.setTranslateEngine('gemini'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.translate_rounded,
+                  title: 'Google',
+                  subtitle: 'Free HTTP',
+                  selected: c.translateEngine == 'google',
+                  onTap: c.cues.isEmpty || c.translating
+                      ? null
+                      : () => c.setTranslateEngine('google'),
+                ),
+              ),
+            ],
+          ),
+          if (c.translateEngine == 'auto') ...<Widget>[
+            const SizedBox(height: 8),
+            _dropdown(
+              p: p,
+              label: l.translateModel,
+              value: c.translateModel,
+              items: const <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                    value: 'gpt-5.4-mini', child: Text('gpt-5.4-mini')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-5-mini', child: Text('gpt-5-mini')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-5.4-nano', child: Text('gpt-5.4-nano')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-5.4', child: Text('gpt-5.4')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-4.1-mini', child: Text('gpt-4.1-mini')),
+                DropdownMenuItem<String>(
+                    value: 'gpt-4o-mini', child: Text('gpt-4o-mini')),
+                DropdownMenuItem<String>(
+                    value: 'deepseek-v4.1-flash',
+                    child: Text('deepseek-v4.1-flash')),
+                DropdownMenuItem<String>(
+                    value: 'deepseek-v4-pro',
+                    child: Text('deepseek-v4-pro')),
+              ],
+              onChanged: c.cues.isEmpty || c.busy || c.translating
+                  ? null
+                  : c.setTranslateModel,
+            ),
+          ],
+          if (c.translateEngine == 'gemini') ...<Widget>[
+            const SizedBox(height: 6),
+            Row(
+              children: <Widget>[
+                Icon(
+                  c.geminiKey.isEmpty
+                      ? Icons.key_off_rounded
+                      : Icons.key_rounded,
+                  size: 15,
+                  color: c.geminiKey.isEmpty ? p.gold : p.teal,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    c.geminiKey.isEmpty
+                        ? 'Gemini key မရှိပါ — Settings → Gemini API key'
+                        : 'Gemini key ကို ဒီ device မှာ သိမ်းထားပါတယ်။',
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 10.5,
+                      height: 1.45,
+                      color: p.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (c.translateEngine == 'google') ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              'Google free HTTP ကို သုံးမယ် (key မလို)။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10.5,
+                color: p.muted,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
+            child: FilledButton.icon(
               onPressed: c.busy || c.translating || c.cues.isEmpty
                   ? null
                   : c.translateCues,
@@ -755,100 +881,73 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: c.busy || c.videoUri == null || !_canExtractSubtitles
-                  ? null
-                  : c.transcribeAudio,
-              icon: c.asrDownloading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.record_voice_over_rounded, size: 18),
-              label: Text(
-                c.asrEngine == 'cloud'
-                    ? 'Transcribe with Whisper'
-                    : (c.asrReady ? l.transcribeAudio : l.downloadAsrModel),
-              ),
-            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniChip(NaraPalette p, String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _engineTile({
+    required NaraPalette p,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        decoration: BoxDecoration(
+          color: selected ? p.goldSoft.withValues(alpha: 0.65) : p.cream,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? p.gold : p.ink.withValues(alpha: 0.08),
+            width: selected ? 1.6 : 1,
           ),
-          if (c.asrDownloading || c.asrStage.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: c.asrProgress == 0 ? null : c.asrProgress,
-                minHeight: 6,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(icon, size: 18, color: selected ? p.teal : p.muted),
+            const SizedBox(height: 3),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? p.teal : p.ink,
               ),
             ),
-            const SizedBox(height: 4),
             Text(
-              '${c.asrDownloading ? l.downloadAsrModel : l.asrTranscribing} '
-              '${(c.asrProgress * 100).toStringAsFixed(0)}%'
-              '${c.asrStage.isEmpty ? '' : ' · ${c.asrStage}'}',
-              style: TextStyle(fontSize: 11, color: p.muted),
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 8.5, color: p.muted),
             ),
           ],
-          const SizedBox(height: 4),
-          Text(
-            l.asrModelNote,
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 11,
-              height: 1.5,
-              color: p.muted,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '${l.recapTarget}: ${c.targetSeconds.round()}s · ${l.cuesSelected}: ${c.selectedCount}',
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 12,
-              color: p.muted,
-            ),
-          ),
-          Slider(
-            value: c.targetSeconds,
-            min: 10,
-            max: 180,
-            divisions: 34,
-            onChanged: c.busy ? null : c.setTargetSeconds,
-          ),
-          if (c.script.isNotEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.ink.withValues(alpha: 0.035),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                c.script,
-                maxLines: 5,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: kMyanmarFont,
-                  fontSize: 12.5,
-                  height: 1.7,
-                  color: p.ink,
-                ),
-              ),
-            )
-          else
-            Text(
-              l.noSrt,
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 12,
-                color: p.muted,
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -861,7 +960,7 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(child: _title(l, l.liveEditing)),
+              Expanded(child: _title(l, 'Subtitle style')),
               OutlinedButton.icon(
                 onPressed: c.busy ? null : () => _openSubtitleEditor(p, l),
                 icon: const Icon(Icons.tune_rounded, size: 16),
@@ -875,28 +974,8 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          _dropdown(
-            p: p,
-            label: l.subtitlePosition,
-            value: c.subtitlePosition,
-            items: <DropdownMenuItem<String>>[
-              DropdownMenuItem<String>(
-                  value: 'bottom', child: Text(l.positionBottom)),
-              DropdownMenuItem<String>(
-                  value: 'middle', child: Text(l.positionMiddle)),
-              DropdownMenuItem<String>(
-                  value: 'top', child: Text(l.positionTop)),
-            ],
-            onChanged: c.busy ? null : c.setSubtitlePosition,
-          ),
           const SizedBox(height: 8),
-          Text(
-            '${l.subtitleSize}: ${(c.subtitleSize * 100).toStringAsFixed(1)}%'
-            ' · ${l.subtitleMaxLines}: ${c.subtitleMaxLines}'
-            ' · ${l.subtitleAlign}: ${c.subtitleAlign}',
-            style: TextStyle(fontSize: 11, color: p.muted),
-          ),
+          ..._subtitleControls(p, l),
         ],
       ),
     );
@@ -995,6 +1074,7 @@ class _RecapPageState extends State<RecapPage> {
           cue: cue,
           myanmar: l.isMyanmar,
           onText: (String value) => c.updateCueText(index, value),
+          onGender: (String? gender) => c.setCueGender(index, gender),
         ),
       ],
     );
@@ -2069,6 +2149,43 @@ class _RecapPageState extends State<RecapPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           _title(l, l.renderRecap),
+          const SizedBox(height: 6),
+          Text(
+            '${l.recapTarget}: ${c.targetSeconds.round()}s · '
+            '${l.cuesSelected}: ${c.selectedCount}',
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 11,
+              color: p.muted,
+            ),
+          ),
+          Slider(
+            value: c.targetSeconds,
+            min: 10,
+            max: 180,
+            divisions: 34,
+            onChanged: c.busy ? null : c.setTargetSeconds,
+          ),
+          if (c.script.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: p.ink.withValues(alpha: 0.035),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                c.script,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: kMyanmarFont,
+                  fontSize: 11.5,
+                  height: 1.6,
+                  color: p.ink,
+                ),
+              ),
+            ),
           const SizedBox(height: 10),
           if (c.busy) ...<Widget>[
             ClipRRect(
@@ -2463,6 +2580,7 @@ class _CueTile extends StatefulWidget {
     required this.cue,
     required this.myanmar,
     required this.onText,
+    this.onGender,
   });
 
   final NaraPalette p;
@@ -2470,6 +2588,7 @@ class _CueTile extends StatefulWidget {
   final SrtCue cue;
   final bool myanmar;
   final ValueChanged<String> onText;
+  final ValueChanged<String?>? onGender;
 
   @override
   State<_CueTile> createState() => _CueTileState();
@@ -2502,6 +2621,26 @@ class _CueTileState extends State<_CueTile> {
     return '$minutes:${rest.toString().padLeft(2, '0')}';
   }
 
+  Widget _genderDot(String value, IconData icon, Color color) {
+    final bool on = widget.cue.gender == value;
+    return GestureDetector(
+      onTap: widget.onGender == null ? null : () => widget.onGender!(value),
+      child: Container(
+        width: 24,
+        height: 20,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? color.withValues(alpha: 0.16) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: on ? color : widget.p.ink.withValues(alpha: 0.10),
+          ),
+        ),
+        child: Icon(icon, size: 13, color: on ? color : widget.p.muted),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = widget.p;
@@ -2531,6 +2670,10 @@ class _CueTileState extends State<_CueTile> {
                 '${_time(widget.cue.startMs)} → ${_time(widget.cue.endMs)}',
                 style: TextStyle(fontSize: 10.5, color: p.muted),
               ),
+              const Spacer(),
+              _genderDot('male', Icons.male_rounded, p.teal),
+              const SizedBox(width: 4),
+              _genderDot('female', Icons.female_rounded, p.gold),
             ],
           ),
           TextField(
