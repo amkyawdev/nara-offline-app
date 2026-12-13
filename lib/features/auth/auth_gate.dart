@@ -10,6 +10,7 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/onboarding/get_started_page.dart';
+import 'package:nara_tts/features/update/update_gate.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -84,15 +85,17 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    final Widget content;
     switch (_controller.stage) {
       case ActivationStage.checking:
-        return const _Splash();
+        content = const _Splash();
       case ActivationStage.active:
-        return MainShell(activation: _controller);
+        content = MainShell(activation: _controller);
       case ActivationStage.inactive:
       case ActivationStage.awaitingCode:
-        return GetStartedPage(controller: _controller);
+        content = GetStartedPage(controller: _controller);
     }
+    return AppUpdateGate(activation: _controller, child: content);
   }
 }
 

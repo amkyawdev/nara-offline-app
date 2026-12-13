@@ -51,9 +51,9 @@ const EXPIRY_WARNING_DAYS = 3;
 // Subscription plans. Expiry is calculated from the approval time, not the
 // payment time, as requested.
 const PLANS = {
-  '1m': { days: 30, label: '၁ လ (ရက် ၃၀)' },
-  '6m': { days: 180, label: '၆ လ (ရက် ၁၈၀)' },
-  '12m': { days: 365, label: '၁၂ လ (ရက် ၃၆၅)' },
+  '1m': { days: 30, price: 3000, label: '၁ လ (ရက် ၃၀)' },
+  '3m': { days: 90, price: 5000, label: '၃ လ (ရက် ၉၀)' },
+  '6m': { days: 180, price: 25000, label: '၆ လ (ရက် ၁၈၀)' },
 };
 
 // KBZPay account shown to users in the bot and the app.
@@ -80,6 +80,7 @@ const ADMIN_COMMANDS = [
   ['payapprove', 'ငွေပေးချေမှု Approve — /payapprove USER_ID plan [amount]'],
   ['payreject', 'ငွေပေးချေမှု Reject — /payreject USER_ID'],
   ['expiry', 'သက်တမ်း ကြည့်ရန် — /expiry USER_ID'],
+  ['update', 'App update link ချရန် — /update [url|off]'],
   ['delete', 'User ဖျက်ရန် — /delete USER_ID'],
   ['myid', 'သင့် Chat ID ကြည့်ရန်'],
   ['cancel', 'လုပ်ဆောင်ချက် ပယ်ဖျက်'],
@@ -159,6 +160,7 @@ const SCHEMA = [
      amount INTEGER,
      payment_status TEXT NOT NULL DEFAULT 'none',
      payment_username TEXT,
+     payment_email TEXT,
      payment_last6 TEXT,
      payment_screenshot TEXT,
      payment_requested_at INTEGER,
@@ -195,7 +197,9 @@ const SCHEMA = [
      user_id INTEGER NOT NULL,
      step TEXT NOT NULL,
      plan TEXT,
+     amount INTEGER,
      username TEXT,
+     email TEXT,
      last6 TEXT,
      screenshot TEXT,
      created_at INTEGER NOT NULL
@@ -232,6 +236,7 @@ export default {
       if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
       if (url.pathname === '/api/translate') return await handleTranslate(request, env);
       if (url.pathname === '/api/asr') return await handleAsr(request, env);
+      if (url.pathname === '/api/update') return await handleAppUpdate(env);
       if (url.pathname === '/tg' || url.pathname.startsWith('/tg/')) {
         return await handleTelegram(request, env, url);
       }
@@ -1166,6 +1171,16 @@ async function handleTelegram(request, env, url) {
 
   if (typeof message.text !== 'string') return json({ ok: true });
 
+  const updatePendingKey = `update_pending:${chatId}`;
+  if (await env.NARA_KV.get(updatePendingKey)) {
+    await env.NARA_KV.delete(updatePendingKey);
+    if (command === 'cancel') {
+      await sendMessage(env, chatId, '❎ Update link ထည့်တာ ပယ်ဖျက်ပြီးပါပြီ။');
+      return json({ ok: true });
+    }
+    return adminUpdate(env, chatId, message.text.trim());
+  }
+
   if (command === 'myid') {
     await sendMessage(env, chatId, `သင့် Chat ID: <code>${chatId}</code>`);
     return json({ ok: true });
@@ -1238,6 +1253,8 @@ async function handleTelegram(request, env, url) {
         return json({ ok: true });
       }
       return runAdminAction(env, chatId, 'delete', args[0]);
+    case 'update':
+      return adminUpdate(env, chatId, args[0]);
     case 'stats':
       await sendMessage(env, chatId, await statsText(env));
       return json({ ok: true });
@@ -1512,14 +1529,16 @@ async function getPaymentSession(env, chatId) {
 async function putPaymentSession(env, session) {
   await dbOf(env).prepare(
     `INSERT OR REPLACE INTO payment_sessions
-       (chat_id, user_id, step, plan, username, last6, screenshot, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (chat_id, user_id, step, plan, amount, username, email, last6, screenshot, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     String(session.chat_id),
     Number(session.user_id),
     String(session.step),
     session.plan || null,
+    session.amount == null ? null : Number(session.amount),
     session.username || null,
+    session.email || null,
     session.last6 || null,
     session.screenshot || null,
     Number(session.created_at || Date.now()),
@@ -1544,19 +1563,42 @@ function payPlanText() {
   return [
     '💳 <b>ငွေပေးချေမှု — အစီအစဉ် ရွေးပါ</b>',
     '',
+    '💰 <b>ဈေးနှုန်း</b>',
+    ...Object.values(PLANS).map(
+      (spec) => `• ${escapeHtml(spec.label)} — <b>${formatAmount(spec.price)} Ks</b>`,
+    ),
+    '',
     paymentAccountText(),
     '',
-    'အစီအစဉ် ရွေးပြီးရင် ငွေလွှဲသူနာမည်၊ ပြေစာပုံနဲ့ နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။',
+    'အစီအစဉ် ရွေးပြီးရင် ငွေလွှဲပမာဏ၊ ငွေလွှဲသူနာမည်၊ Gmail၊ ပြေစာပုံနဲ့ နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။',
+  ].join('\n');
+}
+
+function payAmountText(plan) {
+  return [
+    `💳 <b>ငွေပေးချေမှု — ${escapeHtml(planLabel(plan))}</b>`,
+    `💰 ဈေးနှုန်း: <b>${formatAmount(PLANS[plan]?.price)} Ks</b>`,
+    '',
+    paymentAccountText(),
+    '',
+    'ငွေလွှဲပြီးရင် <b>ငွေလွှဲပမာဏ (Ks)</b> ကို ဂဏန်းနဲ့ ရိုက်ပါ။',
   ].join('\n');
 }
 
 function payUsernameText(plan) {
   return [
-    `💳 <b>ငွေပေးချေမှု — ${planLabel(plan)}</b>`,
+    `💳 <b>ငွေပေးချေမှု — ${escapeHtml(planLabel(plan))}</b>`,
     '',
     paymentAccountText(),
     '',
     'ငွေလွှဲပြီးရင် <b>ငွေလွှဲသူနာမည်</b> ကို ရိုက်ပါ။',
+  ].join('\n');
+}
+
+function payGmailText() {
+  return [
+    '📧 <b>Gmail</b> ကို ရိုက်ပါ။',
+    'မှတ်ပုံတင်ထားတဲ့ Gmail ကို သုံးရင် <code>ok</code> လို့ ရိုက်ပါ။',
   ].join('\n');
 }
 
@@ -1569,12 +1611,18 @@ function payLast6Text() {
 }
 
 function paymentAdminText(row, session) {
+  const price = PLANS[session.plan]?.price;
+  const paid = Number(session.amount);
+  const mismatch = Number.isFinite(paid) && price != null && paid !== price;
   return [
     '💳 <b>ငွေပေးချေမှု တောင်းဆိုမှု</b>',
     `📧 <code>${escapeHtml(row.email)}</code>`,
     `👤 USER_ID: <code>${row.user_id}</code>`,
-    `📦 Plan: <b>${escapeHtml(planLabel(session.plan))}</b>`,
+    `📦 Plan: <b>${escapeHtml(planLabel(session.plan))}</b> · 💰 <b>${formatAmount(price)} Ks</b>`,
     `🙍 User Name: <b>${escapeHtml(session.username)}</b>`,
+    `📧 Payment Gmail: <code>${escapeHtml(session.email || row.email)}</code>`,
+    `💰 လွှဲငွေ: <b>${Number.isFinite(paid) ? `${formatAmount(paid)} Ks` : '—'}</b>` +
+      (mismatch ? ` ⚠️ (ဈေးနှုန်းနဲ့ မကိုက်)` : ''),
     `🔢 Last 6: <code>${escapeHtml(session.last6)}</code>`,
     `🕒 ${formatDate(Date.now())} (MMT)`,
     '',
@@ -1638,9 +1686,9 @@ async function startPayment(env, chatId, ident) {
   await sendMessage(env, chatId, payPlanText(), {
     reply_markup: {
       inline_keyboard: [[
-        { text: '၁ လ (ရက် ၃၀)', callback_data: 'payplan:1m' },
-        { text: '၆ လ (ရက် ၁၈၀)', callback_data: 'payplan:6m' },
-        { text: '၁၂ လ (ရက် ၃၆၅)', callback_data: 'payplan:12m' },
+        { text: '၁ လ · 3,000 Ks', callback_data: 'payplan:1m' },
+        { text: '၃ လ · 5,000 Ks', callback_data: 'payplan:3m' },
+        { text: '၆ လ · 25,000 Ks', callback_data: 'payplan:6m' },
       ]],
     },
   });
@@ -1649,6 +1697,19 @@ async function startPayment(env, chatId, ident) {
 async function handlePaymentMessage(env, chatId, message) {
   const session = await getPaymentSession(env, chatId);
   if (!session) return false;
+  if (session.step === 'amount') {
+    const raw = typeof message.text === 'string' ? message.text.trim() : '';
+    const value = Number(raw.replace(/[, ]/g, ''));
+    if (!Number.isFinite(value) || value <= 0 || value > 10000000) {
+      await sendMessage(env, chatId, 'ငွေလွှဲပမာဏ ကို ဂဏန်းနဲ့ ရိုက်ပါ (ဥပမာ 3000)။');
+      return true;
+    }
+    session.amount = Math.round(value);
+    session.step = 'username';
+    await putPaymentSession(env, session);
+    await sendMessage(env, chatId, payUsernameText(session.plan));
+    return true;
+  }
   if (session.step === 'username') {
     const value = typeof message.text === 'string' ? message.text.trim() : '';
     if (!value) {
@@ -1656,6 +1717,25 @@ async function handlePaymentMessage(env, chatId, message) {
       return true;
     }
     session.username = value.slice(0, 80);
+    session.step = 'gmail';
+    await putPaymentSession(env, session);
+    await sendMessage(env, chatId, payGmailText());
+    return true;
+  }
+  if (session.step === 'gmail') {
+    const value = typeof message.text === 'string' ? message.text.trim() : '';
+    let email = null;
+    if (/^(ok|yes|မှန်|ဟုတ်)$/i.test(value)) {
+      const row = await findRegistration(env, session.user_id);
+      email = row?.email || null;
+    } else if (EMAIL_RE.test(value.toLowerCase())) {
+      email = value.toLowerCase();
+    }
+    if (!email) {
+      await sendMessage(env, chatId, payGmailText());
+      return true;
+    }
+    session.email = email.slice(0, 160);
     session.step = 'screenshot';
     await putPaymentSession(env, session);
     await sendMessage(env, chatId, payScreenshotText());
@@ -1701,10 +1781,10 @@ async function handlePayPlanCallback(env, chatId, plan, query) {
     return;
   }
   session.plan = plan;
-  session.step = 'username';
+  session.step = 'amount';
   await putPaymentSession(env, session);
   await answerCallback(env, query.id, 'Plan ရွေးပြီး');
-  await editMessage(env, query.message, payUsernameText(plan));
+  await editMessage(env, query.message, payAmountText(plan));
 }
 
 async function finalizePayment(env, chatId, session) {
@@ -1718,7 +1798,9 @@ async function finalizePayment(env, chatId, session) {
     `UPDATE registrations SET
        payment_status = 'pending',
        plan = ?,
+       amount = ?,
        payment_username = ?,
+       payment_email = ?,
        payment_last6 = ?,
        payment_screenshot = ?,
        payment_requested_at = ?,
@@ -1727,7 +1809,9 @@ async function finalizePayment(env, chatId, session) {
      WHERE id = ?`,
   ).bind(
     session.plan,
+    Number(session.amount) || 0,
     session.username,
+    session.email || null,
     session.last6,
     session.screenshot,
     now,
@@ -1772,7 +1856,7 @@ async function finalizePayment(env, chatId, session) {
 
 async function approvePayment(env, row, plan, { amount = 0, actor = 'admin' } = {}) {
   const spec = PLANS[plan];
-  if (!spec) return { ok: false, message: 'Plan မမှန်ပါ။ 1m / 6m / 12m သုံးပါ။' };
+  if (!spec) return { ok: false, message: 'Plan မမှန်ပါ။ 1m / 3m / 6m သုံးပါ။' };
   const now = Date.now();
   const base = Math.max(now, Number(row.expiry_date || 0));
   const expiry = base + spec.days * DAY_MS;
@@ -1839,7 +1923,7 @@ async function adminPayApproveCallback(env, query, ident, plan) {
     return;
   }
   const result = await approvePayment(env, row, plan, {
-    amount: 0,
+    amount: Number(row.amount) || PLANS[plan]?.price || 0,
     actor: 'telegram',
   });
   if (!result.ok) {
@@ -1876,7 +1960,7 @@ async function adminPayApprove(env, chatId, ident, plan, amount) {
     return json({ ok: true });
   }
   const result = await approvePayment(env, row, plan, {
-    amount: Number(amount) || 0,
+    amount: Number(amount) || Number(row.amount) || PLANS[plan]?.price || 0,
     actor: 'admin',
   });
   if (!result.ok) {
@@ -1956,10 +2040,62 @@ async function adminDelete(env, chatId, ident) {
   return json({ ok: true });
 }
 
+async function adminUpdate(env, chatId, arg) {
+  const value = String(arg || '').trim();
+  if (!value) {
+    await env.NARA_KV.put(`update_pending:${chatId}`, '1', { expirationTtl: 600 });
+    await sendMessage(
+      env,
+      chatId,
+      '🔗 <b>Update link ထည့်ပါ</b>\nUser အားလုံးရဲ့ App မှာ update dialog ပေါ်လာပါမယ်။\nရပ်ရန် /cancel',
+    );
+    return json({ ok: true });
+  }
+  if (/^(off|stop|disable|clear)$/i.test(value)) {
+    await env.NARA_KV.delete('app:update');
+    await sendMessage(env, chatId, '✅ Update dialog ကို ပိတ်လိုက်ပါပြီ။');
+    return json({ ok: true });
+  }
+  if (!/^https?:\/\/\S+$/i.test(value) || value.length > 500) {
+    await sendMessage(env, chatId, 'Link မမှန်ပါ။ <code>https://...</code> ပုံစံ ရိုက်ပါ။');
+    return json({ ok: true });
+  }
+  const payload = {
+    enabled: true,
+    url: value,
+    message: 'App အသစ် ထွက်ပါပြီ။ ဆက်သုံးရန် Update လုပ်ပါ။',
+    updatedAt: Date.now(),
+  };
+  await env.NARA_KV.put('app:update', JSON.stringify(payload));
+  await sendMessage(
+    env,
+    chatId,
+    `✅ Update link ချပြီး\n<code>${escapeHtml(value)}</code>\nUser အားလုံး App မှာ update dialog မြင်ပါမယ်။`,
+  );
+  return json({ ok: true });
+}
+
+async function handleAppUpdate(env) {
+  const raw = await env.NARA_KV.get('app:update');
+  if (!raw) return json({ ok: true, enabled: false });
+  try {
+    const data = JSON.parse(raw);
+    return json({
+      ok: true,
+      enabled: data.enabled === true && Boolean(data.url),
+      url: data.url || '',
+      message: data.message || '',
+      updatedAt: data.updatedAt || null,
+    });
+  } catch (_) {
+    return json({ ok: true, enabled: false });
+  }
+}
+
 async function paymentsText(env) {
   const rows = await dbOf(env).prepare(
-    `SELECT rowid AS user_id, email, plan, amount, payment_username, payment_last6,
-            payment_requested_at
+    `SELECT rowid AS user_id, email, plan, amount, payment_username, payment_email,
+            payment_last6, payment_requested_at
        FROM registrations
       WHERE payment_status = 'pending'
       ORDER BY payment_requested_at DESC
@@ -1974,8 +2110,9 @@ async function paymentsText(env) {
     return (
       `${index + 1}. 👤 #${row.user_id} · ${escapeHtml(row.email)}\n` +
       `   ${escapeHtml(planLabel(row.plan))} · ${escapeHtml(row.payment_username || '—')} · ` +
+      `📧 ${escapeHtml(row.payment_email || row.email)} · ` +
       `****${escapeHtml(row.payment_last6 || '')} · ${when} · ` +
-      `💰 ${row.amount == null ? '—' : row.amount}\n` +
+      `💰 ${row.amount == null ? '—' : formatAmount(row.amount)} Ks\n` +
       `   <code>/payapprove ${row.user_id} ${row.plan || '1m'} [amount]</code>`
     );
   });
@@ -2494,6 +2631,7 @@ function helpText() {
     '/payapprove USER_ID plan [amount] — ငွေပေးချေမှု အတည်ပြု',
     '/payreject USER_ID — ငွေပေးချေမှု ပယ်ချ',
     '/expiry USER_ID — သက်တမ်း ကြည့်ရန်',
+    '/update [link|off] — User အားလုံး App update dialog ချရန်',
     '/delete USER_ID — User ကို ဖျက်ရန် (email လည်း ရ)',
     '/stats — အနှစ်ချုပ်',
     '/logs — နောက်ဆုံး logs',
@@ -2680,6 +2818,7 @@ async function ensureSchema(env) {
   await ensureColumn(db, 'registrations', 'amount', 'INTEGER');
   await ensureColumn(db, 'registrations', 'payment_status', "TEXT NOT NULL DEFAULT 'none'");
   await ensureColumn(db, 'registrations', 'payment_username', 'TEXT');
+  await ensureColumn(db, 'registrations', 'payment_email', 'TEXT');
   await ensureColumn(db, 'registrations', 'payment_last6', 'TEXT');
   await ensureColumn(db, 'registrations', 'payment_screenshot', 'TEXT');
   await ensureColumn(db, 'registrations', 'payment_requested_at', 'INTEGER');
@@ -2691,6 +2830,8 @@ async function ensureSchema(env) {
   await ensureColumn(db, 'registrations', 'subscription_status', "TEXT NOT NULL DEFAULT 'none'");
   await ensureColumn(db, 'registrations', 'notified_expiry', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'registrations', 'telegram_chat_id', 'TEXT');
+  await ensureColumn(db, 'payment_sessions', 'amount', 'INTEGER');
+  await ensureColumn(db, 'payment_sessions', 'email', 'TEXT');
   schemaReady = true;
 }
 

@@ -99,6 +99,16 @@ class ApiResult {
       );
 }
 
+class AppUpdate {
+  const AppUpdate({required this.enabled, this.url = '', this.message = ''});
+
+  static const AppUpdate none = AppUpdate(enabled: false);
+
+  final bool enabled;
+  final String url;
+  final String message;
+}
+
 class ActivationApi {
   ActivationApi({String? baseUrl}) : _baseUrl = _clean(baseUrl ?? defaultBaseUrl);
 
@@ -148,6 +158,33 @@ class ActivationApi {
   /// Whether this device already used an activation (anti-reinstall lock).
   Future<ApiResult> deviceStatus({required String deviceId}) =>
       _post('/api/device', <String, Object?>{'deviceId': deviceId});
+
+  /// Global update link set by the admin. Offline/errors mean "no update".
+  Future<AppUpdate> fetchUpdate() async {
+    final HttpClient client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final HttpClientRequest request =
+          await client.getUrl(Uri.parse('$_baseUrl/api/update'));
+      final HttpClientResponse response = await request.close();
+      final String payload = await response.transform(utf8.decoder).join();
+      client.close(force: true);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return AppUpdate.none;
+      }
+      final Object? decoded = payload.isEmpty ? null : jsonDecode(payload);
+      if (decoded is! Map) return AppUpdate.none;
+      final Map<String, Object?> map = decoded.cast<String, Object?>();
+      return AppUpdate(
+        enabled: map['enabled'] == true,
+        url: '${map['url'] ?? ''}',
+        message: '${map['message'] ?? ''}',
+      );
+    } catch (_) {
+      client.close(force: true);
+      return AppUpdate.none;
+    }
+  }
 
   Future<ApiResult> _post(String path, Map<String, Object?> body) async {
     final HttpClient client = HttpClient()

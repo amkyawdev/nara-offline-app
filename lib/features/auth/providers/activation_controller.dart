@@ -394,6 +394,8 @@ class ActivationController extends ChangeNotifier {
 
   Future<bool> connectAdmin() => _bridge.openUrl(adminUrl);
   Future<bool> openBot() => _bridge.openUrl(botUrl);
+  Future<bool> openLink(String url) => _bridge.openUrl(url);
+  Future<AppUpdate> checkUpdate() => _api.fetchUpdate();
 
   Future<void> signOut() async {
     await _bridge.clearLicense();

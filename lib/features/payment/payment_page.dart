@@ -45,7 +45,7 @@ class PaymentPage extends StatelessWidget {
                   children: <Widget>[
                     _title(l, l.paymentPlans),
                     const SizedBox(height: 8),
-                    for (final String plan in <String>['1m', '6m', '12m'])
+                    for (final String plan in <String>['1m', '3m', '6m'])
                       _PlanRow(
                         p: p,
                         l: l,
@@ -131,9 +131,9 @@ class PaymentPage extends StatelessWidget {
   }
 
   String _planLabel(String plan) => switch (plan) {
-        '1m' => '၁ လ (ရက် ၃၀)',
-        '6m' => '၆ လ (ရက် ၁၈၀)',
-        '12m' => '၁၂ လ (ရက် ၃၆၅)',
+        '1m' => '၁ လ · 3,000 Ks',
+        '3m' => '၃ လ · 5,000 Ks',
+        '6m' => '၆ လ · 25,000 Ks',
         _ => plan,
       };
 
@@ -235,6 +235,11 @@ Future<void> showPaymentDialog(
   );
 }
 
+String _formatAmount(int value) => value.toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (Match match) => '${match[1]},',
+    );
+
 class _StatusCard extends StatelessWidget {
   const _StatusCard({
     required this.p,
@@ -277,7 +282,9 @@ class _StatusCard extends StatelessWidget {
           _InfoRow(label: l.currentPlan, value: activation.planLabel),
           _InfoRow(
             label: l.paymentAmount,
-            value: activation.amount == null ? '—' : '${activation.amount} MMK',
+            value: activation.amount == null
+                ? '—'
+                : '${_formatAmount(activation.amount!)} MMK',
           ),
           _InfoRow(
             label: l.paymentToken,

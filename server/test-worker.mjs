@@ -382,6 +382,24 @@ try {
   reply = await adminCommand('/logs');
   check('/logs replies', reply.includes('Logs'), reply.slice(0, 80));
 
+  reply = await adminCommand('/update');
+  check('/update asks for a link', reply.includes('Update link'), reply.slice(0, 80));
+
+  reply = await adminCommand('https://example.com/nara-update.apk');
+  check('/update stores the link', reply.includes('Update link ချပြီး'), reply.slice(0, 100));
+
+  res = await mf.dispatchFetch(base + '/api/update');
+  json = await bodyOf(res);
+  check('/api/update returns the active link',
+    json.enabled === true && json.url === 'https://example.com/nara-update.apk',
+    JSON.stringify(json));
+
+  reply = await adminCommand('/update off');
+  check('/update off clears the link', reply.includes('ပိတ်'), reply.slice(0, 80));
+  res = await mf.dispatchFetch(base + '/api/update');
+  json = await bodyOf(res);
+  check('/api/update reports disabled after off', json.enabled === false, JSON.stringify(json));
+
   reply = await adminCommand(`/approve ${secondUserId}`);
   check('/approve USER_ID issues a code',
     reply.includes('USER_ID') && /<code>\d{6}<\/code>/.test(reply), reply.slice(0, 120));
@@ -473,6 +491,9 @@ try {
   check('user /pay USER_ID shows the three plans',
     Boolean(planMessage) &&
       planMessage.body.text.includes('KBZPay') &&
+      planMessage.body.text.includes('3,000 Ks') &&
+      planMessage.body.text.includes('5,000 Ks') &&
+      planMessage.body.text.includes('25,000 Ks') &&
       planMessage.body.reply_markup?.inline_keyboard?.[0]?.length === 3,
     planMessage?.body.text?.slice(0, 100));
 
@@ -484,16 +505,32 @@ try {
       data: 'payplan:1m',
     },
   });
-  const usernameAsk = calls.filter((c) => c.method === 'editMessageText').at(-1);
-  check('plan selection asks for the payer name',
+  const amountAsk = calls.filter((c) => c.method === 'editMessageText').at(-1);
+  check('plan selection asks for the transfer amount',
+    Boolean(amountAsk) && amountAsk.body.text.includes('ငွေလွှဲပမာဏ'),
+    amountAsk?.body.text?.slice(0, 100));
+
+  calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: '3000' },
+  });
+  const usernameAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('amount is accepted and the payer name is requested',
     Boolean(usernameAsk) && usernameAsk.body.text.includes('ငွေလွှဲသူနာမည်'),
     usernameAsk?.body.text?.slice(0, 100));
 
   calls = await userSend({
     message: { chat: { id: Number(userChat) }, text: 'U Aung Myo Kyaw' },
   });
+  const gmailAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('payer name is stored and Gmail is requested',
+    Boolean(gmailAsk) && gmailAsk.body.text.includes('Gmail'),
+    gmailAsk?.body.text?.slice(0, 80));
+
+  calls = await userSend({
+    message: { chat: { id: Number(userChat) }, text: 'ok' },
+  });
   const screenshotAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
-  check('payer name is stored and the screenshot is requested',
+  check('Gmail is accepted and the screenshot is requested',
     Boolean(screenshotAsk) && screenshotAsk.body.text.includes('ပြေစာ'),
     screenshotAsk?.body.text?.slice(0, 80));
 
@@ -524,12 +561,14 @@ try {
   check('user receives a receipt confirmation', Boolean(userConfirm));
 
   let paymentRow = await d1.prepare(
-    'SELECT payment_status, plan, payment_username, payment_last6, telegram_chat_id FROM registrations WHERE rowid = ?',
+    'SELECT payment_status, plan, amount, payment_username, payment_email, payment_last6, telegram_chat_id FROM registrations WHERE rowid = ?',
   ).bind(secondUserId).first();
   check('payment is stored as pending with the receipt details',
     paymentRow?.payment_status === 'pending' &&
       paymentRow?.plan === '1m' &&
+      paymentRow?.amount === 3000 &&
       paymentRow?.payment_username === 'U Aung Myo Kyaw' &&
+      paymentRow?.payment_email === 'second.person.2026@outlook.com' &&
       paymentRow?.payment_last6 === '123456' &&
       paymentRow?.telegram_chat_id === userChat,
     JSON.stringify(paymentRow));
