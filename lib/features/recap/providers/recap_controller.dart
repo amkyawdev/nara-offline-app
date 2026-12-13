@@ -857,6 +857,12 @@ class RecapController extends ChangeNotifier {
         .where((RecapScene scene) => scene.selected)
         .map((RecapScene scene) => (scene.startMs, scene.endMs))
         .toList(growable: false);
+    // When scenes exist, they decide the cut list: no selection means no cut.
+    if (scenes.isNotEmpty && ranges.isEmpty) {
+      selectedCues = const <SrtCue>[];
+      script = '';
+      return;
+    }
     final List<SrtCue> pool = ranges.isEmpty
         ? source
         : source
@@ -867,6 +873,13 @@ class RecapController extends ChangeNotifier {
     if (pool.isEmpty) {
       selectedCues = const <SrtCue>[];
       script = '';
+      return;
+    }
+    // Scene selection is explicit: keep every cue inside the chosen scenes
+    // instead of sampling down to the target length.
+    if (ranges.isNotEmpty) {
+      selectedCues = List<SrtCue>.of(pool);
+      script = selectedCues.map((SrtCue cue) => cue.text).join('\n');
       return;
     }
     final int totalMs = pool.fold<int>(
@@ -946,9 +959,25 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The exact spans the renderer will use: cue ranges when subtitles exist,
+  /// otherwise the selected scene ranges (a silent scene cut).
+  List<RecapRenderSpan> get _renderSpans {
+    if (selectedCues.isNotEmpty) {
+      return selectedCues
+          .map((SrtCue cue) => RecapRenderSpan(cue.startMs, cue.endMs, cue.text))
+          .toList(growable: false);
+    }
+    return scenes
+        .where((RecapScene scene) => scene.selected)
+        .map((RecapScene scene) =>
+            RecapRenderSpan(scene.startMs, scene.endMs, ''))
+        .toList(growable: false);
+  }
+
   Future<void> generate() async {
     if (busy) return;
-    if (narrationEnabled && !studio.hasVoice) {
+    final List<RecapRenderSpan> spans = _renderSpans;
+    if (narrationEnabled && !studio.hasVoice && selectedCues.isNotEmpty) {
       error = 'Narration အတွက် TTS အသံ pack တစ်ခု အရင်ရွေးပါ၊ '
           'သို့မဟုတ် Nara အသံ ပိတ်ပြီး ထုတ်ပါ။';
       notifyListeners();
@@ -960,7 +989,14 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (selectedCues.isEmpty || script.trim().isEmpty) {
+    if (spans.isEmpty) {
+      error = scenes.isEmpty
+          ? 'SRT တင်ပြီး Recap အပိုင်းများ ရွေးပါ။'
+          : 'Scene တစ်ခုအနည်းဆုံး ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
+    if (selectedCues.isNotEmpty && script.trim().isEmpty) {
       error = 'SRT တင်ပြီး Recap အပိုင်းများ ရွေးပါ။';
       notifyListeners();
       return;
@@ -985,15 +1021,15 @@ class RecapController extends ChangeNotifier {
       final Directory exports = Directory('$dir/exports');
       await exports.create(recursive: true);
       final int stamp = DateTime.now().millisecondsSinceEpoch;
-      final int totalMs = selectedCues.fold<int>(
+      final int totalMs = spans.fold<int>(
         0,
-        (int sum, SrtCue cue) =>
-            sum + (cue.endMs - cue.startMs).clamp(1, 600000),
+        (int sum, RecapRenderSpan span) =>
+            sum + (span.endMs - span.startMs).clamp(1, 600000),
       );
 
       String? narrationPath;
       var narrationMs = 0;
-      if (narrationEnabled) {
+      if (narrationEnabled && selectedCues.isNotEmpty) {
         renderStage = 'Narration';
         renderProgress = 0.05;
         notifyListeners();
@@ -1037,6 +1073,7 @@ class RecapController extends ChangeNotifier {
         output = await _renderRecap(
           uri: uri,
           outputPath: '$dir/exports/recap-$stamp.mp4',
+          spans: spans,
           width: size.width,
           height: size.height,
           narrationPath: narrationPath,
@@ -1051,6 +1088,7 @@ class RecapController extends ChangeNotifier {
           output = await _renderRecap(
             uri: uri,
             outputPath: '$dir/exports/recap-$stamp-720p.mp4',
+            spans: spans,
             width: fallback720.width,
             height: fallback720.height,
             narrationPath: narrationPath,
@@ -1067,6 +1105,7 @@ class RecapController extends ChangeNotifier {
             output = await _renderRecap(
               uri: uri,
               outputPath: '$dir/exports/recap-$stamp-720p-novoice.mp4',
+              spans: spans,
               width: fallback720.width,
               height: fallback720.height,
               narrationPath: null,
@@ -1099,7 +1138,7 @@ class RecapController extends ChangeNotifier {
       renderProgress = 1;
       renderStage = 'Done';
       notice =
-          'Recap အဆင်သင့် · ${(output!.durationMs / 1000).toStringAsFixed(1)}s · ${selectedCues.length} cues'
+          'Recap အဆင်သင့် · ${(output!.durationMs / 1000).toStringAsFixed(1)}s · ${spans.length} clips'
           '${fallbackNotice.isEmpty ? '' : ' · $fallbackNotice'}';
     } on QuotaExceededException {
       error = 'အခမဲ့ အသုံးပြုခွင့် ကုန်ပါပြီ။ Admin ကို ဆက်သွယ်ပါ။';
@@ -1148,6 +1187,7 @@ class RecapController extends ChangeNotifier {
   Future<RecapRenderResult> _renderRecap({
     required String uri,
     required String outputPath,
+    required List<RecapRenderSpan> spans,
     required int width,
     required int height,
     required String? narrationPath,
@@ -1159,11 +1199,11 @@ class RecapController extends ChangeNotifier {
     return engine.renderRecap(
       videoUri: uri,
       outputPath: outputPath,
-      segments: selectedCues
-          .map((SrtCue cue) => RecapSegmentInput(
-                startMs: cue.startMs,
-                endMs: cue.endMs,
-                text: cue.text,
+      segments: spans
+          .map((RecapRenderSpan span) => RecapSegmentInput(
+                startMs: span.startMs,
+                endMs: span.endMs,
+                text: span.text,
               ))
           .toList(growable: false),
       width: width,
@@ -1318,4 +1358,13 @@ class RecapController extends ChangeNotifier {
     _subscription?.cancel();
     super.dispose();
   }
+}
+
+/// One cut in the rendered video: a cue range, or a scene with no subtitle.
+class RecapRenderSpan {
+  const RecapRenderSpan(this.startMs, this.endMs, this.text);
+
+  final int startMs;
+  final int endMs;
+  final String text;
 }
