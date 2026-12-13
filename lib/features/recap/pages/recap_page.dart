@@ -2326,6 +2326,41 @@ class _RecapPageState extends State<RecapPage> {
                 ),
               ),
             ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l.streamCopyTitle,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l.streamCopyBody,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 10,
+                        height: 1.5,
+                        color: p.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: c.streamCopy,
+                onChanged: c.busy ? null : c.setStreamCopy,
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           if (c.busy) ...<Widget>[
             ClipRRect(
@@ -2362,8 +2397,11 @@ class _RecapPageState extends State<RecapPage> {
                       c.quota.remaining(QuotaFeature.recap) == 0
                   ? null
                   : c.generate,
-              icon: const Icon(Icons.movie_filter_rounded, size: 18),
-              label: Text(l.renderRecap),
+              icon: Icon(
+                c.streamCopy ? Icons.bolt_rounded : Icons.movie_filter_rounded,
+                size: 18,
+              ),
+              label: Text(c.streamCopy ? l.streamCopyRender : l.renderRecap),
             ),
           if (c.quota.remaining(QuotaFeature.recap) == 0)
             TextButton.icon(

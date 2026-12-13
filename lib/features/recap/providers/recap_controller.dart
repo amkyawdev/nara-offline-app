@@ -109,6 +109,9 @@ class RecapController extends ChangeNotifier {
   double renderProgress = 0;
   String renderStage = '';
   bool translating = false;
+
+  /// Lossless cut: copy encoded samples instead of re-encoding.
+  bool streamCopy = false;
   bool autoRunning = false;
   String autoStage = '';
   String? originalSrtPath;
@@ -786,6 +789,12 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setStreamCopy(bool value) {
+    if (streamCopy == value) return;
+    streamCopy = value;
+    notifyListeners();
+  }
+
   void setSubtitlePosition(String value) {
     subtitlePosition = value;
     notifyListeners();
@@ -1201,7 +1210,7 @@ class RecapController extends ChangeNotifier {
 
       String? narrationPath;
       var narrationMs = 0;
-      if (narrationEnabled && selectedCues.isNotEmpty) {
+      if (!streamCopy && narrationEnabled && selectedCues.isNotEmpty) {
         renderStage = 'Narration';
         renderProgress = 0.05;
         notifyListeners();
@@ -1314,7 +1323,7 @@ class RecapController extends ChangeNotifier {
         }
       }
 
-      renderStage = 'Rendering';
+      renderStage = streamCopy ? 'Stream copy' : 'Rendering';
       renderProgress = 0.15;
       notifyListeners();
       final RecapResolution size = effectiveResolution;
@@ -1322,63 +1331,101 @@ class RecapController extends ChangeNotifier {
           recapResolutions.first.resolve(videoWidth, videoHeight);
       var fallbackNotice = '';
       Object? lastError;
-      try {
-        output = await _renderRecap(
-          uri: uri,
-          outputPath: '$dir/exports/recap-$stamp.mp4',
-          spans: spans,
-          width: size.width,
-          height: size.height,
-          narrationPath: narrationPath,
-          narrationMs: narrationMs,
-          effects: selectedEffectIds.toList(growable: false),
-        );
-      } on Object catch (first) {
-        lastError = first;
-        renderStage = 'Fallback 720p';
-        notifyListeners();
+      if (streamCopy) {
+        // NDK muxer: encoded samples are copied, nothing is decoded.
         try {
+          output = await engine.streamCopyRecap(
+            videoUri: uri,
+            outputPath: '$dir/exports/recap-$stamp-copy.mp4',
+            segments: spans
+                .map((RecapRenderSpan span) => RecapSegmentInput(
+                      startMs: span.startMs,
+                      endMs: span.endMs,
+                      text: span.text,
+                    ))
+                .toList(growable: false),
+            sourceWidth: videoWidth,
+            sourceHeight: videoHeight,
+          );
+          fallbackNotice = 'Stream copy · re-encode မလို';
+        } on Object catch (copyError) {
+          lastError = copyError;
+          renderStage = 'Fallback re-encode';
+          notifyListeners();
           output = await _renderRecap(
             uri: uri,
-            outputPath: '$dir/exports/recap-$stamp-720p.mp4',
+            outputPath: '$dir/exports/recap-$stamp.mp4',
             spans: spans,
-            width: fallback720.width,
-            height: fallback720.height,
-            narrationPath: narrationPath,
-            narrationMs: narrationMs,
+            width: size.width,
+            height: size.height,
+            narrationPath: null,
+            narrationMs: 0,
             effects: const <String>[],
             animation: 'none',
           );
-          fallbackNotice = '720p + static subtitles ဖြင့် ထုတ်ထားပါသည်။';
-        } on Object catch (second) {
-          lastError = second;
-          renderStage = 'Fallback video + subtitles';
+          fallbackNotice = 'Stream copy မရလို့ re-encode နဲ့ ထုတ်ထားပါသည်။';
+        }
+      } else {
+        try {
+          output = await _renderRecap(
+            uri: uri,
+            outputPath: '$dir/exports/recap-$stamp.mp4',
+            spans: spans,
+            width: size.width,
+            height: size.height,
+            narrationPath: narrationPath,
+            narrationMs: narrationMs,
+            effects: selectedEffectIds.toList(growable: false),
+          );
+        } on Object catch (first) {
+          lastError = first;
+          renderStage = 'Fallback 720p';
           notifyListeners();
           try {
             output = await _renderRecap(
               uri: uri,
-              outputPath: '$dir/exports/recap-$stamp-720p-novoice.mp4',
+              outputPath: '$dir/exports/recap-$stamp-720p.mp4',
               spans: spans,
               width: fallback720.width,
               height: fallback720.height,
-              narrationPath: null,
-              narrationMs: 0,
+              narrationPath: narrationPath,
+              narrationMs: narrationMs,
               effects: const <String>[],
               animation: 'none',
             );
-            narrationPath = null;
-            narrationMs = 0;
-            fallbackNotice =
-                'Narration မပါဘဲ 720p + စာတန်းထိုးဖြင့် ထုတ်ထားပါသည်။';
-          } on Object catch (third) {
-            throw StateError('$lastError / $third');
+            fallbackNotice = '720p + static subtitles ဖြင့် ထုတ်ထားပါသည်။';
+          } on Object catch (second) {
+            lastError = second;
+            renderStage = 'Fallback video + subtitles';
+            notifyListeners();
+            try {
+              output = await _renderRecap(
+                uri: uri,
+                outputPath: '$dir/exports/recap-$stamp-720p-novoice.mp4',
+                spans: spans,
+                width: fallback720.width,
+                height: fallback720.height,
+                narrationPath: null,
+                narrationMs: 0,
+                effects: const <String>[],
+                animation: 'none',
+              );
+              narrationPath = null;
+              narrationMs = 0;
+              fallbackNotice =
+                  'Narration မပါဘဲ 720p + စာတန်းထိုးဖြင့် ထုတ်ထားပါသည်။';
+            } on Object catch (third) {
+              throw StateError('$lastError / $third');
+            }
           }
         }
       }
+      // The muxer output can be longer than the requested spans when a cut
+      // starts on an earlier keyframe, so time the SRT against the file.
       srtPath = _writeRecapSubtitle(
         dir: dir,
         stamp: stamp,
-        seconds: totalMs / 1000,
+        seconds: output!.durationMs / 1000,
       );
       jobPath = _writeJob(
         dir: dir,

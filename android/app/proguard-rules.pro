@@ -27,3 +27,8 @@
 -dontwarn pl.edu.icm.jlargearrays.**
 -keep class pl.edu.icm.jlargearrays.** { *; }
 -keep class org.jtransforms.** { *; }
+
+# The stream-copy muxer (libnara_streamcopy.so) looks these up by exact JNI
+# names: the native methods on the renderer and ProgressSink.onProgress.
+-keep class com.myanmar.tts.core.StreamCopyRenderer { *; }
+-keep class com.myanmar.tts.core.StreamCopyRenderer$ProgressSink { *; }

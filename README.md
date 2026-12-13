@@ -44,6 +44,18 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Stream copy export (2.1)
+- New **Stream Copy** switch on the Recap page cuts and joins the selected
+  ranges with the NDK media muxer (`AMediaExtractor` + `AMediaMuxer`, C++ in
+  `android/app/src/main/cpp`): encoded samples are copied, nothing is decoded
+  or re-encoded, so a 10-minute cut takes seconds and keeps the source quality.
+- It keeps the source resolution, frame rate and audio, and writes the source
+  rotation into the MP4. Subtitles, title, watermark and Nara narration are not
+  burned in; those requests keep using the Media3 Transformer path, and a
+  failed copy falls back to it automatically.
+- Cuts land on the previous keyframe, so a segment can start up to one GOP
+  earlier than requested.
+
 ### Recap page updates (feature/zero-recap-offline-update)
 - 13 Myanmar subtitle fonts: Noto Sans/Serif Myanmar, Padauk, Pyidaungsu,
   Myanmar3, Masterpiece Uni Round, Cherry Unicode, Jasmine Unicode, Gantgaw,

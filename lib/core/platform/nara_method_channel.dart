@@ -66,12 +66,18 @@ class RecapRenderResult {
     required this.durationMs,
     required this.width,
     required this.height,
+    this.mode = 'transcode',
   });
 
   final String path;
   final int durationMs;
   final int width;
   final int height;
+
+  /// `copy` when the native stream muxer produced the file without re-encoding.
+  final String mode;
+
+  bool get streamCopied => mode == 'copy';
 }
 
 /// Basic video metadata read by the native bridge.
@@ -537,6 +543,36 @@ class NaraEngine {
       durationMs: (raw['durationMs'] as num?)?.toInt() ?? 0,
       width: (raw['width'] as num?)?.toInt() ?? width,
       height: (raw['height'] as num?)?.toInt() ?? height,
+      mode: '${raw['mode'] ?? 'transcode'}',
+    );
+  }
+
+  /// Cut and join the selected ranges without re-encoding (NDK media muxer).
+  /// The result keeps the source resolution, audio and codecs; burned
+  /// subtitles, title, watermark and narration are not applied.
+  Future<RecapRenderResult> streamCopyRecap({
+    required String videoUri,
+    required String outputPath,
+    required List<RecapSegmentInput> segments,
+    int sourceWidth = 0,
+    int sourceHeight = 0,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'streamCopyRecap',
+      <String, Object?>{
+        'videoUri': videoUri,
+        'outputPath': outputPath,
+        'segments': segments.map((RecapSegmentInput s) => s.toMap()).toList(),
+      },
+    );
+    if (raw == null) throw StateError('Stream copy returned no result');
+    return RecapRenderResult(
+      path: '${raw['path'] ?? outputPath}',
+      durationMs: (raw['durationMs'] as num?)?.toInt() ?? 0,
+      width: (raw['width'] as num?)?.toInt() ?? sourceWidth,
+      height: (raw['height'] as num?)?.toInt() ?? sourceHeight,
+      mode: '${raw['mode'] ?? 'copy'}',
     );
   }
 

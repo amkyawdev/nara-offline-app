@@ -170,6 +170,7 @@ class NaraEngine(private val context: Context) :
     }
     private val sceneDetector = SceneDetector(context)
     private val recapRenderer = RecapRenderer(context)
+    private val streamCopyRenderer = StreamCopyRenderer(context)
     @Volatile private var toneColorEngine: ToneColorEngine? = null
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -612,6 +613,10 @@ class NaraEngine(private val context: Context) :
                 val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                 async(result) { renderRecapImpl(args) }
             }
+            "streamCopyRecap" -> {
+                val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+                async(result) { streamCopyImpl(args) }
+            }
             "cancelRecap" -> {
                 recapRenderer.cancel()
                 result.success(true)
@@ -879,6 +884,28 @@ class NaraEngine(private val context: Context) :
             },
         )
         return recapRenderer.render(request)
+    }
+
+    private fun streamCopyImpl(args: Map<*, *>): Map<String, Any?> {
+        val videoUri = args["videoUri"] as? String
+            ?: throw IllegalArgumentException("videoUri is required")
+        val outputPath = args["outputPath"] as? String
+            ?: throw IllegalArgumentException("outputPath is required")
+        val segments = (args["segments"] as? List<*> ?: emptyList<Any>()).mapNotNull { raw ->
+            val map = raw as? Map<*, *> ?: return@mapNotNull null
+            val start = (map["startMs"] as? Number)?.toLong() ?: return@mapNotNull null
+            val end = (map["endMs"] as? Number)?.toLong() ?: return@mapNotNull null
+            StreamCopyRenderer.Segment(start, end)
+        }
+        if (segments.isEmpty()) throw IllegalArgumentException("no recap segments")
+        return streamCopyRenderer.render(
+            inputUri = videoUri,
+            outputPath = outputPath,
+            segments = segments,
+            onProgress = { percent, stage ->
+                emit(mapOf("type" to "recapProgress", "index" to percent, "message" to stage))
+            },
+        )
     }
 
     private fun readChunks(call: MethodCall): List<Pair<IntArray, Int>> {

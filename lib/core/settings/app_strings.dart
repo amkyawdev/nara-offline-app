@@ -498,6 +498,12 @@ class L10n {
       );
   String get narrationLabel => t('Nara အသံ ထည့်မည်', 'Add Nara narration');
   String get renderRecap => t('Recap ဗီဒီယို ထုတ်မည်', 'Render recap video');
+  String get streamCopyTitle => t('Stream Copy (အမြန်)', 'Stream Copy (fast)');
+  String get streamCopyBody => t(
+        'မူရင်း ဗီဒီယို/အသံကို ပြန်မချုံ့ဘဲ ဖြတ်ထုတ်သည်။ စာတန်းထိုး၊ ခေါင်းစဉ်၊ Watermark နဲ့ Nara အသံ မပါပါ။',
+        'Cuts without re-encoding. No subtitles, title, watermark or narration.',
+      );
+  String get streamCopyRender => t('အမြန် ဖြတ်ထုတ်မည်', 'Cut without re-encoding');
   String get renderingRecap => t('Recap ဗီဒီယို ထုတ်နေသည်…', 'Rendering recap video…');
   String get cancelRender => t('ရပ်မည်', 'Stop');
   String get recapVideoReady => t('Recap ဗီဒီယို အဆင်သင့်', 'Recap video ready');
