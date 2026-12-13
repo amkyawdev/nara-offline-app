@@ -89,6 +89,25 @@ try {
   let json = await bodyOf(res);
   check('health', res.status === 200 && json.ok === true, `status ${res.status}`);
 
+  const setWebhook = tgCalls.find((c) => c.method === 'setWebhook');
+  check('webhook self-registered on first request',
+    Boolean(setWebhook && setWebhook.body.url.endsWith(`/tg/${SECRET}`)),
+    setWebhook ? setWebhook.body.url : 'no setWebhook call');
+
+  const defaultCommands = tgCalls.find((c) => c.method === 'setMyCommands' && !c.body.scope);
+  check('default command menu is user-only',
+    Boolean(defaultCommands) &&
+      defaultCommands.body.commands.some((c) => c.command === 'start') &&
+      !defaultCommands.body.commands.some((c) => c.command === 'users'),
+    defaultCommands ? defaultCommands.body.commands.map((c) => c.command).join(',') : 'none');
+
+  const adminCommands = tgCalls.find(
+    (c) => c.method === 'setMyCommands' && c.body.scope?.chat_id === Number(ADMIN),
+  );
+  check('admin command menu scoped to admin chat',
+    Boolean(adminCommands) && adminCommands.body.commands.some((c) => c.command === 'users'),
+    adminCommands ? `${adminCommands.body.scope.type}:${adminCommands.body.scope.chat_id}` : 'none');
+
   // 2. unknown route
   res = await mf.dispatchFetch(base + '/nope');
   check('unknown route -> 404', res.status === 404);
@@ -118,11 +137,6 @@ try {
   const requestId = json.requestId;
   const userId = json.userId;
   check('register returns a numeric USER_ID', Number.isInteger(userId), String(userId));
-
-  const setWebhook = tgCalls.find((c) => c.method === 'setWebhook');
-  check('webhook self-registered on first register',
-    Boolean(setWebhook && setWebhook.body.url.endsWith(`/tg/${SECRET}`)),
-    setWebhook ? setWebhook.body.url : 'no setWebhook call');
 
   const notify = tgCalls.find((c) => c.method === 'sendMessage');
   const keyboard = notify?.body.reply_markup?.inline_keyboard?.[0] || [];

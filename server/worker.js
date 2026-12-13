@@ -84,6 +84,12 @@ const ADMIN_COMMANDS = [
   ['cancel', 'လုပ်ဆောင်ချက် ပယ်ဖျက်'],
 ];
 
+const USER_COMMANDS = [
+  ['start', 'Bot အကြောင်း'],
+  ['help', 'Command စာရင်း'],
+  ['myid', 'သင့် Chat ID ကြည့်ရန်'],
+];
+
 const ACTION_LABELS = {
   approve: 'Approve',
   reject: 'Reject',
@@ -200,6 +206,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      await ensureWebhook(env, request);
       if (url.pathname === '/api/health') {
         // Booleans only: never echo a secret value.
         return json({
@@ -2541,11 +2548,21 @@ async function ensureWebhook(env, request) {
       }),
     });
     await tg(env, 'setMyCommands', {
-      commands: ADMIN_COMMANDS.map(([command, description]) => ({
+      commands: USER_COMMANDS.map(([command, description]) => ({
         command,
         description,
       })),
     });
+    const adminChatId = Number(env.ADMIN_CHAT_ID);
+    if (Number.isFinite(adminChatId) && adminChatId !== 0) {
+      await tg(env, 'setMyCommands', {
+        commands: ADMIN_COMMANDS.map(([command, description]) => ({
+          command,
+          description,
+        })),
+        scope: { type: 'chat', chat_id: adminChatId },
+      });
+    }
   } catch (_) {
     webhookReady = false;
   }
