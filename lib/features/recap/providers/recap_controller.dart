@@ -112,6 +112,9 @@ class RecapController extends ChangeNotifier {
 
   /// Lossless cut: copy encoded samples instead of re-encoding.
   bool streamCopy = false;
+
+  /// Set when the device cannot mux the copy, so the switch stops retrying.
+  bool streamCopyFailed = false;
   bool autoRunning = false;
   String autoStage = '';
   String? originalSrtPath;
@@ -1214,9 +1217,18 @@ class RecapController extends ChangeNotifier {
             sum + (span.endMs - span.startMs).clamp(1, 600000),
       );
 
+      // Narration needs a script, and the stream muxer cannot mix it in, so a
+      // narrated export always takes the transcode path.
+      final bool wantNarration = narrationEnabled && selectedCues.isNotEmpty;
+      final bool copy = streamCopy && !wantNarration;
+      var fallbackNotice = '';
+      if (streamCopy && !copy) {
+        fallbackNotice =
+            'Nara အသံ ပါလို့ Stream Copy မသုံးဘဲ re-encode နဲ့ ထုတ်ထားပါသည်။';
+      }
       String? narrationPath;
       var narrationMs = 0;
-      if (!streamCopy && narrationEnabled && selectedCues.isNotEmpty) {
+      if (wantNarration) {
         renderStage = 'Narration';
         renderProgress = 0.05;
         notifyListeners();
@@ -1329,15 +1341,20 @@ class RecapController extends ChangeNotifier {
         }
       }
 
-      renderStage = streamCopy ? 'Stream copy' : 'Rendering';
+      if (wantNarration && (narrationPath == null || narrationMs <= 0)) {
+        throw StateError('Nara အသံ မထုတ်နိုင်ပါ — TTS voice pack ကို ပြန်စစ်ပါ။');
+      }
+      if (narrationEnabled && selectedCues.isEmpty) {
+        fallbackNotice = 'Nara အသံအတွက် စာသား (SRT) လိုပါတယ် — မူရင်းအသံနဲ့ ထုတ်ထားပါတယ်။';
+      }
+      renderStage = copy ? 'Stream copy' : 'Rendering';
       renderProgress = 0.15;
       notifyListeners();
       final RecapResolution size = effectiveResolution;
       final RecapResolution fallback720 =
           recapResolutions.first.resolve(videoWidth, videoHeight);
-      var fallbackNotice = '';
       Object? lastError;
-      if (streamCopy) {
+      if (copy) {
         // NDK muxer: encoded samples are copied, nothing is decoded.
         try {
           output = await engine.streamCopyRecap(
@@ -1356,6 +1373,8 @@ class RecapController extends ChangeNotifier {
           fallbackNotice = 'Stream copy · re-encode မလို';
         } on Object catch (copyError) {
           lastError = copyError;
+          streamCopyFailed = true;
+          streamCopy = false;
           renderStage = 'Fallback re-encode';
           notifyListeners();
           output = await _renderRecap(
@@ -1385,23 +1404,30 @@ class RecapController extends ChangeNotifier {
           );
         } on Object catch (first) {
           lastError = first;
-          renderStage = 'Fallback 720p';
-          notifyListeners();
-          try {
-            output = await _renderRecap(
-              uri: uri,
-              outputPath: '$dir/exports/recap-$stamp-720p.mp4',
-              spans: spans,
-              width: fallback720.width,
-              height: fallback720.height,
-              narrationPath: narrationPath,
-              narrationMs: narrationMs,
-              effects: const <String>[],
-              animation: 'none',
-            );
-            fallbackNotice = '720p + static subtitles ဖြင့် ထုတ်ထားပါသည်။';
-          } on Object catch (second) {
-            lastError = second;
+          // An audio failure fails again at 720p, so skip straight to the
+          // no-narration pass instead of spending a second full encode.
+          final bool audioFailure = '$first'.toLowerCase().contains('audio');
+          if (!audioFailure) {
+            renderStage = 'Fallback 720p';
+            notifyListeners();
+            try {
+              output = await _renderRecap(
+                uri: uri,
+                outputPath: '$dir/exports/recap-$stamp-720p.mp4',
+                spans: spans,
+                width: fallback720.width,
+                height: fallback720.height,
+                narrationPath: narrationPath,
+                narrationMs: narrationMs,
+                effects: const <String>[],
+                animation: 'none',
+              );
+              fallbackNotice = '720p + static subtitles ဖြင့် ထုတ်ထားပါသည်။';
+            } on Object catch (second) {
+              lastError = second;
+            }
+          }
+          if (output == null) {
             renderStage = 'Fallback video + subtitles';
             notifyListeners();
             try {
@@ -1419,7 +1445,7 @@ class RecapController extends ChangeNotifier {
               narrationPath = null;
               narrationMs = 0;
               fallbackNotice =
-                  'Narration မပါဘဲ 720p + စာတန်းထိုးဖြင့် ထုတ်ထားပါသည်။';
+                  '⚠️ Nara အသံ မပါဘဲ 720p + စာတန်းထိုးဖြင့် ထုတ်ထားပါသည်။';
             } on Object catch (third) {
               throw StateError('$lastError / $third');
             }

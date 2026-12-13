@@ -2304,7 +2304,11 @@ class _RecapPageState extends State<RecapPage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      l.streamCopyBody,
+                      c.streamCopyFailed
+                          ? 'ဒီဖုန်းမှာ Stream Copy မရပါ — re-encode နဲ့ ထုတ်ပါမယ်။'
+                          : c.narrationEnabled && c.selectedCues.isNotEmpty
+                              ? 'Nara အသံ ပါလို့ Stream Copy မသုံးနိုင်ပါ။'
+                              : l.streamCopyBody,
                       style: TextStyle(
                         fontFamily: l.isMyanmar ? kMyanmarFont : null,
                         fontSize: 10,
@@ -2317,7 +2321,11 @@ class _RecapPageState extends State<RecapPage> {
               ),
               Switch(
                 value: c.streamCopy,
-                onChanged: c.busy ? null : c.setStreamCopy,
+                onChanged: c.busy ||
+                        c.streamCopyFailed ||
+                        (c.narrationEnabled && c.selectedCues.isNotEmpty)
+                    ? null
+                    : c.setStreamCopy,
               ),
             ],
           ),

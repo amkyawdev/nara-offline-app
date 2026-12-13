@@ -44,6 +44,17 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Narration safety and faster fallbacks (2.1.2)
+- A narrated render never uses stream copy: with **Nara အသံ** on, the export
+  switches to the Media3 path automatically and the Stream Copy switch is
+  disabled, so the voice can no longer be dropped silently.
+- If narration is requested but the TTS output is missing or empty, the render
+  now fails with a clear message instead of producing a silent video.
+- An audio failure skips the 720p retry (which would fail the same way), so a
+  fallback no longer encodes twice.
+- A device that cannot mux the copy turns the Stream Copy switch off for the
+  rest of the session instead of retrying on every render.
+
 ### Simpler ASR and translation pickers (2.1.1)
 - ASR: **Burmese** (freococo, offline), **Whisper** (Tiny, offline) and
   **Gemini** (cloud, Gemini only) — the generic "Cloud" tile is gone.
