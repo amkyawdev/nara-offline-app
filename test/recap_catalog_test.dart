@@ -79,10 +79,10 @@ void main() {
     }
     expect(recap.loading, isFalse);
 
-    final Finder aiChip = find.widgetWithText(ChoiceChip, 'AI');
-    await tester.ensureVisible(aiChip);
+    final Finder effectsTool = find.text('Effects');
+    await tester.ensureVisible(effectsTool);
     await tester.pumpAndSettle();
-    await tester.tap(aiChip);
+    await tester.tap(effectsTool);
     await tester.pumpAndSettle();
     expect(find.text('Prompt Gallery'), findsOneWidget);
     await tester.scrollUntilVisible(

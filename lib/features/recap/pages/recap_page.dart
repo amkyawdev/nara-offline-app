@@ -133,100 +133,190 @@ class _RecapPageState extends State<RecapPage> {
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
+    final bool hasVideo = c.videoUri != null;
+    final Widget tools = _studioTools(p, l);
+    final List<Widget> panel = <Widget>[
+      ..._activePanel(p, l),
+      if (c.error != null) ...<Widget>[
+        const SizedBox(height: 10),
+        _banner(c.error!, p, error: true),
+      ],
+      if (c.notice != null) ...<Widget>[
+        const SizedBox(height: 10),
+        _banner(c.notice!, p, error: false),
+      ],
+    ];
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 900),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
-              children: <Widget>[
-                _Header(l: l),
-                if (c.loading) ...<Widget>[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(minHeight: 3),
-                ],
-                const SizedBox(height: 10),
-                if (c.videoUri != null) ...<Widget>[
-                  _liveCard(p, l),
-                  const SizedBox(height: 10),
-                ] else ...<Widget>[
-                  _videoCard(p, l),
-                  const SizedBox(height: 10),
-                ],
-                _studioTools(p, l),
-                const SizedBox(height: 10),
-                ..._activePanel(p, l),
-            if (c.error != null) ...<Widget>[
-              const SizedBox(height: 12),
-              _banner(c.error!, p, error: true),
-            ],
-            if (c.notice != null) ...<Widget>[
-              const SizedBox(height: 12),
-              _banner(c.notice!, p, error: false),
-            ],
-              ],
-            ),
+            child: hasVideo
+                ? Column(
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: _topBar(p, l),
+                      ),
+                      if (c.loading)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: _liveCard(p, l),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: tools,
+                      ),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                          children: panel,
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
+                    children: <Widget>[
+                      _topBar(p, l),
+                      if (c.loading) ...<Widget>[
+                        const SizedBox(height: 10),
+                        const LinearProgressIndicator(minHeight: 2),
+                      ],
+                      const SizedBox(height: 10),
+                      _videoCard(p, l),
+                      const SizedBox(height: 10),
+                      tools,
+                      const SizedBox(height: 10),
+                      ...panel,
+                    ],
+                  ),
           ),
         ),
       ),
     );
   }
 
-  Widget _quotaCard(NaraPalette p, L10n l) {
+  Widget _topBar(NaraPalette p, L10n l) {
     final int remaining = c.quota.remaining(QuotaFeature.recap);
-    return _Card(
-      p: p,
-      child: Row(
-        children: <Widget>[
-          Icon(Icons.bolt_rounded, size: 18, color: p.gold),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              c.quota.unlimited
-                  ? '${l.quotaTitle} — ${l.premiumUnlimited}'
-                  : '${l.quotaTitle} — ${l.recap}: $remaining / ${c.quota.limit(QuotaFeature.recap)}',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: p.ink,
+    final int limit = c.quota.limit(QuotaFeature.recap);
+    return Row(
+      children: <Widget>[
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[p.tealDeep, p.gold],
+            ),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(Icons.movie_filter_rounded, color: p.onTeal, size: 21),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                l.recapTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
+                ),
               ),
+              Text(
+                l.recapSubtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 10,
+                  color: p.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: p.goldSoft.withValues(alpha: 0.75),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            c.quota.unlimited ? '∞' : '$remaining/$limit',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: p.teal,
             ),
           ),
-        ],
-      ),
+        ),
+        IconButton(
+          onPressed: c.busy || c.pickingVideo ? null : c.pickVideo,
+          tooltip: l.importVideo,
+          icon: Icon(Icons.video_library_outlined, size: 20, color: p.teal),
+        ),
+      ],
     );
   }
 
   Widget _studioTools(NaraPalette p, L10n l) {
     const List<(String, IconData, String)> tools = <(String, IconData, String)>[
-      ('text', Icons.article_outlined, 'Text'),
+      ('text', Icons.subtitles_rounded, 'Subtitles'),
       ('scenes', Icons.grid_view_rounded, 'Scenes'),
       ('voice', Icons.record_voice_over_outlined, 'Voice'),
       ('style', Icons.palette_outlined, 'Style'),
-      ('ai', Icons.auto_awesome_outlined, 'AI'),
-      ('output', Icons.ios_share_rounded, 'Output'),
+      ('ai', Icons.auto_awesome_outlined, 'Effects'),
+      ('output', Icons.ios_share_rounded, 'Export'),
     ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return NaraCard(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Row(
         children: tools.map(((String, IconData, String) tool) {
           final bool on = _tool == tool.$1;
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              selected: on,
-              onSelected: (_) => setState(() => _tool = tool.$1),
-              visualDensity: VisualDensity.compact,
-              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-              avatar: Icon(tool.$2, size: 15, color: on ? p.teal : p.muted),
-              label: Text(
-                tool.$3,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: on ? p.teal : p.ink,
+          return Expanded(
+            child: InkWell(
+              onTap: () => setState(() => _tool = tool.$1),
+              borderRadius: BorderRadius.circular(14),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: on ? p.goldSoft : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      tool.$2,
+                      size: 18,
+                      color: on ? p.teal : p.muted,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tool.$3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                        color: on ? p.teal : p.muted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -273,16 +363,12 @@ class _RecapPageState extends State<RecapPage> {
       case 'text':
       default:
         return <Widget>[
-          if (c.videoUri != null) ...<Widget>[
-            _videoCard(p, l),
-            const SizedBox(height: 12),
-          ],
-          _quotaCard(p, l),
-          const SizedBox(height: 12),
-          _srtCard(p, l),
-          const SizedBox(height: 12),
+          _Card(p: p, child: _cueEditor(p, l)),
+          const SizedBox(height: 10),
           _subtitleQuickCard(p, l),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          _srtCard(p, l),
+          const SizedBox(height: 10),
           _titleTextCard(p, l),
         ];
     }
@@ -307,6 +393,7 @@ class _RecapPageState extends State<RecapPage> {
             : l.subtitleSample);
     return _Card(
       p: p,
+      padding: const EdgeInsets.all(10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -398,8 +485,6 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          _cueEditor(p, l),
         ],
       ),
     );
@@ -2103,10 +2188,12 @@ class _RecapPageState extends State<RecapPage> {
   Widget _title(L10n l, String text) {
     return Text(
       text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontFamily: l.isMyanmar ? kMyanmarFont : null,
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w800,
       ),
     );
   }
@@ -2254,31 +2341,19 @@ class _PromptTile extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.l});
-
-  final L10n l;
-
-  @override
-  Widget build(BuildContext context) {
-    final NaraPalette p = context.palette;
-    return NaraHeroHeader(
-      icon: Icons.movie_filter_rounded,
-      title: l.recapTitle,
-      subtitle: l.recapSubtitle,
-      gradient: <Color>[p.tealDeep, p.gold],
-    );
-  }
-}
-
 class _Card extends StatelessWidget {
-  const _Card({required this.p, required this.child});
+  const _Card({
+    required this.p,
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+  });
 
   final NaraPalette p;
   final Widget child;
+  final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) => NaraCard(child: child);
+  Widget build(BuildContext context) => NaraCard(padding: padding, child: child);
 }
 
 /// Cycles through the render stages while the recap is being produced, so the
