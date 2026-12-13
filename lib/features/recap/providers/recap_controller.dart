@@ -22,6 +22,7 @@ import 'package:nara_tts/features/recap/services/asr_service.dart';
 import 'package:nara_tts/features/recap/services/translation_service.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
+import 'package:nara_tts/shared/models/voices.dart';
 
 class RecapController extends ChangeNotifier {
   RecapController({
@@ -331,6 +332,7 @@ class RecapController extends ChangeNotifier {
                 startMs: entry.value.startMs,
                 endMs: entry.value.endMs,
                 text: entry.value.text,
+                gender: entry.value.gender,
               ))
           .toList(growable: false);
       srtName = 'Embedded subtitles';
@@ -385,6 +387,7 @@ class RecapController extends ChangeNotifier {
                 startMs: entry.value.startMs,
                 endMs: entry.value.endMs,
                 text: translated[entry.key],
+                gender: entry.value.gender,
               ))
           .toList(growable: false);
       _selectCues();
@@ -460,6 +463,7 @@ class RecapController extends ChangeNotifier {
                     startMs: entry.value.startMs,
                     endMs: entry.value.endMs,
                     text: entry.value.text,
+                    gender: entry.value.gender,
                   ))
               .toList(growable: false);
           srtName = 'Whisper transcription';
@@ -499,6 +503,7 @@ class RecapController extends ChangeNotifier {
                 startMs: entry.value.startMs,
                 endMs: entry.value.endMs,
                 text: entry.value.text,
+                gender: entry.value.gender,
               ))
           .toList(growable: false);
       srtName = 'ASR transcription';
@@ -789,6 +794,7 @@ class RecapController extends ChangeNotifier {
         startMs: cue.startMs,
         endMs: cue.endMs,
         text: text,
+        gender: cue.gender,
       );
     _selectCues();
     notifyListeners();
@@ -814,6 +820,7 @@ class RecapController extends ChangeNotifier {
         startMs: source.startMs,
         endMs: source.endMs,
         text: text,
+        gender: source.gender,
       );
     _selectCues();
     notifyListeners();
@@ -829,6 +836,7 @@ class RecapController extends ChangeNotifier {
         startMs: start,
         endMs: endMs.clamp(start + 100, 1 << 30),
         text: cue.text,
+        gender: cue.gender,
       );
     _selectCues();
     notifyListeners();
@@ -850,6 +858,7 @@ class RecapController extends ChangeNotifier {
                         startMs: cue.startMs,
                         endMs: videoDurationMs,
                         text: cue.text,
+                        gender: cue.gender,
                       ))
                 .toList(growable: false)
             : cues)
@@ -1084,31 +1093,112 @@ class RecapController extends ChangeNotifier {
         renderStage = 'Narration';
         renderProgress = 0.05;
         notifyListeners();
-        final List<TimelineCue> timeline = <TimelineCue>[];
-        var cursor = 0;
-        for (final SrtCue cue in selectedCues) {
-          final List<PlannedChunk> planned = studio.planText(cue.text);
-          if (planned.isNotEmpty) {
-            timeline.add(TimelineCue(
-              startMs: cursor,
-              chunks: planned
-                  .map((PlannedChunk chunk) => EncodedChunk(
-                        tokens: chunk.tokens,
-                        styleIndex: chunk.styleIndex,
-                      ))
-                  .toList(growable: false),
-            ));
+        final NaraVoice? maleVoice = studio.maleVoice;
+        final NaraVoice? femaleVoice = studio.femaleVoice;
+        final int maleCount = selectedCues
+            .where((SrtCue cue) => cue.gender == 'male')
+            .length;
+        final int femaleCount = selectedCues
+            .where((SrtCue cue) => cue.gender == 'female')
+            .length;
+        final bool genderVoices = maleVoice != null &&
+            femaleVoice != null &&
+            maleVoice.id != femaleVoice.id &&
+            maleCount > 0 &&
+            femaleCount > 0;
+        if (genderVoices) {
+          final String fallback = maleCount >= femaleCount ? 'male' : 'female';
+          final List<TimelineCue> maleTimeline = <TimelineCue>[];
+          final List<TimelineCue> femaleTimeline = <TimelineCue>[];
+          var cursor = 0;
+          for (final SrtCue cue in selectedCues) {
+            final bool male = cue.gender == 'male' ||
+                (cue.gender != 'female' && fallback == 'male');
+            final List<PlannedChunk> planned = await studio.planTextForVoice(
+              male ? maleVoice : femaleVoice,
+              cue.text,
+            );
+            if (planned.isNotEmpty) {
+              (male ? maleTimeline : femaleTimeline).add(TimelineCue(
+                startMs: cursor,
+                chunks: planned
+                    .map((PlannedChunk chunk) => EncodedChunk(
+                          tokens: chunk.tokens,
+                          styleIndex: chunk.styleIndex,
+                        ))
+                    .toList(growable: false),
+              ));
+            }
+            cursor += (cue.endMs - cue.startMs).clamp(1, 600000);
           }
-          cursor += (cue.endMs - cue.startMs).clamp(1, 600000);
-        }
-        if (timeline.isNotEmpty) {
-          final RenderBothResult narration = await engine.renderTimelineBoth(
-            cues: timeline,
-            wavPath: '$dir/exports/recap-$stamp-narration.wav',
-            mp3Path: '$dir/exports/recap-$stamp-narration.mp3',
-          );
-          narrationPath = narration.wavPath;
-          narrationMs = (narration.seconds * 1000).round();
+          final String? originalDir = studio.voice == null
+              ? null
+              : await studio.voiceDirectory(studio.voice!);
+          RenderBothResult? maleAudio;
+          RenderBothResult? femaleAudio;
+          try {
+            if (maleTimeline.isNotEmpty) {
+              await engine.loadVoice(await studio.voiceDirectory(maleVoice));
+              maleAudio = await engine.renderTimelineBoth(
+                cues: maleTimeline,
+                wavPath: '$dir/exports/recap-$stamp-male.wav',
+                mp3Path: '$dir/exports/recap-$stamp-male.mp3',
+              );
+            }
+            if (femaleTimeline.isNotEmpty) {
+              await engine.loadVoice(await studio.voiceDirectory(femaleVoice));
+              femaleAudio = await engine.renderTimelineBoth(
+                cues: femaleTimeline,
+                wavPath: '$dir/exports/recap-$stamp-female.wav',
+                mp3Path: '$dir/exports/recap-$stamp-female.mp3',
+              );
+            }
+          } finally {
+            if (originalDir != null) await engine.loadVoice(originalDir);
+          }
+          if (maleAudio != null && femaleAudio != null) {
+            final RenderBothResult mixed = await engine.mixWavs(
+              wavA: maleAudio.wavPath,
+              wavB: femaleAudio.wavPath,
+              wavPath: '$dir/exports/recap-$stamp-narration.wav',
+              mp3Path: '$dir/exports/recap-$stamp-narration.mp3',
+            );
+            narrationPath = mixed.wavPath;
+            narrationMs = (mixed.seconds * 1000).round();
+          } else {
+            final RenderBothResult? single = maleAudio ?? femaleAudio;
+            if (single != null) {
+              narrationPath = single.wavPath;
+              narrationMs = (single.seconds * 1000).round();
+            }
+          }
+        } else {
+          final List<TimelineCue> timeline = <TimelineCue>[];
+          var cursor = 0;
+          for (final SrtCue cue in selectedCues) {
+            final List<PlannedChunk> planned = studio.planText(cue.text);
+            if (planned.isNotEmpty) {
+              timeline.add(TimelineCue(
+                startMs: cursor,
+                chunks: planned
+                    .map((PlannedChunk chunk) => EncodedChunk(
+                          tokens: chunk.tokens,
+                          styleIndex: chunk.styleIndex,
+                        ))
+                    .toList(growable: false),
+              ));
+            }
+            cursor += (cue.endMs - cue.startMs).clamp(1, 600000);
+          }
+          if (timeline.isNotEmpty) {
+            final RenderBothResult narration = await engine.renderTimelineBoth(
+              cues: timeline,
+              wavPath: '$dir/exports/recap-$stamp-narration.wav',
+              mp3Path: '$dir/exports/recap-$stamp-narration.mp3',
+            );
+            narrationPath = narration.wavPath;
+            narrationMs = (narration.seconds * 1000).round();
+          }
         }
       }
 

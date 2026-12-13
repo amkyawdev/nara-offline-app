@@ -102,16 +102,19 @@ class EmbeddedSubtitle {
     required this.startMs,
     required this.endMs,
     required this.text,
+    this.gender,
   });
 
   final int startMs;
   final int endMs;
   final String text;
+  final String? gender;
 
   factory EmbeddedSubtitle.fromMap(Map<Object?, Object?> map) => EmbeddedSubtitle(
         startMs: (map['startMs'] as num?)?.toInt() ?? 0,
         endMs: (map['endMs'] as num?)?.toInt() ?? 0,
         text: '${map['text'] ?? ''}',
+        gender: map['gender'] == null ? null : '${map['gender']}',
       );
 }
 
@@ -404,6 +407,34 @@ class NaraEngine {
       'renderTimelineBoth',
       <String, Object?>{
         'cues': cues.map((TimelineCue c) => c.toMap()).toList(),
+        'wavPath': wavPath,
+        'mp3Path': mp3Path,
+        'bitrate': bitrate,
+      },
+    );
+    return RenderBothResult(
+      wavPath: '${raw?['wavPath'] ?? wavPath}',
+      mp3Path: '${raw?['mp3Path'] ?? mp3Path}',
+      seconds: (raw?['seconds'] as num?)?.toDouble() ?? 0,
+      wavBytes: (raw?['wavBytes'] as num?)?.toInt() ?? 0,
+      mp3Bytes: (raw?['mp3Bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Mixes two 16-bit mono narration tracks into one WAV + MP3.
+  Future<RenderBothResult> mixWavs({
+    required String wavA,
+    required String wavB,
+    required String wavPath,
+    required String mp3Path,
+    int bitrate = 128,
+  }) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'mixWavs',
+      <String, Object?>{
+        'wavA': wavA,
+        'wavB': wavB,
         'wavPath': wavPath,
         'mp3Path': mp3Path,
         'bitrate': bitrate,

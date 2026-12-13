@@ -2,9 +2,12 @@
 /// `SHA256SUMS`. A download is only accepted when all three files match.
 library;
 
+enum NaraVoiceGender { female, male }
+
 class NaraVoice {
   const NaraVoice({
     required this.id,
+    required this.gender,
     required this.name,
     required this.myanmarName,
     required this.tagline,
@@ -15,6 +18,8 @@ class NaraVoice {
 
   /// Directory name in the model repo, e.g. `ko-banyar`.
   final String id;
+
+  final NaraVoiceGender gender;
 
   /// Display name, e.g. `Ko Banyar`.
   final String name;
@@ -40,6 +45,7 @@ class NaraVoice {
 const List<NaraVoice> naraVoices = <NaraVoice>[
   NaraVoice(
     id: 'shoon',
+    gender: NaraVoiceGender.female,
     name: 'Shoon',
     myanmarName: 'ရွှန်',
     tagline: 'ရှင်းလင်းပြီး နူးညံ့သော အမျိုးသမီးအသံ',
@@ -49,6 +55,7 @@ const List<NaraVoice> naraVoices = <NaraVoice>[
   ),
   NaraVoice(
     id: 'thazin',
+    gender: NaraVoiceGender.female,
     name: 'Thazin',
     myanmarName: 'သဇင်',
     tagline: 'တည်ငြိမ်ပြီး ပြတ်သားသော အသံ',
@@ -58,6 +65,7 @@ const List<NaraVoice> naraVoices = <NaraVoice>[
   ),
   NaraVoice(
     id: 'ko-banyar',
+    gender: NaraVoiceGender.male,
     name: 'Ko Banyar',
     myanmarName: 'ကိုဗညား',
     tagline: 'နက်ရှိုင်းပြီး အေးဆေးသော အမျိုးသားအသံ',
@@ -67,6 +75,7 @@ const List<NaraVoice> naraVoices = <NaraVoice>[
   ),
   NaraVoice(
     id: 'htet-myat',
+    gender: NaraVoiceGender.male,
     name: 'Htet Myat',
     myanmarName: 'ထက်မြတ်',
     tagline: 'လန်းဆန်းပြီး မြန်ဆန်သော အမျိုးသားအသံ',

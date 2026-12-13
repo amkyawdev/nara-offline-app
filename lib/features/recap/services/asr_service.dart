@@ -12,11 +12,13 @@ class AsrSegment {
     required this.startMs,
     required this.endMs,
     required this.text,
+    this.gender,
   });
 
   final int startMs;
   final int endMs;
   final String text;
+  final String? gender;
 }
 
 class AsrService {
@@ -72,6 +74,7 @@ class AsrService {
                     startMs: (value['startMs'] as num?)?.toInt() ?? 0,
                     endMs: (value['endMs'] as num?)?.toInt() ?? 0,
                     text: '${value['text'] ?? ''}'.trim(),
+                    gender: value['gender'] == null ? null : '${value['gender']}',
                   ))
               .where((AsrSegment segment) => segment.text.isNotEmpty)
               .toList(growable: false);

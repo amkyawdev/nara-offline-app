@@ -118,17 +118,28 @@ class BurmeseAsr(private val context: Context) {
         fun flushChunk() {
             if (filled == 0) return
             val part = if (filled == chunk.size) chunk else chunk.copyOf(filled)
+            val chunkStartMs = chunkStartSample * 1000L / 16_000
+            val pitch = PitchAnalyzer.analyze(part)
             val ids = runModel(ortEnv, session, part)
             if (ids.isNotEmpty()) {
                 val frameSec = (part.size / 16_000.0) / ids.size
-                cues.addAll(
-                    decodeCues(
-                        ids,
-                        vocab,
-                        frameSec,
-                        chunkStartSample * 1000L / 16_000,
-                    ),
-                )
+                for (cue in decodeCues(ids, vocab, frameSec, chunkStartMs)) {
+                    val startMs = (cue["startMs"] as? Number)?.toLong() ?: chunkStartMs
+                    val endMs = (cue["endMs"] as? Number)?.toLong() ?: startMs
+                    val relStart = (startMs - chunkStartMs).coerceAtLeast(0)
+                    val relEnd = (endMs - chunkStartMs).coerceAtLeast(relStart + 1)
+                    val values = pitch
+                        .filter { it.first in relStart..relEnd }
+                        .map { it.second }
+                        .sorted()
+                    val median = if (values.isEmpty()) null else values[values.size / 2]
+                    val gender = when {
+                        median == null -> "unknown"
+                        median < 165f -> "male"
+                        else -> "female"
+                    }
+                    cues.add(cue + mapOf("gender" to gender))
+                }
             }
             chunkStartSample += filled
             chunk = FloatArray(chunkSize)

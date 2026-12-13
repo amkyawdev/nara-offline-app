@@ -1263,6 +1263,19 @@ class _RecapPageState extends State<RecapPage> {
             'Engine: Nara (offline)',
             style: TextStyle(fontSize: 12, color: p.muted),
           ),
+          const SizedBox(height: 4),
+          Text(
+            c.studio.maleVoice != null && c.studio.femaleVoice != null
+                ? 'Auto: ♂ ${c.studio.maleVoice!.name} · ♀ ${c.studio.femaleVoice!.name}'
+                : 'ကျား/မ voice ၂ ခု install ထားရင် on-device ASR ရဲ့ speaker '
+                    'အလိုက် narration ကို အလိုအလျောက် ပြောင်းပါမယ်။',
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 10.5,
+              height: 1.5,
+              color: p.muted,
+            ),
+          ),
           const SizedBox(height: 8),
           if (voices.isEmpty)
             Row(

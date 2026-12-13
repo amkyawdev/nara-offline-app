@@ -198,6 +198,18 @@ class NaraEngine(private val context: Context) :
                 executor.execute { speakTimelineImpl(cues) }
                 result.success(null)
             }
+            "mixWavs" -> {
+                val wavA = call.argument<String>("wavA")
+                val wavB = call.argument<String>("wavB")
+                val wavPath = call.argument<String>("wavPath")
+                val mp3Path = call.argument<String>("mp3Path")
+                val bitrate = call.argument<Int>("bitrate") ?: 128
+                if (wavA == null || wavB == null || wavPath == null || mp3Path == null) {
+                    result.error("nara_error", "Missing mix paths", null)
+                    return
+                }
+                async(result) { mixWavsImpl(wavA, wavB, wavPath, mp3Path, bitrate) }
+            }
             "renderTimelineBoth" -> {
                 val cues = readTimeline(call)
                 val wavPath = call.argument<String>("wavPath")
@@ -1306,6 +1318,52 @@ class NaraEngine(private val context: Context) :
             "seconds" to currentMs / 1000.0,
             "wavBytes" to wavFile.length(),
             "mp3Bytes" to mp3File.length()
+        )
+    }
+
+    private fun mixWavsImpl(
+        wavA: String,
+        wavB: String,
+        wavPath: String,
+        mp3Path: String,
+        bitrate: Int,
+    ): Map<String, Any?> {
+        val (a, rateA) = WavReader.read(File(wavA))
+        val (b, rateB) = WavReader.read(File(wavB))
+        val rate = if (rateA > 0) rateA else rateB
+        val total = max(a.size, b.size)
+        val wavFile = File(wavPath)
+        val mp3File = File(mp3Path)
+        wavFile.parentFile?.mkdirs()
+        mp3File.parentFile?.mkdirs()
+        val wav = WavStreamWriter(wavFile, rate)
+        val mp3 = AudioConverter.Mp3MonoStreamEncoder(rate, mp3File, bitrate)
+        try {
+            var index = 0
+            val block = 4096
+            while (index < total) {
+                val count = min(block, total - index)
+                val pcm = ShortArray(count)
+                for (offset in 0 until count) {
+                    val left = if (index + offset < a.size) a[index + offset] else 0f
+                    val right = if (index + offset < b.size) b[index + offset] else 0f
+                    val mixed = (left + right).coerceIn(-1f, 1f)
+                    pcm[offset] = (mixed * 32767f).toInt().toShort()
+                }
+                wav.writePcm16(pcm)
+                mp3.writePcm16(pcm)
+                index += count
+            }
+        } finally {
+            wav.close()
+            mp3.close()
+        }
+        return mapOf(
+            "wavPath" to wavFile.absolutePath,
+            "mp3Path" to mp3File.absolutePath,
+            "seconds" to total.toDouble() / rate,
+            "wavBytes" to wavFile.length(),
+            "mp3Bytes" to mp3File.length(),
         )
     }
 

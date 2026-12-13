@@ -71,6 +71,37 @@ class StudioController extends ChangeNotifier {
   final List<String> history = <String>[];
 
   bool get hasVoice => voice != null && metadata != null;
+
+  NaraVoice? get maleVoice {
+    for (final InstalledVoice item in installed) {
+      if (item.voice.gender == NaraVoiceGender.male) return item.voice;
+    }
+    return null;
+  }
+
+  NaraVoice? get femaleVoice {
+    for (final InstalledVoice item in installed) {
+      if (item.voice.gender == NaraVoiceGender.female) return item.voice;
+    }
+    return null;
+  }
+
+  Future<String> voiceDirectory(NaraVoice target) => store.directoryFor(target);
+
+  /// Plans [text] with another installed voice (used for male/female narration).
+  Future<List<PlannedChunk>> planTextForVoice(
+    NaraVoice target,
+    String text,
+  ) async {
+    final NaraFrontend? frontend = _frontend;
+    if (frontend == null) return const <PlannedChunk>[];
+    final String dir = await store.directoryFor(target);
+    final File file = File('$dir/voice.json');
+    if (!await file.exists()) return const <PlannedChunk>[];
+    final NaraVoiceMetadata parsed =
+        NaraVoiceMetadata.fromJsonString(await file.readAsString());
+    return NaraTextPlanner(metadata: parsed, frontend: frontend).plan(text);
+  }
   bool get busy => speaking || preparing || rendering;
   bool get canSpeak => hasVoice && text.trim().isNotEmpty && !busy;
 

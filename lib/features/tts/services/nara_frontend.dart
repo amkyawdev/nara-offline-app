@@ -94,12 +94,16 @@ class SrtCue {
     required this.startMs,
     required this.endMs,
     required this.text,
+    this.gender,
   });
 
   final int index;
   final int startMs;
   final int endMs;
   final String text;
+
+  /// `male`, `female` or null when the speaker was not detected.
+  final String? gender;
 }
 
 /// One SRT cue planned for the model.
