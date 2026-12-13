@@ -145,7 +145,10 @@ class BurmeseAsr(private val context: Context) {
             val id = ids[index]
             if (id != 0L && id != previous) {
                 val text = vocab.getOrNull(id.toInt())?.trim()
-                if (!text.isNullOrEmpty()) tokens.add(Token(text, index))
+                // ids 0/1 are <blank>/<unk>; any other <...> token is metadata.
+                if (!text.isNullOrEmpty() && !text.startsWith("<")) {
+                    tokens.add(Token(text, index))
+                }
             }
             previous = id
         }
@@ -190,7 +193,8 @@ class BurmeseAsr(private val context: Context) {
                     startFrame = token.frame
                     text.append(token.text)
                 } else {
-                    if (text.isNotEmpty()) text.append(' ')
+                    // Burmese syllables join without spaces; the vocab has no
+                    // space token, so inserting one would corrupt the text.
                     text.append(token.text)
                 }
             }

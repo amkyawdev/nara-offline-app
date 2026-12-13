@@ -253,7 +253,7 @@ export default {
 
 /* ------------------------------------------------------------------ routes */
 
-function chatAnywhereBases(env) {
+function chatAnywhereBases(env = {}) {
   const configured = String(env.CHATANYWHERE_BASE || '').trim();
   const bases = [
     configured || 'https://api.chatanywhere.tech',
@@ -390,12 +390,14 @@ async function handleTranslate(request, env) {
 }
 
 async function translateWithChatAnywhere(texts, env, model) {
-  const response = await chatAnywhereRequest('/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
+  const response = await chatAnywhereRequest(
+    '/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
     body: JSON.stringify({
       model,
       messages: [
@@ -409,7 +411,9 @@ async function translateWithChatAnywhere(texts, env, model) {
       max_tokens: Math.min(4000, 200 + texts.length * 120),
       temperature: 0.2,
     }),
-  });
+    },
+    env,
+  );
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
   const content = data?.choices?.[0]?.message?.content || '';
@@ -505,27 +509,37 @@ async function handleAsr(request, env) {
     );
   }
 
+  const engine = String(body.engine || 'auto').trim().toLowerCase();
+  const wantChat = engine === 'auto' || engine === 'chatanywhere';
+  const wantGemini = engine === 'auto' || engine === 'gemini' || engine === 'google';
   const errors = [];
   let result = null;
-  if (env.CHATANYWHERE_API_KEY) {
+  if (wantChat && env.CHATANYWHERE_API_KEY) {
     try {
       result = await transcribeWithChatAnywhere(audio, mime, env);
     } catch (error) {
       errors.push(`chatanywhere: ${error}`);
     }
-  } else {
+  } else if (wantChat) {
     errors.push('chatanywhere: not configured');
   }
-  if (!result && env.GEMINI_API_KEY) {
+  if (!result && wantGemini && (geminiKey || env.GEMINI_API_KEY)) {
     try {
-      result = await transcribeWithGemini(audio, mime, geminiKey);
+      result = await transcribeWithGemini(audio, mime, geminiKey || env.GEMINI_API_KEY);
     } catch (error) {
       errors.push(`gemini: ${error}`);
     }
   }
   if (!result) {
+    const blocked = errors.some((entry) => /HTTP 40[13]|not configured/.test(entry));
     return json(
-      { error: 'upstream', message: errors.length ? errors.join('; ') : 'ASR failed.' },
+      {
+        error: 'upstream',
+        message: blocked
+          ? 'Cloud ASR အတွက် premium ChatAnywhere key သို့မဟုတ် Gemini key လိုပါသည်။ On-device ASR ကို ရွေးပါ။'
+          : errors.join('; ') || 'ASR failed.',
+        detail: errors.join('; '),
+      },
       502,
     );
   }
@@ -548,11 +562,15 @@ async function transcribeWithChatAnywhere(audio, mime, env) {
   form.append('file', new Blob([bytes], { type: mime }), 'audio.wav');
   form.append('model', 'whisper-1');
   form.append('response_format', 'verbose_json');
-  const response = await chatAnywhereRequest('/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}` },
-    body: form,
-  });
+  const response = await chatAnywhereRequest(
+    '/v1/audio/transcriptions',
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}` },
+      body: form,
+    },
+    env,
+  );
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
   const segments = Array.isArray(data.segments)
@@ -2949,3 +2967,6 @@ async function readJson(request) {
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 }
+
+// Exported for the Node test harness; not part of the Worker entrypoint.
+export { chatAnywhereBases, transcribeWithChatAnywhere, transcribeWithGemini };

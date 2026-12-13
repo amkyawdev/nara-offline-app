@@ -549,10 +549,24 @@ class _RecapPageState extends State<RecapPage> {
               DropdownMenuItem<String>(
                   value: 'ondevice', child: Text('On-device (freococo)')),
               DropdownMenuItem<String>(
-                  value: 'cloud', child: Text('Whisper (cloud)')),
+                  value: 'cloud',
+                  child: Text('Whisper (cloud · key required)')),
             ],
             onChanged: c.busy ? null : c.setAsrEngine,
           ),
+          if (c.asrEngine == 'cloud') ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'Cloud ASR အတွက် premium ChatAnywhere key သို့မဟုတ် Gemini key '
+              'လိုပါသည်။ Key မရှိရင် On-device ASR ကို ရွေးပါ။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10.5,
+                height: 1.5,
+                color: p.muted,
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,

@@ -2,6 +2,12 @@
 // Telegram API calls are intercepted so the whole admin flow can be exercised.
 import { Miniflare } from 'miniflare';
 
+import {
+  chatAnywhereBases,
+  transcribeWithChatAnywhere,
+  transcribeWithGemini,
+} from './worker.js';
+
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -15,6 +21,48 @@ const MAIL_DOMAINS = new Map([
 ]);
 const tgCalls = [];
 const ADMIN = '7471069920';
+
+// 0. Provider helpers: the ChatAnywhere base must come from env and the ASR
+// request must actually reach it (regression: env was not passed).
+{
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(String(url));
+    return new Response(
+      JSON.stringify({ text: 'hi', segments: [{ start: 0, end: 1, text: 'hi' }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  };
+  try {
+    const bases = chatAnywhereBases({ CHATANYWHERE_BASE: 'https://mock.chatanywhere.test/' });
+    check('chatanywhere base honours CHATANYWHERE_BASE',
+      bases[0] === 'https://mock.chatanywhere.test', bases.join(','));
+
+    const asr = await transcribeWithChatAnywhere('AAAA', 'audio/wav', {
+      CHATANYWHERE_API_KEY: 'test',
+      CHATANYWHERE_BASE: 'https://mock.chatanywhere.test',
+    });
+    check('chatanywhere ASR reaches the configured host',
+      seen.some((url) => url.startsWith('https://mock.chatanywhere.test/v1/audio/transcriptions')),
+      seen.join(','));
+    check('chatanywhere ASR parses segments',
+      asr.segments.length === 1 && asr.segments[0].text === 'hi', JSON.stringify(asr));
+
+    globalThis.fetch = async () => new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: '{"segments":[{"start":0,"end":2,"text":"မင်္ဂလာပါ"}]}' }] } }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+    const gemini = await transcribeWithGemini('AAAA', 'audio/wav', 'gkey');
+    check('gemini ASR parses segments',
+      gemini.segments.length === 1 && gemini.segments[0].text === 'မင်္ဂလာပါ',
+      JSON.stringify(gemini));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
 
 const mf = new Miniflare({
   modules: true,
@@ -284,8 +332,8 @@ try {
     texts: ['Hello'],
   });
   json = await bodyOf(res);
-  check('translation needs the worker API key',
-    res.status === 503 && json.error === 'not_configured', json.error);
+  check('translation without provider keys reports upstream',
+    res.status === 502 && json.error === 'upstream', `${res.status} ${json.error}`);
 
   // 14. reject flow
   res = await post('/api/register', { email: 'second.person.2026@outlook.com', deviceId: 'dev-2' });
