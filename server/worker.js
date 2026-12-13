@@ -80,6 +80,7 @@ const ADMIN_COMMANDS = [
   ['payapprove', 'ငွေပေးချေမှု Approve — /payapprove USER_ID plan [amount]'],
   ['payreject', 'ငွေပေးချေမှု Reject — /payreject USER_ID'],
   ['expiry', 'သက်တမ်း ကြည့်ရန် — /expiry USER_ID'],
+  ['delete', 'User ဖျက်ရန် — /delete USER_ID'],
   ['myid', 'သင့် Chat ID ကြည့်ရန်'],
   ['cancel', 'လုပ်ဆောင်ချက် ပယ်ဖျက်'],
 ];
@@ -97,6 +98,7 @@ const ACTION_LABELS = {
   block: 'Block',
   unblock: 'Unblock',
   reset: 'Reset + Code အသစ်',
+  delete: 'Delete User (ဖျက်ရန်)',
 };
 
 const ACTION_STATUSES = {
@@ -106,6 +108,7 @@ const ACTION_STATUSES = {
   block: null,
   unblock: ['blocked'],
   reset: null,
+  delete: null,
 };
 
 const SESSION_TTL_MS = 10 * 60 * 1000;
@@ -1228,6 +1231,13 @@ async function handleTelegram(request, env, url) {
       return adminPayReject(env, chatId, args[0]);
     case 'expiry':
       return adminExpiry(env, chatId, args[0]);
+    case 'delete':
+    case 'del':
+      if (!args[0]) {
+        await startActionSession(env, chatId, 'delete');
+        return json({ ok: true });
+      }
+      return runAdminAction(env, chatId, 'delete', args[0]);
     case 'stats':
       await sendMessage(env, chatId, await statsText(env));
       return json({ ok: true });
@@ -1258,6 +1268,8 @@ function runAdminAction(env, chatId, action, ident, extra) {
       return adminUnblock(env, chatId, ident);
     case 'reset':
       return adminReset(env, chatId, ident);
+    case 'delete':
+      return adminDelete(env, chatId, ident);
     default:
       return json({ ok: true });
   }
@@ -1357,6 +1369,11 @@ async function findRegistration(env, ident) {
     return db.prepare('SELECT rowid AS user_id, * FROM registrations WHERE rowid = ?')
       .bind(Number(value)).first();
   }
+  if (value.includes('@')) {
+    return db.prepare(
+      'SELECT rowid AS user_id, * FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+    ).bind(normaliseEmail(value)).first();
+  }
   return db.prepare('SELECT rowid AS user_id, * FROM registrations WHERE id = ?')
     .bind(value).first();
 }
@@ -1455,6 +1472,11 @@ function formatDate(ms) {
   return new Date(Number(ms)).toLocaleString('en-GB', {
     timeZone: 'Asia/Yangon',
   });
+}
+
+function formatAmount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString('en-US') : String(value ?? '—');
 }
 
 function daysLeft(expiry) {
@@ -1909,6 +1931,31 @@ async function adminExpiry(env, chatId, ident) {
   return json({ ok: true });
 }
 
+async function adminDelete(env, chatId, ident) {
+  if (!ident) {
+    await sendMessage(env, chatId, usageText('delete'));
+    return json({ ok: true });
+  }
+  const row = await findRegistration(env, ident);
+  if (!row) {
+    await sendMessage(env, chatId, `USER_ID <code>${escapeHtml(ident)}</code> မတွေ့ပါ။`);
+    return json({ ok: true });
+  }
+  await dbOf(env).prepare('DELETE FROM registrations WHERE id = ?').bind(row.id).run();
+  await logEvent(env, 'user_delete', {
+    userId: row.user_id,
+    email: row.email,
+    actor: 'admin',
+    detail: `${row.status} · ${row.plan || '—'} · ${row.payment_status || 'none'}`,
+  });
+  await sendMessage(
+    env,
+    chatId,
+    `🗑 ဖျက်ပြီး — USER_ID <code>${row.user_id}</code> · <code>${escapeHtml(row.email)}</code>`,
+  );
+  return json({ ok: true });
+}
+
 async function paymentsText(env) {
   const rows = await dbOf(env).prepare(
     `SELECT rowid AS user_id, email, plan, amount, payment_username, payment_last6,
@@ -2281,8 +2328,11 @@ async function usersText(env, statusFilter) {
             : '')
         : '';
     const extra = [];
-    if (row.plan) extra.push(`plan ${escapeHtml(row.plan)}`);
-    if (row.amount) extra.push(`amount ${escapeHtml(String(row.amount))}`);
+    if (row.plan) extra.push(`plan ${escapeHtml(planLabel(row.plan))}`);
+    if (row.amount != null) extra.push(`💰 ${formatAmount(row.amount)} MMK`);
+    if (row.payment_status && row.payment_status !== 'none') {
+      extra.push(`pay ${escapeHtml(row.payment_status)}`);
+    }
     if (row.expiry_date) extra.push(`exp ${shortDate(row.expiry_date)}`);
     if (row.trial_expires) extra.push(`trial ${shortDate(row.trial_expires)}`);
     const meta = extra.length ? ` · ${extra.join(' · ')}` : '';
@@ -2334,7 +2384,7 @@ async function findUserText(env, query) {
     `Email: ${escapeHtml(row.email)}`,
     `State: ${planBadge(row)} · ${STATUS_LABELS[row.status] || row.status}`,
     `License: ${row.license ? `<code>${row.license}</code>` : '—'}`,
-    `Plan: ${row.plan ? escapeHtml(row.plan) : '—'}${row.amount ? ` · ${escapeHtml(String(row.amount))}` : ''}`,
+    `Plan: ${escapeHtml(planLabel(row.plan))}${row.amount != null ? ` · 💰 ${formatAmount(row.amount)} MMK` : ''}`,
     `Payment: ${row.payment_status || 'none'}${row.payment_token ? ' · token set' : ''}`,
     `Trial: ${row.trial_expires ? shortDate(row.trial_expires) : '—'}`,
     `Expiry: ${row.expiry_date ? shortDate(row.expiry_date) : '—'}`,
@@ -2415,6 +2465,7 @@ function usageText(command) {
       payapprove: '/payapprove USER_ID plan [amount]',
       payreject: '/payreject USER_ID',
       expiry: '/expiry USER_ID',
+      delete: '/delete USER_ID (သို့) /delete email',
     }[command] || `/${command} USER_ID`;
   return [
     `အသုံးပြုနည်း: <code>${usage}</code>`,
@@ -2443,6 +2494,7 @@ function helpText() {
     '/payapprove USER_ID plan [amount] — ငွေပေးချေမှု အတည်ပြု',
     '/payreject USER_ID — ငွေပေးချေမှု ပယ်ချ',
     '/expiry USER_ID — သက်တမ်း ကြည့်ရန်',
+    '/delete USER_ID — User ကို ဖျက်ရန် (email လည်း ရ)',
     '/stats — အနှစ်ချုပ်',
     '/logs — နောက်ဆုံး logs',
     '/myid — သင့် Chat ID',

@@ -585,6 +585,32 @@ try {
     json.status === 'expired' && json.subscriptionStatus === 'expired',
     JSON.stringify(json));
 
+  // 18d. payment amount in /users and /delete
+  reply = await adminCommand(`/payapprove ${secondUserId} 1m 12000`);
+  check('/payapprove accepts an amount',
+    reply.includes('12000') || reply.includes('12,000'), reply.slice(0, 120));
+
+  reply = await adminCommand('/users paid');
+  check('/users shows the payment amount',
+    reply.includes('12,000 MMK'), reply.slice(0, 200));
+
+  const throwawayId = 'delete-test-row';
+  await d1.prepare(
+    `INSERT INTO registrations (id, email, email_norm, status, created_at, updated_at, ip_hash, payment_status, subscription_status)
+     VALUES (?, ?, ?, 'pending', ?, ?, 'delete-test-ip', 'none', 'none')`,
+  ).bind(throwawayId, 'delete.me.2026@outlook.com', 'delete.me.2026@outlook.com', Date.now(), Date.now()).run();
+  const throwaway = await d1
+    .prepare('SELECT rowid AS user_id FROM registrations WHERE id = ?')
+    .bind(throwawayId)
+    .first();
+  reply = await adminCommand(`/delete ${throwaway.user_id}`);
+  check('/delete USER_ID removes the user', reply.includes('ဖျက်ပြီး'), reply.slice(0, 80));
+  const deleted = await d1
+    .prepare('SELECT rowid FROM registrations WHERE id = ?')
+    .bind(throwawayId)
+    .first();
+  check('deleted user is gone from D1', !deleted, JSON.stringify(deleted));
+
   // 18c. admin e-mail is unlimited
   res = await post('/api/register', {
     email: 'aung.thuyrain.at449@gmail.com',
