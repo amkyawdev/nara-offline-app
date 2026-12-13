@@ -618,6 +618,7 @@ class _RecapPageState extends State<RecapPage> {
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: c.autoRunning || c.busy ? null : c.runAutoPipeline,
+              style: _compactFilled(),
               icon: c.autoRunning
                   ? const SizedBox(
                       width: 16,
@@ -651,35 +652,14 @@ class _RecapPageState extends State<RecapPage> {
               myanmar: l.isMyanmar,
             ),
           ],
-          const SizedBox(height: 4),
-          Text(
-            'မူရင်းဘာသာ (English/အခြား) ဆိုရင် Whisper ကို ရွေးပါ · '
-            'မြန်မာစကားဆိုရင် Burmese ကို ရွေးပါ။',
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 9.5,
-              height: 1.4,
-              color: p.muted,
-            ),
-          ),
-          if (c.originalSrtPath != null) ...<Widget>[
-            const SizedBox(height: 4),
-            Text(
-              'မူရင်းဘာသာ SRT သိမ်းပြီး — Save Output မှာ ပါမယ်။',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10,
-                color: p.teal,
-              ),
-            ),
-          ],
           const SizedBox(height: 8),
           Row(
             children: <Widget>[
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: c.busy ? null : c.importSrt,
-                  icon: const Icon(Icons.subtitles_outlined, size: 15),
+                  style: _compactOutlined(),
+                  icon: const Icon(Icons.subtitles_outlined, size: 14),
                   label: Text(
                     c.srtName ?? l.importSrt,
                     maxLines: 1,
@@ -694,17 +674,29 @@ class _RecapPageState extends State<RecapPage> {
                       c.busy || c.videoUri == null || !_canExtractSubtitles
                           ? null
                           : c.extractEmbedded,
+                  style: _compactOutlined(),
                   icon: Icon(
                     _canExtractSubtitles
                         ? Icons.closed_caption_outlined
                         : Icons.lock_outline_rounded,
-                    size: 15,
+                    size: 14,
                   ),
                   label: const Text('Video CC'),
                 ),
               ),
             ],
           ),
+          if (c.originalSrtPath != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'မူရင်းဘာသာ SRT သိမ်းပြီး — Save Output မှာ ပါမယ်။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 9.5,
+                color: p.teal,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: <Widget>[
@@ -713,7 +705,7 @@ class _RecapPageState extends State<RecapPage> {
                   p: p,
                   icon: Icons.memory_rounded,
                   title: 'Burmese',
-                  subtitle: 'freococo · offline',
+                  subtitle: 'offline',
                   selected: c.asrEngine == 'ondevice',
                   onTap: c.busy ? null : () => c.setAsrEngine('ondevice'),
                 ),
@@ -724,7 +716,7 @@ class _RecapPageState extends State<RecapPage> {
                   p: p,
                   icon: Icons.graphic_eq_rounded,
                   title: 'Whisper',
-                  subtitle: 'Tiny · offline',
+                  subtitle: 'offline',
                   selected: c.asrEngine == 'whisper',
                   onTap: c.busy ? null : () => c.setAsrEngine('whisper'),
                 ),
@@ -733,36 +725,24 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(
                 child: _engineTile(
                   p: p,
-                  icon: Icons.cloud_outlined,
-                  title: 'Cloud',
-                  subtitle: 'Workers AI',
-                  selected: c.asrEngine == 'cloud',
-                  onTap: c.busy ? null : () => c.setAsrEngine('cloud'),
+                  icon: Icons.diamond_outlined,
+                  title: 'Gemini',
+                  subtitle: 'cloud',
+                  selected:
+                      c.asrEngine == 'gemini' || c.asrEngine == 'cloud',
+                  onTap: c.busy ? null : () => c.setAsrEngine('gemini'),
                 ),
               ),
             ],
           ),
-          if (c.asrEngine == 'whisper') ...<Widget>[
+          if (c.asrEngine == 'gemini' || c.asrEngine == 'cloud') ...<Widget>[
             const SizedBox(height: 4),
             Text(
-              'မူရင်းဘာသာ (English/အခြား) အတွက် Whisper Tiny · '
-              'မြန်မာစကားဆိုရင် Burmese ကို ရွေးပါ။',
+              'Gemini key ကို Settings မှာ ထည့်ပါ · Cloudflare worker ကနေ Gemini API ကို ခေါ်ပါမယ်။',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 9.5,
                 height: 1.4,
-                color: p.muted,
-              ),
-            ),
-          ],
-          if (c.asrEngine == 'cloud') ...<Widget>[
-            const SizedBox(height: 4),
-            Text(
-              'Cloud ASR က Workers AI Whisper ကို အရင်သုံးပါတယ် (key မလို)။',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10,
-                height: 1.45,
                 color: p.muted,
               ),
             ),
@@ -779,12 +759,13 @@ class _RecapPageState extends State<RecapPage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.record_voice_over_rounded, size: 18),
+              style: _compactFilled(),
               label: Text(
-                c.asrEngine == 'cloud'
-                    ? 'Transcribe (cloud)'
+                c.asrEngine == 'gemini' || c.asrEngine == 'cloud'
+                    ? 'Transcribe (Gemini)'
                     : c.asrEngine == 'whisper'
                         ? (c.whisperReady
-                            ? 'Transcribe (Whisper Tiny)'
+                            ? 'Transcribe (Whisper)'
                             : 'Download Whisper & transcribe')
                         : (c.asrReady
                             ? 'Transcribe (Burmese)'
@@ -827,6 +808,7 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _translateCard(NaraPalette p, L10n l) {
+    final bool gemini = c.translateEngine == 'gemini';
     return _Card(
       p: p,
       child: Column(
@@ -838,58 +820,10 @@ class _RecapPageState extends State<RecapPage> {
               if (c.translating)
                 _miniChip(p, l.translatingCues, p.gold)
               else if (c.geminiKey.isNotEmpty)
-                _miniChip(p, 'Gemini key ✓', p.teal),
+                _miniChip(p, 'Gemini ✓', p.teal),
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            'Auto Model = Nara worker · Gemini = your key · Google = free HTTP',
-            style: TextStyle(fontSize: 10.5, color: p.muted),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: <Widget>[
-              Icon(
-                c.translateReady
-                    ? Icons.offline_bolt_rounded
-                    : Icons.download_for_offline_outlined,
-                size: 15,
-                color: c.translateReady ? p.teal : p.gold,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  c.translateReady
-                      ? 'Offline NMT ✓ (English → Myanmar) — အလိုအလျောက် သုံးမယ်'
-                      : 'Offline NMT မရှိသေး — ~317 MB (English → Myanmar)',
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 9.5,
-                    height: 1.4,
-                    color: p.muted,
-                  ),
-                ),
-              ),
-              if (!c.translateReady && !c.translateDownloading)
-                TextButton(
-                  onPressed: c.downloadTranslateModels,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 30),
-                    textStyle: const TextStyle(fontSize: 10.5),
-                  ),
-                  child: const Text('Download'),
-                ),
-            ],
-          ),
-          if (c.translateDownloading) ...<Widget>[
-            const SizedBox(height: 4),
-            LinearProgressIndicator(
-              value: c.translateProgress == 0 ? null : c.translateProgress,
-              minHeight: 3,
-            ),
-          ],
-          const SizedBox(height: 8),
           Row(
             children: <Widget>[
               Expanded(
@@ -897,43 +831,43 @@ class _RecapPageState extends State<RecapPage> {
                   p: p,
                   icon: Icons.auto_awesome_rounded,
                   title: 'Auto Model',
-                  subtitle: 'Nara worker',
+                  subtitle: 'ChatAnywhere',
                   selected: c.translateEngine == 'auto',
                   onTap: c.cues.isEmpty || c.translating
                       ? null
                       : () => c.setTranslateEngine('auto'),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Expanded(
                 child: _engineTile(
                   p: p,
                   icon: Icons.diamond_outlined,
                   title: 'Gemini',
-                  subtitle: 'Your API key',
-                  selected: c.translateEngine == 'gemini',
+                  subtitle: 'API key',
+                  selected: gemini,
                   onTap: c.cues.isEmpty || c.translating
                       ? null
                       : () => c.setTranslateEngine('gemini'),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Expanded(
                 child: _engineTile(
                   p: p,
-                  icon: Icons.translate_rounded,
-                  title: 'Google',
-                  subtitle: 'Free HTTP',
-                  selected: c.translateEngine == 'google',
+                  icon: Icons.offline_bolt_rounded,
+                  title: 'Offline',
+                  subtitle: c.translateReady ? 'NMT ✓' : 'NMT',
+                  selected: c.translateEngine == 'offline',
                   onTap: c.cues.isEmpty || c.translating
                       ? null
-                      : () => c.setTranslateEngine('google'),
+                      : () => c.setTranslateEngine('offline'),
                 ),
               ),
             ],
           ),
           if (c.translateEngine == 'auto') ...<Widget>[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             _dropdown(
               p: p,
               label: l.translateModel,
@@ -963,44 +897,51 @@ class _RecapPageState extends State<RecapPage> {
                   : c.setTranslateModel,
             ),
           ],
-          if (c.translateEngine == 'gemini') ...<Widget>[
+          if (gemini) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              c.geminiKey.isEmpty
+                  ? 'Gemini key မရှိပါ — Settings → Gemini API key'
+                  : 'Gemini key → Cloudflare worker → Gemini API',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10,
+                height: 1.4,
+                color: p.gold,
+              ),
+            ),
+          ],
+          if (!c.translateReady && c.translateEngine == 'offline') ...<Widget>[
             const SizedBox(height: 6),
             Row(
               children: <Widget>[
-                Icon(
-                  c.geminiKey.isEmpty
-                      ? Icons.key_off_rounded
-                      : Icons.key_rounded,
-                  size: 15,
-                  color: c.geminiKey.isEmpty ? p.gold : p.teal,
-                ),
-                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    c.geminiKey.isEmpty
-                        ? 'Gemini key မရှိပါ — Settings → Gemini API key'
-                        : 'Gemini key ကို ဒီ device မှာ သိမ်းထားပါတယ်။',
+                    'Offline NMT မော်ဒယ် ~317 MB',
                     style: TextStyle(
                       fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      fontSize: 10.5,
-                      height: 1.45,
+                      fontSize: 10,
                       color: p.muted,
                     ),
                   ),
                 ),
+                TextButton(
+                  onPressed:
+                      c.translateDownloading ? null : c.downloadTranslateModels,
+                  style: _compactText(),
+                  child: Text(
+                    c.translateDownloading ? 'Downloading…' : 'Download',
+                  ),
+                ),
               ],
             ),
-          ],
-          if (c.translateEngine == 'google') ...<Widget>[
-            const SizedBox(height: 6),
-            Text(
-              'Google free HTTP ကို သုံးမယ် (key မလို)။',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10.5,
-                color: p.muted,
+            if (c.translateDownloading) ...<Widget>[
+              const SizedBox(height: 3),
+              LinearProgressIndicator(
+                value: c.translateProgress == 0 ? null : c.translateProgress,
+                minHeight: 3,
               ),
-            ),
+            ],
           ],
           const SizedBox(height: 8),
           SizedBox(
@@ -1009,13 +950,14 @@ class _RecapPageState extends State<RecapPage> {
               onPressed: c.busy || c.translating || c.cues.isEmpty
                   ? null
                   : c.translateCues,
+              style: _compactFilled(),
               icon: c.translating
                   ? const SizedBox(
-                      width: 16,
-                      height: 16,
+                      width: 14,
+                      height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.translate_rounded, size: 18),
+                  : const Icon(Icons.translate_rounded, size: 16),
               label: Text(
                 c.translating ? l.translatingCues : l.translateToBurmese,
               ),
@@ -1025,6 +967,24 @@ class _RecapPageState extends State<RecapPage> {
       ),
     );
   }
+
+  ButtonStyle _compactFilled() => FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(36),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      );
+
+  ButtonStyle _compactOutlined() => OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        textStyle: const TextStyle(fontSize: 11.5),
+      );
+
+  ButtonStyle _compactText() => TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: const Size(0, 30),
+        textStyle: const TextStyle(fontSize: 10.5),
+      );
 
   Widget _miniChip(NaraPalette p, String label, Color color) {
     return Container(
@@ -1056,26 +1016,26 @@ class _RecapPageState extends State<RecapPage> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
         decoration: BoxDecoration(
           color: selected ? p.goldSoft.withValues(alpha: 0.65) : p.cream,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(11),
           border: Border.all(
             color: selected ? p.gold : p.ink.withValues(alpha: 0.08),
-            width: selected ? 1.6 : 1,
+            width: selected ? 1.4 : 1,
           ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 18, color: selected ? p.teal : p.muted),
-            const SizedBox(height: 3),
+            Icon(icon, size: 15, color: selected ? p.teal : p.muted),
+            const SizedBox(height: 2),
             Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 9.5,
                 fontWeight: FontWeight.w700,
                 color: selected ? p.teal : p.ink,
               ),
@@ -1084,7 +1044,7 @@ class _RecapPageState extends State<RecapPage> {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 8.5, color: p.muted),
+              style: TextStyle(fontSize: 7.5, color: p.muted),
             ),
           ],
         ),

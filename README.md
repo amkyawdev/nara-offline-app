@@ -44,6 +44,14 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Simpler ASR and translation pickers (2.1.1)
+- ASR: **Burmese** (freococo, offline), **Whisper** (Tiny, offline) and
+  **Gemini** (cloud, Gemini only) — the generic "Cloud" tile is gone.
+- Translation: **Auto Model** (ChatAnywhere behind the Cloudflare worker),
+  **Gemini** (your key) and **Offline** (bundled EN→MY NMT). The Google HTTP
+  engine is removed, and each engine now uses only its own back end.
+- Smaller engine tiles, compact buttons and fewer helper lines on both cards.
+
 ### Stream copy export (2.1)
 - New **Stream Copy** switch on the Recap page cuts and joins the selected
   ranges with the NDK media muxer (`AMediaExtractor` + `AMediaMuxer`, C++ in

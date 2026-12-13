@@ -393,6 +393,11 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (translateEngine == 'offline' && !translateReady) {
+      error = 'Offline NMT မော်ဒယ် မရှိသေးပါ — Download နှိပ်ပါ။';
+      notifyListeners();
+      return;
+    }
     translating = true;
     error = null;
     notice = null;
@@ -488,12 +493,12 @@ class RecapController extends ChangeNotifier {
     asrStage = 'Preparing';
     notifyListeners();
     try {
-      if (asrEngine == 'cloud') {
+      if (asrEngine == 'gemini' || asrEngine == 'cloud') {
         final String? email = activation.email;
         final String? license = activation.license;
         if (email == null || email.isEmpty || license == null || license.isEmpty) {
           await quota.refund(QuotaFeature.subtitleExtract);
-          error = 'Cloud ASR အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
+          error = 'Gemini ASR အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
           return;
         }
         final Directory work =
@@ -503,12 +508,13 @@ class RecapController extends ChangeNotifier {
           asrStage = 'Extracting audio';
           notifyListeners();
           await engine.extractAudio(uri, wavPath);
-          asrStage = 'Transcribing with Whisper';
+          asrStage = 'Transcribing with Gemini';
           notifyListeners();
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
             license: license,
             wavPath: wavPath,
+            engine: 'gemini',
             geminiKey: geminiKey,
           );
           if (segments.isEmpty) {
@@ -529,7 +535,7 @@ class RecapController extends ChangeNotifier {
               .toList(growable: false);
           srtName = 'Whisper transcription';
           _selectCues();
-          notice = '${cues.length} cues transcribed with Whisper';
+          notice = '${cues.length} cues transcribed with Gemini';
           return;
         } finally {
           try {

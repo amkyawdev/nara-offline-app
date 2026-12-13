@@ -1,4 +1,7 @@
-/// Calls the Nara worker's Whisper/Gemini ASR endpoint.
+/// Calls the Nara worker's ASR endpoint.
+///
+/// The app never talks to Gemini directly: a user-supplied Gemini key is sent
+/// to the Cloudflare worker, which calls the Gemini API on the app's behalf.
 library;
 
 import 'dart:async';

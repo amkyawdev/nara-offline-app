@@ -1,4 +1,7 @@
-/// Calls the Nara worker's ChatAnywhere-backed subtitle translation endpoint.
+/// Calls the Nara worker's subtitle translation endpoint.
+///
+/// The Gemini engine is proxied by the Cloudflare worker as well: the key is
+/// forwarded to the worker, never used against the Gemini API from the app.
 library;
 
 import 'dart:async';
@@ -8,6 +11,24 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'package:nara_tts/features/auth/services/activation_api.dart';
+
+/// Which back ends a translation engine may use.
+class TranslationRoute {
+  const TranslationRoute({required this.offline, required this.cloud});
+
+  /// The bundled English → Myanmar ONNX model.
+  final bool offline;
+
+  /// The Nara worker (ChatAnywhere / Gemini).
+  final bool cloud;
+
+  /// `auto` is the ChatAnywhere model behind the Cloudflare worker, `gemini`
+  /// is Gemini only, and `offline` is the bundled NMT model only.
+  static TranslationRoute of(String engine) => switch (engine) {
+        'offline' => const TranslationRoute(offline: true, cloud: false),
+        _ => const TranslationRoute(offline: false, cloud: true),
+      };
+}
 
 class TranslationService {
   TranslationService({String? baseUrl})
@@ -25,8 +46,14 @@ class TranslationService {
     String engine = 'auto',
     String geminiKey = '',
   }) async {
-    final List<String>? offline = await _translateOffline(texts);
-    if (offline != null && offline.length == texts.length) return offline;
+    final TranslationRoute route = TranslationRoute.of(engine);
+    if (route.offline) {
+      final List<String>? offline = await _translateOffline(texts);
+      if (offline != null && offline.length == texts.length) return offline;
+    }
+    if (!route.cloud) {
+      throw StateError('Offline NMT မော်ဒယ် မရှိသေးပါ။ Download နှိပ်ပါ။');
+    }
     final HttpClient client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     try {
