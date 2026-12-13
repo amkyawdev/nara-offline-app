@@ -357,9 +357,13 @@ async function handleTranslate(request, env) {
     } else {
       errors.push('chatanywhere: not configured');
     }
-    if (translations.length !== texts.length && engine === 'auto' && env.GEMINI_API_KEY) {
+    if (
+      translations.length !== texts.length &&
+      engine === 'auto' &&
+      (geminiKey || env.GEMINI_API_KEY)
+    ) {
       try {
-        translations = await translateWithGemini(texts, geminiKey);
+        translations = await translateWithGemini(texts, geminiKey || env.GEMINI_API_KEY);
         usedEngine = 'gemini';
       } catch (error) {
         errors.push(`gemini: ${error}`);
@@ -2969,4 +2973,9 @@ function json(body, status = 200) {
 }
 
 // Exported for the Node test harness; not part of the Worker entrypoint.
-export { chatAnywhereBases, transcribeWithChatAnywhere, transcribeWithGemini };
+export {
+  chatAnywhereBases,
+  transcribeWithChatAnywhere,
+  transcribeWithGemini,
+  translateWithChatAnywhere,
+};

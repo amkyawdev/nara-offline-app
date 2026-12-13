@@ -558,7 +558,8 @@ class _RecapPageState extends State<RecapPage> {
             const SizedBox(height: 4),
             Text(
               'Cloud ASR အတွက် premium ChatAnywhere key သို့မဟုတ် Gemini key '
-              'လိုပါသည်။ Key မရှိရင် On-device ASR ကို ရွေးပါ။',
+              'လိုပါသည်။ (Free ChatAnywhere က Auto Model စာသားအတွက်ပဲ၊ အသံ '
+              'whisper မပါ။) Key မရှိရင် On-device ASR ကို ရွေးပါ။',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 10.5,

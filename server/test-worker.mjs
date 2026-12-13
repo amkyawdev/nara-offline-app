@@ -6,6 +6,7 @@ import {
   chatAnywhereBases,
   transcribeWithChatAnywhere,
   transcribeWithGemini,
+  translateWithChatAnywhere,
 } from './worker.js';
 
 const results = [];
@@ -59,6 +60,24 @@ const ADMIN = '7471069920';
     check('gemini ASR parses segments',
       gemini.segments.length === 1 && gemini.segments[0].text === 'မင်္ဂလာပါ',
       JSON.stringify(gemini));
+
+    globalThis.fetch = async (url) => {
+      seen.push(String(url));
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: '["မင်္ဂလာပါ"]' } }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+    const translated = await translateWithChatAnywhere(
+      ['Hello'],
+      { CHATANYWHERE_API_KEY: 'test', CHATANYWHERE_BASE: 'https://mock.chatanywhere.test' },
+      'gpt-5.4-mini',
+    );
+    check('chatanywhere translate reaches the configured host',
+      seen.some((url) => url.startsWith('https://mock.chatanywhere.test/v1/chat/completions')),
+      seen.join(','));
+    check('chatanywhere translate parses the array',
+      translated.length === 1 && translated[0] === 'မင်္ဂလာပါ', JSON.stringify(translated));
   } finally {
     globalThis.fetch = originalFetch;
   }
