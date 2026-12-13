@@ -653,8 +653,8 @@ class _RecapPageState extends State<RecapPage> {
           ],
           const SizedBox(height: 4),
           Text(
-            'မူရင်းဘာသာ (English/အခြား) ဆိုရင် Cloud ကို ရွေးပါ · '
-            'မြန်မာစကားဆိုရင် On-device ကို ရွေးပါ။',
+            'မူရင်းဘာသာ (English/အခြား) ဆိုရင် Whisper ကို ရွေးပါ · '
+            'မြန်မာစကားဆိုရင် Burmese ကို ရွေးပါ။',
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 9.5,
@@ -712,25 +712,49 @@ class _RecapPageState extends State<RecapPage> {
                 child: _engineTile(
                   p: p,
                   icon: Icons.memory_rounded,
-                  title: 'On-device',
-                  subtitle: 'Burmese speech · offline',
+                  title: 'Burmese',
+                  subtitle: 'freococo · offline',
                   selected: c.asrEngine == 'ondevice',
                   onTap: c.busy ? null : () => c.setAsrEngine('ondevice'),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.graphic_eq_rounded,
+                  title: 'Whisper',
+                  subtitle: 'Tiny · offline',
+                  selected: c.asrEngine == 'whisper',
+                  onTap: c.busy ? null : () => c.setAsrEngine('whisper'),
+                ),
+              ),
+              const SizedBox(width: 5),
               Expanded(
                 child: _engineTile(
                   p: p,
                   icon: Icons.cloud_outlined,
                   title: 'Cloud',
-                  subtitle: 'Multi-language · cloud',
+                  subtitle: 'Workers AI',
                   selected: c.asrEngine == 'cloud',
                   onTap: c.busy ? null : () => c.setAsrEngine('cloud'),
                 ),
               ),
             ],
           ),
+          if (c.asrEngine == 'whisper') ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'မူရင်းဘာသာ (English/အခြား) အတွက် Whisper Tiny · '
+              'မြန်မာစကားဆိုရင် Burmese ကို ရွေးပါ။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 9.5,
+                height: 1.4,
+                color: p.muted,
+              ),
+            ),
+          ],
           if (c.asrEngine == 'cloud') ...<Widget>[
             const SizedBox(height: 4),
             Text(
@@ -758,9 +782,13 @@ class _RecapPageState extends State<RecapPage> {
               label: Text(
                 c.asrEngine == 'cloud'
                     ? 'Transcribe (cloud)'
-                    : (c.asrReady
-                        ? 'Transcribe on-device'
-                        : 'Download model & transcribe'),
+                    : c.asrEngine == 'whisper'
+                        ? (c.whisperReady
+                            ? 'Transcribe (Whisper Tiny)'
+                            : 'Download Whisper & transcribe')
+                        : (c.asrReady
+                            ? 'Transcribe (Burmese)'
+                            : 'Download model & transcribe'),
               ),
             ),
           ),

@@ -77,6 +77,8 @@ android {
 dependencies {
     // On-device inference for the Nara Mini v1 encoder/decoder graphs.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // Mixed-radix FFT for the Whisper 400-point mel front end.
+    implementation("com.github.wendykierp:JTransforms:3.1")
     implementation("androidx.core:core-ktx:1.13.1")
     // Media3 ExoPlayer handles 24 kHz WAV/MP3 files reliably.
     implementation("androidx.media3:media3-exoplayer:1.10.1")

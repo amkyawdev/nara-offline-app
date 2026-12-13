@@ -119,6 +119,7 @@ class RecapController extends ChangeNotifier {
   final TranslationService _translation = TranslationService();
   final AsrService _asr = AsrService();
   bool asrReady = false;
+  bool whisperReady = false;
   bool asrDownloading = false;
   double asrProgress = 0;
   String asrStage = '';
@@ -208,6 +209,8 @@ class RecapController extends ChangeNotifier {
       }
       final AsrStatus status = await engine.asrStatus();
       asrReady = status.ready;
+      final AsrStatus whisper = await engine.whisperStatus();
+      whisperReady = whisper.ready;
       _subscription ??= engine.events.listen(_onEvent);
     } on Object catch (exception) {
       error = 'Recap catalog ဖတ်၍ မရပါ - $exception';
@@ -490,6 +493,43 @@ class RecapController extends ChangeNotifier {
             await work.delete(recursive: true);
           } catch (_) {}
         }
+      }
+      if (asrEngine == 'whisper') {
+        if (!whisperReady) {
+          asrDownloading = true;
+          asrStage = 'Downloading Whisper Tiny';
+          notifyListeners();
+          final AsrStatus status = await engine.downloadWhisperModels();
+          whisperReady = status.ready;
+          asrDownloading = false;
+          if (!whisperReady) {
+            await quota.refund(QuotaFeature.subtitleExtract);
+            error = 'Whisper Tiny မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
+            return;
+          }
+        }
+        final List<EmbeddedSubtitle> found =
+            await engine.transcribeVideo(uri, engine: 'whisper');
+        if (found.isEmpty) {
+          await quota.refund(QuotaFeature.subtitleExtract);
+          error = 'Whisper Tiny က စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+          return;
+        }
+        cues = found
+            .asMap()
+            .entries
+            .map((MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
+                  index: entry.key + 1,
+                  startMs: entry.value.startMs,
+                  endMs: entry.value.endMs,
+                  text: entry.value.text,
+                  gender: entry.value.gender,
+                ))
+            .toList(growable: false);
+        srtName = 'Whisper Tiny';
+        _selectCues();
+        notice = '${cues.length} cues transcribed with Whisper Tiny';
+        return;
       }
       if (!asrReady) {
         asrDownloading = true;

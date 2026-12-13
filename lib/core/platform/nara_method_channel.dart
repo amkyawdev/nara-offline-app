@@ -548,6 +548,18 @@ class NaraEngine {
     return AsrStatus.fromMap(raw ?? const <Object?, Object?>{});
   }
 
+  Future<AsrStatus> whisperStatus() async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>('whisperStatus');
+    return AsrStatus(ready: raw?['ready'] == true);
+  }
+
+  Future<AsrStatus> downloadWhisperModels() async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>('downloadWhisperModels');
+    return AsrStatus(ready: raw?['ready'] == true);
+  }
+
   Future<AsrStatus> downloadAsrModels() async {
     final Map<Object?, Object?>? raw =
         await _channel.invokeMethod<Map<Object?, Object?>>('downloadAsrModels');
@@ -555,10 +567,13 @@ class NaraEngine {
   }
 
   /// Transcribe the video's audio track on-device (Burmese ASR).
-  Future<List<EmbeddedSubtitle>> transcribeVideo(String videoUri) async {
+  Future<List<EmbeddedSubtitle>> transcribeVideo(
+    String videoUri, {
+    String engine = 'ondevice',
+  }) async {
     final List<Object?>? raw = await _channel.invokeListMethod<Object?>(
       'transcribeVideo',
-      <String, Object?>{'videoUri': videoUri},
+      <String, Object?>{'videoUri': videoUri, 'engine': engine},
     );
     return (raw ?? const <Object?>[])
         .whereType<Map<Object?, Object?>>()
