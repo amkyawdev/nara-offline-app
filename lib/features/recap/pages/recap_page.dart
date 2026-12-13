@@ -846,6 +846,49 @@ class _RecapPageState extends State<RecapPage> {
             'Auto Model = Nara worker · Gemini = your key · Google = free HTTP',
             style: TextStyle(fontSize: 10.5, color: p.muted),
           ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              Icon(
+                c.translateReady
+                    ? Icons.offline_bolt_rounded
+                    : Icons.download_for_offline_outlined,
+                size: 15,
+                color: c.translateReady ? p.teal : p.gold,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  c.translateReady
+                      ? 'Offline NMT ✓ (English → Myanmar) — အလိုအလျောက် သုံးမယ်'
+                      : 'Offline NMT မရှိသေး — ~317 MB (English → Myanmar)',
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 9.5,
+                    height: 1.4,
+                    color: p.muted,
+                  ),
+                ),
+              ),
+              if (!c.translateReady && !c.translateDownloading)
+                TextButton(
+                  onPressed: c.downloadTranslateModels,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 30),
+                    textStyle: const TextStyle(fontSize: 10.5),
+                  ),
+                  child: const Text('Download'),
+                ),
+            ],
+          ),
+          if (c.translateDownloading) ...<Widget>[
+            const SizedBox(height: 4),
+            LinearProgressIndicator(
+              value: c.translateProgress == 0 ? null : c.translateProgress,
+              minHeight: 3,
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: <Widget>[

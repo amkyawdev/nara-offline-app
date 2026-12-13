@@ -560,6 +560,18 @@ class NaraEngine {
     return AsrStatus(ready: raw?['ready'] == true);
   }
 
+  Future<AsrStatus> translateStatus() async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>('translateStatus');
+    return AsrStatus(ready: raw?['ready'] == true);
+  }
+
+  Future<AsrStatus> downloadTranslateModels() async {
+    final Map<Object?, Object?>? raw = await _channel
+        .invokeMethod<Map<Object?, Object?>>('downloadTranslateModels');
+    return AsrStatus(ready: raw?['ready'] == true);
+  }
+
   Future<AsrStatus> downloadAsrModels() async {
     final Map<Object?, Object?>? raw =
         await _channel.invokeMethod<Map<Object?, Object?>>('downloadAsrModels');

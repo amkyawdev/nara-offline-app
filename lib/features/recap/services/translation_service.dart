@@ -69,6 +69,10 @@ class TranslationService {
   static const MethodChannel _engine = MethodChannel('com.myanmar.tts/engine');
 
   Future<List<String>?> _translateOffline(List<String> texts) async {
+    // The offline model is English → Myanmar; skip other source languages.
+    final int letters = texts.join().replaceAll(RegExp(r'[^A-Za-z]'), '').length;
+    final int total = texts.join().replaceAll(RegExp(r'\s'), '').length;
+    if (total == 0 || letters < total * 0.6) return null;
     try {
       final List<Object?>? raw =
           await _engine.invokeListMethod<Object?>('translateOffline', <String, Object?>{

@@ -120,6 +120,9 @@ class RecapController extends ChangeNotifier {
   final AsrService _asr = AsrService();
   bool asrReady = false;
   bool whisperReady = false;
+  bool translateReady = false;
+  bool translateDownloading = false;
+  double translateProgress = 0;
   bool asrDownloading = false;
   double asrProgress = 0;
   String asrStage = '';
@@ -211,6 +214,8 @@ class RecapController extends ChangeNotifier {
       asrReady = status.ready;
       final AsrStatus whisper = await engine.whisperStatus();
       whisperReady = whisper.ready;
+      final AsrStatus offline = await engine.translateStatus();
+      translateReady = offline.ready;
       _subscription ??= engine.events.listen(_onEvent);
     } on Object catch (exception) {
       error = 'Recap catalog ဖတ်၍ မရပါ - $exception';
@@ -237,6 +242,12 @@ class RecapController extends ChangeNotifier {
       final int percent = (event.index ?? 0).clamp(0, 100);
       asrProgress = percent / 100;
       asrStage = event.message ?? '';
+      notifyListeners();
+    } else if (event.type == 'translateDownload') {
+      translateDownloading = true;
+      final int total = event.bytesTotal ?? 0;
+      final int done = event.done ?? 0;
+      translateProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0;
       notifyListeners();
     }
   }
@@ -366,6 +377,13 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final RegExp myanmar = RegExp(r'[\u1000-\u109F]');
+    final int already = cues.where((SrtCue cue) => myanmar.hasMatch(cue.text)).length;
+    if (already >= (cues.length * 0.6).ceil()) {
+      notice = 'စာသားတွေ မြန်မာဘာသာ ဖြစ်နေပြီ — ဘာသာပြန် မလိုပါ။';
+      notifyListeners();
+      return;
+    }
     if (translating || busy) return;
     if (translateEngine == 'gemini' && geminiKey.isEmpty) {
       error = 'Gemini အတွက် Settings မှာ API key ထည့်ပါ။';
@@ -414,6 +432,28 @@ class RecapController extends ChangeNotifier {
       error = 'ဘာသာပြန်၍ မရပါ - $exception';
     } finally {
       translating = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> downloadTranslateModels() async {
+    if (translateDownloading) return;
+    translateDownloading = true;
+    translateProgress = 0;
+    error = null;
+    notifyListeners();
+    try {
+      final AsrStatus status = await engine.downloadTranslateModels();
+      translateReady = status.ready;
+      if (!translateReady) {
+        error = 'Offline NMT မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။';
+      } else {
+        notice = 'Offline NMT အဆင်သင့် — English → Myanmar';
+      }
+    } on Object catch (exception) {
+      error = 'Offline NMT ဒေါင်းလုပ် မရပါ - $exception';
+    } finally {
+      translateDownloading = false;
       notifyListeners();
     }
   }

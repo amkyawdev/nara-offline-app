@@ -134,6 +134,40 @@ class NaraEngine(private val context: Context) :
         ),
     )
     @Volatile private var whisperEngine: WhisperTinyEngine? = null
+    private val translateModelStore = CloneModelStore(
+        File(context.filesDir, "translate_models"),
+        "freococo/MyanmarTranslator-210M-Pro",
+        listOf(
+            CloneModelStore.FileSpec(
+                "encoder_int8.onnx",
+                122_293_711L,
+                "a81caedf7271035e39b7fa4095bfa36a64b99475886c8cf9a39f741e3f6ad68a",
+            ),
+            CloneModelStore.FileSpec(
+                "decoder_int8.onnx",
+                192_289_110L,
+                "04da58b4d95b6566ce278e6b09bb90312b56d56d80ceb06cd541755f997309a2",
+            ),
+            CloneModelStore.FileSpec(
+                "tokenizer.model",
+                2_210_735L,
+                "abb0486c9edaaf32ee5b10074db0077263407d1fe4006c74ad2c6261285b6403",
+            ),
+            CloneModelStore.FileSpec(
+                "config.json",
+                857L,
+                "5fd6d2b6c531397f0efb7324330dcd46630916a00344a5695ad4b589ad6b153f",
+            ),
+        ),
+        baseUrls = listOf(
+            "https://github.com/amkyawdev/nara-offline-app/releases/download/myanmar-nmt-models-v1",
+        ),
+    )
+    @Volatile private var translationManager: TranslationManager? = null
+    private val translateIdle = Runnable {
+        runCatching { translationManager?.close() }
+        translationManager = null
+    }
     private val sceneDetector = SceneDetector(context)
     private val recapRenderer = RecapRenderer(context)
     @Volatile private var toneColorEngine: ToneColorEngine? = null
@@ -517,11 +551,34 @@ class NaraEngine(private val context: Context) :
                     }
                 }
             }
+            "translateStatus" -> result.success(
+                mapOf("ready" to translateModelStore.isReady()),
+            )
+            "downloadTranslateModels" -> async(result) {
+                translateModelStore.ensure { file, done, total ->
+                    emit(
+                        mapOf(
+                            "type" to "translateDownload",
+                            "file" to file,
+                            "done" to done,
+                            "total" to total,
+                        ),
+                    )
+                }
+                mapOf("ready" to translateModelStore.isReady())
+            }
             "translateOffline" -> {
                 val texts = call.argument<List<String>>("texts") ?: emptyList()
                 async(result) {
-                    TranslationManager(File(context.filesDir, "translate_models"))
-                        .translateOffline(texts)
+                    main.removeCallbacks(translateIdle)
+                    val manager = translationManager ?: TranslationManager(
+                        translateModelStore.dir,
+                    ).also { translationManager = it }
+                    try {
+                        manager.translateOffline(texts)
+                    } finally {
+                        main.postDelayed(translateIdle, 90_000)
+                    }
                 }
             }
             "extractAudio" -> {
@@ -1677,6 +1734,9 @@ class NaraEngine(private val context: Context) :
         runCatching { movieWorker.close() }
         runCatching { whisperEngine?.close() }
         whisperEngine = null
+        main.removeCallbacks(translateIdle)
+        runCatching { translationManager?.close() }
+        translationManager = null
         executor.shutdown()
     }
 
