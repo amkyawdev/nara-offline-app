@@ -109,6 +109,9 @@ class RecapController extends ChangeNotifier {
   double renderProgress = 0;
   String renderStage = '';
   bool translating = false;
+  bool autoRunning = false;
+  String autoStage = '';
+  String? originalSrtPath;
   String translateModel = 'gpt-5.4-mini';
   String translateEngine = 'auto';
   String asrEngine = 'ondevice';
@@ -371,14 +374,26 @@ class RecapController extends ChangeNotifier {
     notice = null;
     notifyListeners();
     try {
-      final List<String> translated = await _translation.translate(
-        email: email,
-        license: license,
-        texts: cues.map((SrtCue cue) => cue.text).toList(growable: false),
-        model: translateModel,
-        engine: translateEngine,
-        geminiKey: geminiKey,
-      );
+      final List<String> translated = <String>[];
+      const int batchSize = 20;
+      for (int start = 0; start < cues.length; start += batchSize) {
+        final int end = (start + batchSize).clamp(0, cues.length);
+        final List<SrtCue> batch = cues.sublist(start, end);
+        final List<String> part = await _translation.translate(
+          email: email,
+          license: license,
+          texts: batch.map((SrtCue cue) => cue.text).toList(growable: false),
+          model: translateModel,
+          engine: translateEngine,
+          geminiKey: geminiKey,
+        );
+        if (part.length != batch.length) {
+          throw StateError('ဘာသာပြန် တုံ့ပြန်မှု မမှန်ပါ။');
+        }
+        translated.addAll(part);
+        notice = 'ဘာသာပြန် $end / ${cues.length}';
+        notifyListeners();
+      }
       cues = cues
           .asMap()
           .entries
@@ -1336,6 +1351,79 @@ class RecapController extends ChangeNotifier {
     }
   }
 
+  /// One tap: original-language ASR → original SRT → Myanmar translation → TTS.
+  Future<void> runAutoPipeline() async {
+    if (autoRunning || busy || translating) return;
+    if (videoUri == null) {
+      error = 'ဗီဒီယို ဖိုင် အရင်ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
+    if (narrationEnabled && !studio.hasVoice) {
+      error = 'Narration အတွက် TTS အသံ pack တစ်ခု အရင်ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
+    autoRunning = true;
+    error = null;
+    notice = null;
+    autoStage = '1/4 မူရင်းအသံမှ စာသားထုတ်';
+    notifyListeners();
+    try {
+      await transcribeAudio();
+      if (cues.isEmpty || error != null) return;
+      autoStage = '2/4 မူရင်း SRT သိမ်း';
+      notifyListeners();
+      originalSrtPath = await _writeCuesSrt(cues, 'original');
+      autoStage = '3/4 မြန်မာဘာသာပြန်';
+      notifyListeners();
+      await translateCues();
+      if (translating || error != null) return;
+      autoStage = '4/4 မြန်မာ TTS နဲ့ render';
+      notifyListeners();
+      await generate();
+    } finally {
+      autoRunning = false;
+      autoStage = '';
+      notifyListeners();
+    }
+  }
+
+  Future<String?> _writeCuesSrt(List<SrtCue> cues, String tag) async {
+    try {
+      final String dir = await engine.filesDir();
+      final int stamp = DateTime.now().millisecondsSinceEpoch;
+      final File file = File('$dir/exports/recap-$stamp-$tag.srt');
+      await file.parent.create(recursive: true);
+      final StringBuffer buffer = StringBuffer();
+      for (int index = 0; index < cues.length; index++) {
+        final SrtCue cue = cues[index];
+        buffer.writeln('${index + 1}');
+        buffer.writeln(
+          '${_srtClock(cue.startMs)} --> ${_srtClock(cue.endMs)}',
+        );
+        buffer.writeln(cue.text);
+        buffer.writeln();
+      }
+      await file.writeAsString(buffer.toString());
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _srtClock(int ms) {
+    final int safe = ms.clamp(0, 1 << 30);
+    final int hours = safe ~/ 3600000;
+    final int minutes = (safe ~/ 60000) % 60;
+    final int seconds = (safe ~/ 1000) % 60;
+    final int millis = safe % 1000;
+    return '${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')},'
+        '${millis.toString().padLeft(3, '0')}';
+  }
+
   Future<void> cancelRender() async {
     await engine.cancelRecap();
     notice = 'Recap ရပ်လိုက်ပါပြီ';
@@ -1498,6 +1586,14 @@ class RecapController extends ChangeNotifier {
         path: srt,
         displayName: 'zero-recap-$stamp.${subtitleFormat.extension}',
         mimeType: subtitleFormat.mimeType,
+      ));
+    }
+    final String? original = originalSrtPath;
+    if (original != null) {
+      saved.add(await engine.saveToDownloads(
+        path: original,
+        displayName: 'zero-recap-$stamp-original.srt',
+        mimeType: 'application/x-subrip',
       ));
     }
     final String? job = jobPath;

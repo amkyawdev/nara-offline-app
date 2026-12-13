@@ -116,6 +116,15 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
+  double get _autoProgress {
+    final String stage = c.autoStage;
+    if (stage.startsWith('1')) return 0.20;
+    if (stage.startsWith('2')) return 0.40;
+    if (stage.startsWith('3')) return 0.62;
+    if (stage.startsWith('4')) return 0.85;
+    return 0.10;
+  }
+
   String _duration(int ms) {
     final int seconds = (ms / 1000).round();
     final int minutes = seconds ~/ 60;
@@ -604,6 +613,66 @@ class _RecapPageState extends State<RecapPage> {
               color: p.muted,
             ),
           ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: c.autoRunning || c.busy ? null : c.runAutoPipeline,
+              icon: c.autoRunning
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.auto_mode_rounded, size: 18),
+              label: Text(
+                c.autoRunning
+                    ? c.autoStage
+                    : 'Auto: Audio → SRT → Myanmar → TTS',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          if (c.autoRunning) ...<Widget>[
+            const SizedBox(height: 6),
+            const LinearProgressIndicator(minHeight: 3),
+            const SizedBox(height: 8),
+            _ProcessingScript(
+              stages: const <String>[
+                'Movie ကနေ အသံထုတ်နေတယ်',
+                'မူရင်းဘာသာနဲ့ စာသားထုတ်နေတယ်',
+                'မူရင်း SRT ရေးနေတယ်',
+                'မြန်မာလို ဘာသာပြန်နေတယ်',
+                'မြန်မာ TTS ထုတ်နေတယ်',
+                'Recap ကို render လုပ်နေတယ်',
+              ],
+              stage: c.autoStage,
+              progress: _autoProgress,
+              myanmar: l.isMyanmar,
+            ),
+          ],
+          const SizedBox(height: 4),
+          Text(
+            'မူရင်းဘာသာ (English/အခြား) ဆိုရင် Cloud ကို ရွေးပါ · '
+            'မြန်မာစကားဆိုရင် On-device ကို ရွေးပါ။',
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 9.5,
+              height: 1.4,
+              color: p.muted,
+            ),
+          ),
+          if (c.originalSrtPath != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'မူရင်းဘာသာ SRT သိမ်းပြီး — Save Output မှာ ပါမယ်။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10,
+                color: p.teal,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: <Widget>[
