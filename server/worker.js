@@ -2152,6 +2152,7 @@ async function adminUpdate(env, chatId, arg) {
   const payload = {
     enabled: true,
     url: value,
+    version: versionFromUrl(value),
     message: 'App အသစ် ထွက်ပါပြီ။ ဆက်သုံးရန် Update လုပ်ပါ။',
     updatedAt: Date.now(),
   };
@@ -2164,6 +2165,11 @@ async function adminUpdate(env, chatId, arg) {
   return json({ ok: true });
 }
 
+function versionFromUrl(url) {
+  const match = String(url || '').match(/v?(\d+\.\d+\.\d+)/i);
+  return match ? match[1] : '';
+}
+
 async function handleAppUpdate(env) {
   const raw = await env.NARA_KV.get('app:update');
   if (!raw) return json({ ok: true, enabled: false });
@@ -2173,6 +2179,7 @@ async function handleAppUpdate(env) {
       ok: true,
       enabled: data.enabled === true && Boolean(data.url),
       url: data.url || '',
+      version: data.version || versionFromUrl(data.url),
       message: data.message || '',
       updatedAt: data.updatedAt || null,
     });
@@ -3046,4 +3053,5 @@ export {
   transcribeWithGemini,
   transcribeWithWorkersAi,
   translateWithChatAnywhere,
+  versionFromUrl,
 };

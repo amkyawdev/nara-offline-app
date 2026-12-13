@@ -8,6 +8,7 @@ import {
   transcribeWithGemini,
   transcribeWithWorkersAi,
   translateWithChatAnywhere,
+  versionFromUrl,
 } from './worker.js';
 
 const results = [];
@@ -61,6 +62,13 @@ const ADMIN = '7471069920';
     check('gemini ASR parses segments',
       gemini.segments.length === 1 && gemini.segments[0].text === 'မင်္ဂလာပါ',
       JSON.stringify(gemini));
+
+    check('update version is read from the release URL',
+      versionFromUrl('https://github.com/x/y/releases/download/v2.0.6-recap-update/app.apk') === '2.0.6',
+      versionFromUrl('https://github.com/x/y/releases/download/v2.0.6-recap-update/app.apk'));
+    check('update version is empty when the URL has none',
+      versionFromUrl('https://example.com/app.apk') === '',
+      versionFromUrl('https://example.com/app.apk'));
 
     const aiResult = await transcribeWithWorkersAi('AAAA', 'audio/wav', {
       AI: {

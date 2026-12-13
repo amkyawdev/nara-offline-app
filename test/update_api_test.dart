@@ -15,6 +15,7 @@ void main() {
         'enabled': true,
         'url': 'https://example.com/nara.apk',
         'message': 'new version',
+        'version': '2.0.6',
       }));
       await request.response.close();
     });
@@ -24,6 +25,7 @@ void main() {
     expect(update.enabled, isTrue);
     expect(update.url, 'https://example.com/nara.apk');
     expect(update.message, 'new version');
+    expect(update.version, '2.0.6');
     await server.close(force: true);
   });
 

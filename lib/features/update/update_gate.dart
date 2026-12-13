@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/auth/services/activation_api.dart';
+import 'package:nara_tts/features/update/version_check.dart';
 
 /// Blocks the whole app while the admin has published a new version.
 class AppUpdateGate extends StatefulWidget {
@@ -53,6 +55,12 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     final AppUpdate update = await widget.activation.checkUpdate();
     if (!mounted) return;
     if (update.enabled && update.url.isNotEmpty) {
+      // The admin's link stays on until they turn it off. Users who already
+      // installed that version must not be blocked again.
+      if (isVersionAtLeast(kAppVersion, update.version)) {
+        if (_update.enabled) setState(() => _update = AppUpdate.none);
+        return;
+      }
       if (!_update.enabled || _update.url != update.url) {
         setState(() => _update = update);
       }
@@ -114,6 +122,13 @@ class _UpdateScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (update.version.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      'လက်ရှိ ${kAppVersion} · အသစ် ${update.version}',
+                      style: TextStyle(fontSize: 11, color: p.muted),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Text(
                     update.message.isEmpty

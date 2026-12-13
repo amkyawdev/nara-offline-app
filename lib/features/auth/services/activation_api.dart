@@ -100,13 +100,19 @@ class ApiResult {
 }
 
 class AppUpdate {
-  const AppUpdate({required this.enabled, this.url = '', this.message = ''});
+  const AppUpdate({
+    required this.enabled,
+    this.url = '',
+    this.message = '',
+    this.version = '',
+  });
 
   static const AppUpdate none = AppUpdate(enabled: false);
 
   final bool enabled;
   final String url;
   final String message;
+  final String version;
 }
 
 class ActivationApi {
@@ -179,6 +185,7 @@ class ActivationApi {
         enabled: map['enabled'] == true,
         url: '${map['url'] ?? ''}',
         message: '${map['message'] ?? ''}',
+        version: '${map['version'] ?? ''}',
       );
     } catch (_) {
       client.close(force: true);
