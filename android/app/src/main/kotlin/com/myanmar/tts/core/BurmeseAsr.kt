@@ -42,10 +42,19 @@ class BurmeseAsr(private val context: Context) {
                 setInterOpNumThreads(1)
                 setMemoryPatternOptimization(true)
             }
-            val created = ortEnv.createSession(
-                File(modelDir, "freococo.onnx").absolutePath,
-                options,
-            )
+            val modelPath = File(modelDir, "freococo.onnx").absolutePath
+            val created = try {
+                ortEnv.createSession(modelPath, options)
+            } catch (error: Throwable) {
+                // Some low-memory phones reject the optimized arena; retry lean.
+                val basic = OrtSession.SessionOptions().apply {
+                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+                    setIntraOpNumThreads(1)
+                    setInterOpNumThreads(1)
+                    setMemoryPatternOptimization(false)
+                }
+                ortEnv.createSession(modelPath, basic)
+            }
             runCatching { session?.close() }
             session = created
             sessionDir = modelDir
