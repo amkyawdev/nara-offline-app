@@ -281,6 +281,8 @@ class _RecapPageState extends State<RecapPage> {
           _srtCard(p, l),
           const SizedBox(height: 12),
           _subtitleQuickCard(p, l),
+          const SizedBox(height: 12),
+          _titleTextCard(p, l),
         ];
     }
   }
@@ -1704,8 +1706,8 @@ class _RecapPageState extends State<RecapPage> {
           onTap: c.busy ? null : () => c.setFont(f.id),
           borderRadius: BorderRadius.circular(9),
           child: Container(
-            width: 82,
-            height: 38,
+            width: 64,
+            height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
@@ -1721,8 +1723,8 @@ class _RecapPageState extends State<RecapPage> {
               overflow: TextOverflow.clip,
               style: TextStyle(
                 fontFamily: f.family,
-                fontSize: 15,
-                height: 1.2,
+                fontSize: 12,
+                height: 1.15,
                 color: p.ink,
               ),
             ),
@@ -1750,8 +1752,8 @@ class _RecapPageState extends State<RecapPage> {
 
   Widget _transitionCards(NaraPalette p, L10n l) {
     return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: 5,
+      runSpacing: 5,
       children: _transitionOptions(l)
           .map((MapEntry<String, String> option) => _TransitionCard(
                 palette: p,
@@ -1766,6 +1768,32 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
+  Widget _titleTextCard(NaraPalette p, L10n l) {
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _title(l, l.recapTitleLabel),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _titleCtrl,
+            focusNode: _titleFocus,
+            enabled: !c.busy,
+            onChanged: c.setTitle,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              hintText: l.recapTitleLabel,
+              isDense: true,
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _styleCard(NaraPalette p, L10n l) {
     return _Card(
       p: p,
@@ -1773,20 +1801,39 @@ class _RecapPageState extends State<RecapPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           _title(l, l.styleOptions),
-          const SizedBox(height: 12),
-          Text(
-            l.subtitleFont,
-            style: TextStyle(fontSize: 11, color: p.muted),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l.subtitleFont,
+                      style: TextStyle(fontSize: 10, color: p.muted),
+                    ),
+                    const SizedBox(height: 5),
+                    _fontPicker(p),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l.textTransitions,
+                      style: TextStyle(fontSize: 10, color: p.muted),
+                    ),
+                    const SizedBox(height: 5),
+                    _transitionCards(p, l),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          _fontPicker(p),
-          const SizedBox(height: 12),
-          Text(
-            l.textTransitions,
-            style: TextStyle(fontSize: 11, color: p.muted),
-          ),
-          const SizedBox(height: 6),
-          _transitionCards(p, l),
           const SizedBox(height: 10),
           _dropdown(
             p: p,
@@ -1807,18 +1854,6 @@ class _RecapPageState extends State<RecapPage> {
             style: TextStyle(fontSize: 11, color: p.muted),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _titleCtrl,
-            focusNode: _titleFocus,
-            enabled: !c.busy,
-            onChanged: c.setTitle,
-            decoration: InputDecoration(
-              labelText: l.recapTitleLabel,
-              isDense: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-          const SizedBox(height: 10),
           TextField(
             controller: _watermarkCtrl,
             focusNode: _watermarkFocus,
@@ -2526,7 +2561,7 @@ class _TransitionCardState extends State<_TransitionCard>
       maxLines: 1,
       overflow: TextOverflow.clip,
       style: TextStyle(
-        fontSize: 10,
+        fontSize: 8,
         fontWeight: FontWeight.w700,
         color: color,
       ),
@@ -2594,13 +2629,13 @@ class _TransitionCardState extends State<_TransitionCard>
           _play();
         },
         child: Container(
-          width: 96,
-          height: 44,
+          width: 64,
+          height: 32,
           clipBehavior: Clip.antiAlias,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: on ? p.teal : p.muted.withValues(alpha: 0.25),
               width: on ? 2 : 1,
@@ -2619,8 +2654,8 @@ class _TransitionCardState extends State<_TransitionCard>
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 0.06,
+                      fontSize: 6.5,
+                      letterSpacing: 0.02,
                       color: p.muted,
                     ),
                   ),
