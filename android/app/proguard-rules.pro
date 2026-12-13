@@ -19,3 +19,11 @@
 # Reached only through the Flutter MethodChannel registry, not by direct calls.
 -keep class com.myanmar.tts.core.NaraEngine { *; }
 -keep class com.myanmar.tts.MainActivity { *; }
+
+# JTransforms/JLargeArrays reference sun.misc.Cleaner and Unsafe, which are not
+# part of the Android runtime. The 400-point FFT uses the small-array path.
+-dontwarn sun.misc.Cleaner
+-dontwarn sun.misc.Unsafe
+-dontwarn pl.edu.icm.jlargearrays.**
+-keep class pl.edu.icm.jlargearrays.** { *; }
+-keep class org.jtransforms.** { *; }
