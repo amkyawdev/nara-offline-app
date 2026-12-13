@@ -220,26 +220,43 @@ class RecapResolution {
   final int width;
   final int height;
 
-  /// Keep the source orientation: a landscape clip renders landscape and a
-  /// portrait clip renders portrait. The short side comes from the selected
-  /// preset (720 or 1080).
+  /// Keep the source aspect ratio: the short side comes from the selected
+  /// preset (720 or 1080) and the long side follows the clip. This keeps the
+  /// live editor's normalised positions identical in the rendered video.
   RecapResolution resolve(int sourceWidth, int sourceHeight) {
     if (sourceWidth <= 0 || sourceHeight <= 0) return this;
     final int shortSide = width < height ? width : height;
-    final int longSide = width < height ? height : width;
-    if (sourceWidth > sourceHeight) {
+    int even(int value) {
+      final int rounded = value < 2 ? 2 : value;
+      return rounded.isEven ? rounded : rounded + 1;
+    }
+
+    if (sourceWidth == sourceHeight) {
+      final int side = even(shortSide);
       return RecapResolution(
         id: id,
-        label: '$longSide × $shortSide',
-        width: longSide,
-        height: shortSide,
+        label: '$side × $side',
+        width: side,
+        height: side,
       );
     }
+    if (sourceWidth > sourceHeight) {
+      final int h = even(shortSide);
+      final int w = even((shortSide * sourceWidth / sourceHeight).round());
+      return RecapResolution(
+        id: id,
+        label: '$w × $h',
+        width: w,
+        height: h,
+      );
+    }
+    final int w = even(shortSide);
+    final int h = even((shortSide * sourceHeight / sourceWidth).round());
     return RecapResolution(
       id: id,
-      label: '$shortSide × $longSide',
-      width: shortSide,
-      height: longSide,
+      label: '$w × $h',
+      width: w,
+      height: h,
     );
   }
 }

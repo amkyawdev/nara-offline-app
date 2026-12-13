@@ -663,36 +663,56 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
         : text.substring(0, visible);
     final double fontSize = (width * widget.subtitleSize * widget.subtitleScale)
         .clamp(8.0, 96.0);
+    final double titleSize = (width * 0.045 * widget.titleScale).clamp(9.0, 72.0);
+    final Color titleColor = Color(widget.textColor);
+    final Color titleBackground = Color(widget.backgroundColor);
     final Widget? titleWidget = widget.title.trim().isEmpty
         ? null
-        : Text(
-            widget.title,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontSize: (width * 0.045 * widget.titleScale).clamp(9.0, 72.0),
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              shadows: const <Shadow>[
-                Shadow(offset: Offset(1, 1), blurRadius: 3, color: Colors.black),
-              ],
+        : Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: titleSize * 0.35,
+              vertical: titleSize * 0.18,
+            ),
+            decoration: BoxDecoration(
+              color: titleBackground.withValues(
+                alpha: titleBackground.a * 0.35,
+              ),
+              borderRadius: BorderRadius.circular(titleSize * 0.22),
+            ),
+            child: Text(
+              widget.title,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: widget.fontFamily,
+                fontSize: titleSize,
+                fontWeight: FontWeight.w800,
+                color: titleColor,
+                shadows: const <Shadow>[
+                  Shadow(offset: Offset(1, 1), blurRadius: 3, color: Colors.black),
+                ],
+              ),
             ),
           );
     final Widget? watermarkWidget = widget.watermark.trim().isEmpty
         ? null
-        : Text(
-            widget.watermark,
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontSize:
-                  (width * 0.026 * widget.watermarkScale).clamp(7.0, 40.0),
-              fontWeight: FontWeight.w600,
-              color: Colors.white.withValues(alpha: 0.9),
-              shadows: const <Shadow>[
-                Shadow(offset: Offset(1, 1), blurRadius: 2, color: Colors.black),
-              ],
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width * 0.5),
+            child: Text(
+              widget.watermark,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: widget.fontFamily,
+                fontSize:
+                    (width * 0.026 * widget.watermarkScale).clamp(7.0, 40.0),
+                fontWeight: FontWeight.w600,
+                color: Colors.white.withValues(alpha: 0.9),
+                shadows: const <Shadow>[
+                  Shadow(offset: Offset(1, 1), blurRadius: 2, color: Colors.black),
+                ],
+              ),
             ),
           );
     return Stack(
@@ -713,7 +733,7 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
               : Positioned(
                   left: width * 0.06,
                   right: width * 0.06,
-                  top: height * 0.05,
+                  top: height * 0.06,
                   child: titleWidget,
                 ),
         if (watermarkWidget != null)
@@ -727,8 +747,8 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                   ),
                 )
               : Positioned(
-                  right: width * 0.05,
-                  top: height * 0.04,
+                  right: width * 0.06,
+                  top: height * 0.06,
                   child: watermarkWidget,
                 ),
         Positioned.fill(

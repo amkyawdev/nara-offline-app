@@ -484,7 +484,7 @@ class RecapRenderer(private val context: Context) {
                 text = request.title,
                 typeface = font,
                 textPx = overlayTextPx(
-                    request.width * 0.066f * request.titleScale,
+                    request.width * 0.045f * request.titleScale,
                     k,
                     outScale,
                 ),
@@ -629,10 +629,10 @@ class RecapRenderer(private val context: Context) {
         val x: Float
         val topY: Float
         if (centerX != null && centerY != null) {
-            val maxX = (overlayW - margin - blockWidth).coerceAtLeast(margin)
-            val maxY = (overlayH - margin - blockHeight).coerceAtLeast(margin)
-            x = (overlayW * centerX - blockWidth / 2f).coerceIn(margin, maxX)
-            topY = (overlayH * centerY - blockHeight / 2f).coerceIn(margin, maxY)
+            // The live editor positions these by their centre; do not clamp,
+            // otherwise the render shifts away from what the user placed.
+            x = overlayW * centerX - blockWidth / 2f
+            topY = overlayH * centerY - blockHeight / 2f
         } else {
             x = when (align) {
                 "left" -> margin
