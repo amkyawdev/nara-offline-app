@@ -20,13 +20,51 @@ import kotlin.math.min
  *
  * The graph takes 16 kHz mono float samples and returns one CTC id per frame;
  * the log-mel front end is part of the graph. Audio is decoded from the video
- * with MediaCodec, downmixed, resampled and transcribed in 30-second chunks.
+ * with MediaCodec, downmixed, resampled and transcribed in 20-second chunks.
  */
 class BurmeseAsr(private val context: Context) {
 
+    private val ortEnv: OrtEnvironment = OrtEnvironment.getEnvironment()
+    private val chunkSeconds = 20
+    @Volatile private var session: OrtSession? = null
+    @Volatile private var sessionDir: String? = null
+
+    /** Keep the 78 MB graph loaded between runs instead of reloading it. */
+    private fun sessionFor(modelDir: String): OrtSession {
+        session?.let { if (sessionDir == modelDir) return it }
+        synchronized(this) {
+            session?.let { if (sessionDir == modelDir) return it }
+            val options = OrtSession.SessionOptions().apply {
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                setIntraOpNumThreads(
+                    Runtime.getRuntime().availableProcessors().coerceIn(1, 2),
+                )
+                setInterOpNumThreads(1)
+                setMemoryPatternOptimization(true)
+            }
+            val created = ortEnv.createSession(
+                File(modelDir, "freococo.onnx").absolutePath,
+                options,
+            )
+            runCatching { session?.close() }
+            session = created
+            sessionDir = modelDir
+            return created
+        }
+    }
+
+    fun close() {
+        synchronized(this) {
+            runCatching { session?.close() }
+            session = null
+            sessionDir = null
+        }
+    }
+
     /** Decode the video's audio track to a 16 kHz mono PCM WAV file. */
     fun extractAudio(videoUri: String, outputPath: String): String {
-        val samples = decodeAudio(videoUri) { _, _ -> }
+        // 8 minutes of 16 kHz mono 16-bit audio is ~15.4 MB, the cloud cap.
+        val samples = decodeAudio(videoUri, { _, _ -> }, maxSamples = 16_000 * 480)
         val pcm = com.myanmar.tts.audio.AudioConverter.floatToPcm16(samples)
         val file = File(outputPath)
         file.parentFile?.mkdirs()
@@ -67,36 +105,67 @@ class BurmeseAsr(private val context: Context) {
         modelDir: String,
         onProgress: (Int, String) -> Unit,
     ): List<Map<String, Any?>> {
-        val samples = decodeAudio(videoUri, onProgress)
-        if (samples.size < 8000) return emptyList()
-        onProgress(30, "Loading ASR model")
-
+        onProgress(0, "Loading ASR model")
         val vocab = loadVocab(File(modelDir, "vocab.json"))
-        val env = OrtEnvironment.getEnvironment()
-        val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(min(Runtime.getRuntime().availableProcessors(), 4))
-            setInterOpNumThreads(1)
-        }
-        val session = env.createSession(File(modelDir, "freococo.onnx").absolutePath, options)
+        val session = sessionFor(modelDir)
         val cues = mutableListOf<Map<String, Any?>>()
-        val chunkSize = 16_000 * 30
-        var offset = 0
-        try {
-            while (offset < samples.size) {
-                val end = min(samples.size, offset + chunkSize)
-                val part = samples.copyOfRange(offset, end)
-                val ids = runModel(env, session, part)
-                if (ids.isNotEmpty()) {
-                    val frameSec = (part.size / 16_000.0) / ids.size
-                    cues.addAll(decodeCues(ids, vocab, frameSec, offset * 1000L / 16_000))
-                }
-                offset = end
-                val percent = 30 + (offset.toLong() * 60 / samples.size).toInt()
-                onProgress(percent.coerceIn(30, 90), "Transcribing")
+        val chunkSize = 16_000 * chunkSeconds
+        var chunk = FloatArray(chunkSize)
+        var filled = 0
+        var chunkStartSample = 0L
+        var totalSamples = 0L
+
+        fun flushChunk() {
+            if (filled == 0) return
+            val part = if (filled == chunk.size) chunk else chunk.copyOf(filled)
+            val ids = runModel(ortEnv, session, part)
+            if (ids.isNotEmpty()) {
+                val frameSec = (part.size / 16_000.0) / ids.size
+                cues.addAll(
+                    decodeCues(
+                        ids,
+                        vocab,
+                        frameSec,
+                        chunkStartSample * 1000L / 16_000,
+                    ),
+                )
             }
-        } finally {
-            runCatching { session.close() }
+            chunkStartSample += filled
+            chunk = FloatArray(chunkSize)
+            filled = 0
         }
+
+        decodeAudioStreaming(
+            videoUri,
+            onProgress = { percent, stage ->
+                onProgress((percent * 0.25).toInt().coerceIn(0, 25), stage)
+            },
+        ) { buffer, sampleRate, positionUs, durationUs ->
+            val mono = if (sampleRate == 16_000) {
+                buffer
+            } else {
+                Resampler.resample(buffer, sampleRate, 16_000)
+            }
+            var offset = 0
+            while (offset < mono.size) {
+                val take = min(mono.size - offset, chunk.size - filled)
+                System.arraycopy(mono, offset, chunk, filled, take)
+                offset += take
+                filled += take
+                totalSamples += take
+                if (filled == chunk.size) {
+                    flushChunk()
+                    val percent = if (durationUs > 0) {
+                        30 + (positionUs * 60 / durationUs).toInt()
+                    } else {
+                        30
+                    }
+                    onProgress(percent.coerceIn(30, 90), "Transcribing")
+                }
+            }
+        }
+        flushChunk()
+        if (totalSamples < 8000) return emptyList()
         onProgress(95, "Building subtitles")
         return cues
     }
@@ -225,7 +294,43 @@ class BurmeseAsr(private val context: Context) {
     private fun decodeAudio(
         videoUri: String,
         onProgress: (Int, String) -> Unit,
+        maxSamples: Int = 0,
     ): FloatArray {
+        val chunks = mutableListOf<FloatArray>()
+        var total = 0
+        decodeAudioStreaming(videoUri, onProgress) { buffer, sampleRate, _, _ ->
+            val mono = if (sampleRate == 16_000) {
+                buffer
+            } else {
+                Resampler.resample(buffer, sampleRate, 16_000)
+            }
+            total += mono.size
+            if (maxSamples > 0 && total > maxSamples) {
+                throw IllegalStateException(
+                    "Cloud ASR အတွက် အသံဖိုင် ၈ မိနစ်ခန့်သာ ထောက်ပံ့ပါသည်။ " +
+                        "ဗီဒီယို အတိုလုပ်ပါ သို့မဟုတ် On-device ASR ကို ရွေးပါ။",
+                )
+            }
+            if (mono.isNotEmpty()) chunks.add(mono)
+        }
+        val merged = FloatArray(total)
+        var at = 0
+        for (chunk in chunks) {
+            System.arraycopy(chunk, 0, merged, at, chunk.size)
+            at += chunk.size
+        }
+        return normalizeLoudness(merged)
+    }
+
+    /**
+     * Decode the audio track and hand each downmixed buffer to [onSamples]
+     * without keeping the whole clip in memory.
+     */
+    private fun decodeAudioStreaming(
+        videoUri: String,
+        onProgress: (Int, String) -> Unit,
+        onSamples: (FloatArray, Int, Long, Long) -> Unit,
+    ) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -245,11 +350,10 @@ class BurmeseAsr(private val context: Context) {
                     break
                 }
             }
-            if (trackIndex < 0 || format == null) return FloatArray(0)
+            if (trackIndex < 0 || format == null) return
             extractor.selectTrack(trackIndex)
 
-            val mime = format.getString(MediaFormat.KEY_MIME)
-                ?: return FloatArray(0)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: return
             var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
@@ -262,8 +366,6 @@ class BurmeseAsr(private val context: Context) {
             decoder.configure(format, null, null, 0)
             decoder.start()
 
-            val chunks = mutableListOf<FloatArray>()
-            var totalSamples = 0
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
@@ -326,8 +428,7 @@ class BurmeseAsr(private val context: Context) {
                             }
                             val mono = downmix(floats, channels)
                             if (mono.isNotEmpty()) {
-                                chunks.add(mono)
-                                totalSamples += mono.size
+                                onSamples(mono, sampleRate, info.presentationTimeUs, durationUs)
                             }
                             if (durationUs > 0) {
                                 val percent = (info.presentationTimeUs * 30 / durationUs)
@@ -348,14 +449,6 @@ class BurmeseAsr(private val context: Context) {
                     }
                 }
             }
-
-            val merged = FloatArray(totalSamples)
-            var at = 0
-            for (chunk in chunks) {
-                System.arraycopy(chunk, 0, merged, at, chunk.size)
-                at += chunk.size
-            }
-            return normalizeLoudness(Resampler.resample(merged, sampleRate, 16_000))
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }

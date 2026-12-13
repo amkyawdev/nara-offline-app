@@ -1532,6 +1532,7 @@ class NaraEngine(private val context: Context) :
         toneColorEngine = null
         runCatching { encoder?.close() }
         runCatching { decoder?.close() }
+        runCatching { asr.close() }
         executor.shutdown()
     }
 
