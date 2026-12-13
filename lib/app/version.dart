@@ -1,2 +1,2 @@
 /// Display version shown in About and in render error messages.
-const String kAppVersion = '2.0.5 (7)';
+const String kAppVersion = '2.0.6 (8)';
