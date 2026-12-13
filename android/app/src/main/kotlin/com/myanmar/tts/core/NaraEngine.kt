@@ -22,6 +22,8 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.myanmar.tts.audio.AudioConverter
 import com.myanmar.tts.audio.AudioPlayer
+import com.myanmar.tts.zero_recap.translation.TranslationManager
+import com.myanmar.tts.zero_recap.worker.SequentialMovieWorker
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -91,7 +93,7 @@ class NaraEngine(private val context: Context) :
             ),
         ),
     )
-    private val asr = BurmeseAsr(context)
+    private val movieWorker = SequentialMovieWorker(context)
     private val sceneDetector = SceneDetector(context)
     private val recapRenderer = RecapRenderer(context)
     @Volatile private var toneColorEngine: ToneColorEngine? = null
@@ -417,7 +419,7 @@ class NaraEngine(private val context: Context) :
                     return
                 }
                 async(result) {
-                    asr.transcribe(uri, asrModelStore.dir.absolutePath) { percent, stage ->
+                    movieWorker.transcribe(uri, asrModelStore.dir.absolutePath) { percent, stage ->
                         emit(
                             mapOf(
                                 "type" to "asrProgress",
@@ -428,6 +430,13 @@ class NaraEngine(private val context: Context) :
                     }
                 }
             }
+            "translateOffline" -> {
+                val texts = call.argument<List<String>>("texts") ?: emptyList()
+                async(result) {
+                    TranslationManager(File(context.filesDir, "translate_models"))
+                        .translateOffline(texts)
+                }
+            }
             "extractAudio" -> {
                 val uri = call.argument<String>("videoUri")
                 val outputPath = call.argument<String>("outputPath")
@@ -436,7 +445,7 @@ class NaraEngine(private val context: Context) :
                     return
                 }
                 async(result) {
-                    mapOf("path" to asr.extractAudio(uri, outputPath))
+                    mapOf("path" to movieWorker.extractAudio(uri, outputPath))
                 }
             }
             "detectScenes" -> {
@@ -1532,7 +1541,7 @@ class NaraEngine(private val context: Context) :
         toneColorEngine = null
         runCatching { encoder?.close() }
         runCatching { decoder?.close() }
-        runCatching { asr.close() }
+        runCatching { movieWorker.close() }
         executor.shutdown()
     }
 

@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import 'package:nara_tts/features/auth/services/activation_api.dart';
 
 class TranslationService {
@@ -23,6 +25,8 @@ class TranslationService {
     String engine = 'auto',
     String geminiKey = '',
   }) async {
+    final List<String>? offline = await _translateOffline(texts);
+    if (offline != null && offline.length == texts.length) return offline;
     final HttpClient client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20);
     try {
@@ -59,6 +63,21 @@ class TranslationService {
       throw StateError('ဘာသာပြန် ဆာဗာ အချိန်ကျော်သွားပါသည်။');
     } finally {
       client.close(force: true);
+    }
+  }
+
+  static const MethodChannel _engine = MethodChannel('com.myanmar.tts/engine');
+
+  Future<List<String>?> _translateOffline(List<String> texts) async {
+    try {
+      final List<Object?>? raw =
+          await _engine.invokeListMethod<Object?>('translateOffline', <String, Object?>{
+        'texts': texts,
+      });
+      if (raw == null || raw.length != texts.length) return null;
+      return raw.map((Object? value) => '$value').toList(growable: false);
+    } catch (_) {
+      return null;
     }
   }
 }

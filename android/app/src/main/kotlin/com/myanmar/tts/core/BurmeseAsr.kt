@@ -25,7 +25,7 @@ import kotlin.math.min
 class BurmeseAsr(private val context: Context) {
 
     private val ortEnv: OrtEnvironment = OrtEnvironment.getEnvironment()
-    private val chunkSeconds = 20
+    var chunkSeconds = 20
     @Volatile private var session: OrtSession? = null
     @Volatile private var sessionDir: String? = null
 
