@@ -119,7 +119,17 @@ void main() {
     await tester.pumpWidget(wrap(const AboutPage()));
     await tester.pumpAndSettle();
     expect(find.text('About'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Admin info'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Admin info'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('@amkyaw.dev.1'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('@amkyaw.dev.1'), findsOneWidget);
   });
 

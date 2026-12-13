@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
@@ -220,75 +221,26 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[p.tealDeep, p.teal, p.tealDeep],
+    return NaraHeroHeader(
+      logoAsset: 'assets/branding/favicon.png',
+      title: l.appName,
+      subtitle: l.appTagline,
+      trailing: <Widget>[
+        IconButton(
+          onPressed:
+              controller.planned.isEmpty || controller.busy ? null : onExport,
+          tooltip: l.exportBoth,
+          icon: Icon(Icons.download_rounded, color: p.onTeal),
         ),
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: p.tealDeep.withValues(alpha: 0.28),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(13),
-                child: Image.asset(
-                  'assets/branding/favicon.png',
-                  width: 44,
-                  height: 44,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const Spacer(),
-              IconButton(
-                onPressed:
-                    controller.planned.isEmpty || controller.busy ? null : onExport,
-                tooltip: l.exportBoth,
-                icon: Icon(Icons.download_rounded, color: p.onTeal),
-              ),
-              IconButton(
-                onPressed: onManageVoices,
-                tooltip: l.manageVoicesTooltip,
-                icon: Icon(Icons.tune_rounded, color: p.onTeal),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            l.appName,
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 25,
-              height: 1.5,
-              fontWeight: FontWeight.w600,
-              color: p.onTeal,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            l.appTagline,
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 12,
-              letterSpacing: 0.2,
-              color: p.onTeal.withValues(alpha: 0.72),
-            ),
-          ),
-          if (controller.installed.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 16),
-            Wrap(
+        IconButton(
+          onPressed: onManageVoices,
+          tooltip: l.manageVoicesTooltip,
+          icon: Icon(Icons.tune_rounded, color: p.onTeal),
+        ),
+      ],
+      footer: controller.installed.isEmpty
+          ? null
+          : Wrap(
               spacing: 8,
               runSpacing: 8,
               children: <Widget>[
@@ -300,9 +252,6 @@ class _Header extends StatelessWidget {
                   ),
               ],
             ),
-          ],
-        ],
-      ),
     );
   }
 }
@@ -1009,23 +958,5 @@ class _CardShell extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) {
-    final NaraPalette p = context.palette;
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: p.ink.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => NaraCard(padding: padding, child: child);
 }

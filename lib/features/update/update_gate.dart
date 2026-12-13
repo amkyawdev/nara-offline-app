@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
@@ -93,22 +94,33 @@ class _UpdateScreen extends StatelessWidget {
         body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Container(
+            child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: p.gold.withValues(alpha: 0.45)),
-              ),
-              child: Column(
+              child: NaraCard(
+                padding: const EdgeInsets.all(22),
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      Icon(Icons.system_update_rounded, color: p.gold),
-                      const SizedBox(width: 8),
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: <Color>[p.tealDeep, p.gold],
+                          ),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Icon(
+                          Icons.system_update_rounded,
+                          color: p.onTeal,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           'Update လိုအပ်ပါသည်',
@@ -159,7 +171,8 @@ class _UpdateScreen extends StatelessWidget {
                       label: const Text('Link ဖွင့်ရန်'),
                     ),
                   ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

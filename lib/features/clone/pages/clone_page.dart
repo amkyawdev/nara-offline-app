@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
@@ -398,45 +399,11 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 44,
-          height: 44,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: <Color>[p.teal, p.tealDeep]),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(Icons.record_voice_over_rounded, color: p.onTeal),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                l.cloneTitle,
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                l.cloneSubtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 11,
-                  color: p.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    return NaraHeroHeader(
+      icon: Icons.record_voice_over_rounded,
+      title: l.cloneTitle,
+      subtitle: l.cloneSubtitle,
+      gradient: <Color>[p.tealDeep, p.teal],
     );
   }
 }
@@ -448,15 +415,5 @@ class _Card extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => NaraCard(child: child);
 }

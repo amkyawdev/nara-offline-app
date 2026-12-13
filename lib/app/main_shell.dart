@@ -90,40 +90,67 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (int value) => setState(() => _index = value),
-        backgroundColor: p.card,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: p.goldSoft.withValues(alpha: 0.72),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.graphic_eq_rounded, color: p.muted),
-            selectedIcon: Icon(Icons.graphic_eq_rounded, color: p.teal),
-            label: l10n.generator,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: p.card,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: p.ink.withValues(alpha: 0.06)),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? Colors.black.withValues(alpha: 0.50)
+                      : p.ink.withValues(alpha: 0.10),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (int value) =>
+                  setState(() => _index = value),
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              height: 66,
+              indicatorColor: p.goldSoft.withValues(alpha: 0.72),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: <NavigationDestination>[
+                NavigationDestination(
+                  icon: Icon(Icons.graphic_eq_rounded, color: p.muted),
+                  selectedIcon: Icon(Icons.graphic_eq_rounded, color: p.teal),
+                  label: l10n.generator,
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.record_voice_over_outlined, color: p.muted),
+                  selectedIcon:
+                      Icon(Icons.record_voice_over_rounded, color: p.teal),
+                  label: l10n.clone,
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.movie_filter_outlined, color: p.muted),
+                  selectedIcon: Icon(Icons.movie_filter_rounded, color: p.teal),
+                  label: l10n.recap,
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.settings_outlined, color: p.muted),
+                  selectedIcon: Icon(Icons.settings_rounded, color: p.teal),
+                  label: l10n.settings,
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.info_outline_rounded, color: p.muted),
+                  selectedIcon: Icon(Icons.info_rounded, color: p.teal),
+                  label: l10n.about,
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.record_voice_over_outlined, color: p.muted),
-            selectedIcon: Icon(Icons.record_voice_over_rounded, color: p.teal),
-            label: l10n.clone,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.movie_filter_outlined, color: p.muted),
-            selectedIcon: Icon(Icons.movie_filter_rounded, color: p.teal),
-            label: l10n.recap,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined, color: p.muted),
-            selectedIcon: Icon(Icons.settings_rounded, color: p.teal),
-            label: l10n.settings,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.info_outline_rounded, color: p.muted),
-            selectedIcon: Icon(Icons.info_rounded, color: p.teal),
-            label: l10n.about,
-          ),
-        ],
+        ),
       ),
     );
   }

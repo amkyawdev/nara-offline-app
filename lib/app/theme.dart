@@ -30,21 +30,19 @@ ThemeData buildNaraTheme() {
     scaffoldBackgroundColor: kCream,
     extensions: const <ThemeExtension<dynamic>>[NaraPalette.light],
   );
-  return base.copyWith(
-    textTheme: base.textTheme.apply(fontFamilyFallback: kFontFallback),
-    primaryTextTheme:
-        base.primaryTextTheme.apply(fontFamilyFallback: kFontFallback),
-    dividerColor: kInk.withValues(alpha: 0.08),
-    snackBarTheme: const SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: kTealDeep,
+  return _withComponents(
+    base.copyWith(
+      textTheme: base.textTheme.apply(fontFamilyFallback: kFontFallback),
+      primaryTextTheme:
+          base.primaryTextTheme.apply(fontFamilyFallback: kFontFallback),
+      sliderTheme: base.sliderTheme.copyWith(
+        activeTrackColor: kGold,
+        thumbColor: kGold,
+        inactiveTrackColor: kGoldSoft,
+        overlayColor: kGold.withValues(alpha: 0.12),
+      ),
     ),
-    sliderTheme: base.sliderTheme.copyWith(
-      activeTrackColor: kGold,
-      thumbColor: kGold,
-      inactiveTrackColor: kGoldSoft,
-      overlayColor: kGold.withValues(alpha: 0.12),
-    ),
+    NaraPalette.light,
   );
 }
 
@@ -65,20 +63,190 @@ ThemeData buildNaraDarkTheme() {
     scaffoldBackgroundColor: palette.cream,
     extensions: const <ThemeExtension<dynamic>>[NaraPalette.dark],
   );
+  return _withComponents(
+    base.copyWith(
+      textTheme: base.textTheme.apply(fontFamilyFallback: kFontFallback),
+      primaryTextTheme:
+          base.primaryTextTheme.apply(fontFamilyFallback: kFontFallback),
+      sliderTheme: base.sliderTheme.copyWith(
+        activeTrackColor: palette.gold,
+        thumbColor: palette.gold,
+        inactiveTrackColor: palette.goldSoft,
+        overlayColor: palette.gold.withValues(alpha: 0.16),
+      ),
+    ),
+    palette,
+  );
+}
+
+ThemeData _withComponents(ThemeData base, NaraPalette p) {
+  final Color ink = p.ink;
+  final Color card = p.card;
+  final Color cream = p.cream;
+  final Color gold = p.gold;
+  final Color teal = p.teal;
+  final Color muted = p.muted;
+  final Color deep = p.tealDeep;
+
+  InputDecorationTheme inputTheme() => InputDecorationTheme(
+        filled: true,
+        fillColor: card,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        hintStyle: TextStyle(
+          color: muted.withValues(alpha: 0.85),
+          fontFamilyFallback: kFontFallback,
+        ),
+        labelStyle: TextStyle(
+          color: muted,
+          fontFamilyFallback: kFontFallback,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: ink.withValues(alpha: 0.08)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: ink.withValues(alpha: 0.10)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: gold, width: 1.6),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.7)),
+        ),
+      );
+
   return base.copyWith(
-    textTheme: base.textTheme.apply(fontFamilyFallback: kFontFallback),
-    primaryTextTheme:
-        base.primaryTextTheme.apply(fontFamilyFallback: kFontFallback),
-    dividerColor: palette.ink.withValues(alpha: 0.10),
+    appBarTheme: AppBarThemeData(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      foregroundColor: ink,
+      titleTextStyle: TextStyle(
+        fontFamilyFallback: kFontFallback,
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: teal,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 46),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 14,
+          fontFamilyFallback: kFontFallback,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: teal,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        side: BorderSide(color: ink.withValues(alpha: 0.14)),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontWeight: FontWeight.w600,
+          fontSize: 13.5,
+          fontFamilyFallback: kFontFallback,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: teal,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        textStyle: const TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 13,
+          fontFamilyFallback: kFontFallback,
+        ),
+      ),
+    ),
+    inputDecorationTheme: inputTheme(),
+    chipTheme: ChipThemeData(
+      backgroundColor: cream,
+      selectedColor: p.goldSoft,
+      side: BorderSide(color: ink.withValues(alpha: 0.08)),
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: ink,
+        fontFamilyFallback: kFontFallback,
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: card,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      titleTextStyle: TextStyle(
+        fontFamilyFallback: kFontFallback,
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+        color: ink,
+      ),
+      contentTextStyle: TextStyle(
+        fontFamilyFallback: kFontFallback,
+        fontSize: 13.5,
+        height: 1.7,
+        color: muted,
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 68,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      indicatorColor: p.goldSoft,
+      labelTextStyle: WidgetStatePropertyAll<TextStyle>(
+        TextStyle(
+          fontFamilyFallback: kFontFallback,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: muted,
+        ),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith<Color?>(
+        (Set<WidgetState> states) =>
+            states.contains(WidgetState.selected) ? gold : null,
+      ),
+      trackColor: WidgetStateProperty.resolveWith<Color?>(
+        (Set<WidgetState> states) =>
+            states.contains(WidgetState.selected) ? p.goldSoft : null,
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: gold),
+    dividerTheme: DividerThemeData(
+      color: ink.withValues(alpha: 0.08),
+      thickness: 1,
+      space: 1,
+    ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: palette.tealDeep,
-    ),
-    sliderTheme: base.sliderTheme.copyWith(
-      activeTrackColor: palette.gold,
-      thumbColor: palette.gold,
-      inactiveTrackColor: palette.goldSoft,
-      overlayColor: palette.gold.withValues(alpha: 0.16),
+      backgroundColor: deep,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      contentTextStyle: const TextStyle(
+        fontFamilyFallback: kFontFallback,
+        fontSize: 13,
+        color: Colors.white,
+      ),
     ),
   );
 }

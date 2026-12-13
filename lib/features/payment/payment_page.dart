@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
@@ -18,25 +19,21 @@ class PaymentPage extends StatelessWidget {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: p.cream,
-        foregroundColor: p.ink,
-        elevation: 0,
-        title: Text(
-          l.paymentPage,
-          style: TextStyle(
-            fontFamily: l.isMyanmar ? kMyanmarFont : null,
-            fontSize: 19,
-          ),
-        ),
-      ),
-      body: AnimatedBuilder(
-        animation: activation,
-        builder: (BuildContext context, Widget? _) {
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
-            children: <Widget>[
-              _StatusCard(p: p, l: l, activation: activation),
+      body: SafeArea(
+        child: AnimatedBuilder(
+          animation: activation,
+          builder: (BuildContext context, Widget? _) {
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 32),
+              children: <Widget>[
+                NaraHeroHeader(
+                  icon: Icons.payment_rounded,
+                  title: l.paymentPage,
+                  subtitle: l.paymentTitle,
+                  gradient: <Color>[p.tealDeep, p.teal, p.gold],
+                ),
+                const SizedBox(height: 14),
+                _StatusCard(p: p, l: l, activation: activation),
               const SizedBox(height: 14),
               _Card(
                 p: p,
@@ -123,9 +120,10 @@ class PaymentPage extends StatelessWidget {
                   ),
                 ],
               ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -403,15 +401,5 @@ class _Card extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => NaraCard(child: child);
 }

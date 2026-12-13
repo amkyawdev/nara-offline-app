@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
@@ -24,24 +25,10 @@ class AboutPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 34),
               children: <Widget>[
-                Text(
-                  l.aboutTitle,
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l.aboutSubtitle,
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 13,
-                    height: 1.7,
-                    color: p.muted,
-                  ),
+                NaraHeroHeader(
+                  logoAsset: 'assets/branding/favicon.png',
+                  title: l.aboutTitle,
+                  subtitle: l.aboutSubtitle,
                 ),
                 const SizedBox(height: 16),
                 Container(
@@ -214,13 +201,8 @@ class _AboutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
-    return Container(
+    return NaraCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
