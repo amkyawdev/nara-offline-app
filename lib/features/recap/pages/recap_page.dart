@@ -10,6 +10,7 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/core/utils/duration_label.dart';
 import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
@@ -2251,7 +2252,8 @@ class _RecapPageState extends State<RecapPage> {
           _title(l, l.renderRecap),
           const SizedBox(height: 6),
           Text(
-            '${l.recapTarget}: ${c.targetSeconds.round()}s · '
+            '${l.recapTarget}: '
+            '${recapDurationLabel(c.targetSeconds.round(), myanmar: l.isMyanmar)} · '
             '${l.cuesSelected}: ${c.selectedCount}',
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
@@ -2259,12 +2261,22 @@ class _RecapPageState extends State<RecapPage> {
               color: p.muted,
             ),
           ),
-          Slider(
-            value: c.targetSeconds,
-            min: 10,
-            max: 180,
-            divisions: 34,
-            onChanged: c.busy ? null : c.setTargetSeconds,
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              for (final int minutes in const <int>[2, 3, 5])
+                ChoiceChip(
+                  label: Text('$minutes ${l.minuteUnit}'),
+                  selected: c.targetSeconds.round() == minutes * 60,
+                  onSelected: c.busy
+                      ? null
+                      : (bool _) => c.setTargetSeconds(minutes * 60.0),
+                  visualDensity: VisualDensity.compact,
+                  labelStyle: const TextStyle(fontSize: 11.5),
+                ),
+            ],
           ),
           if (c.script.isNotEmpty)
             Container(

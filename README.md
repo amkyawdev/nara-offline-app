@@ -44,6 +44,14 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Recap length in minutes (2.1.3)
+- The Recap page now offers **2 မိနစ် / 3 မိနစ် / 5 မိနစ်** chips instead of a
+  seconds slider, and the summary reads e.g. `Recap အရှည်: 2 မိနစ်`.
+- The default target is 2 minutes; the internal cap rose from 3 to 10 minutes so
+  the 4–6 minute prompt presets are no longer truncated.
+- `recapDurationLabel()` formats mixed lengths (`1 မိနစ် 30 စက္ကန့်`) and is
+  unit tested.
+
 ### Narration safety and faster fallbacks (2.1.2)
 - A narrated render never uses stream copy: with **Nara အသံ** on, the export
   switches to the Media3 path automatically and the Stream Copy switch is

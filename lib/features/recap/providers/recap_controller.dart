@@ -65,7 +65,7 @@ class RecapController extends ChangeNotifier {
   int currentPositionMs = 0;
   int? currentCueIndex;
   String script = '';
-  double targetSeconds = 45;
+  double targetSeconds = 120;
 
   List<RecapPrompt> prompts = const <RecapPrompt>[];
   List<RecapEffect> effects = const <RecapEffect>[];
@@ -628,7 +628,7 @@ class RecapController extends ChangeNotifier {
   }
 
   void setTargetSeconds(double value) {
-    targetSeconds = value.clamp(10, 180);
+    targetSeconds = value.clamp(30, 600);
     _selectCues();
     notifyListeners();
   }
@@ -726,7 +726,7 @@ class RecapController extends ChangeNotifier {
     final int value = int.tryParse(match?.group(1) ?? '') ?? 3;
     final int seconds =
         duration.toLowerCase().contains('minute') ? value * 60 : value;
-    return seconds.clamp(10, 180).toDouble();
+    return seconds.clamp(30, 600).toDouble();
   }
 
   void _applySubtitleStyle(String style) {
