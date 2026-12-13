@@ -6,6 +6,7 @@ import {
   chatAnywhereBases,
   transcribeWithChatAnywhere,
   transcribeWithGemini,
+  transcribeWithWorkersAi,
   translateWithChatAnywhere,
 } from './worker.js';
 
@@ -60,6 +61,34 @@ const ADMIN = '7471069920';
     check('gemini ASR parses segments',
       gemini.segments.length === 1 && gemini.segments[0].text === 'မင်္ဂလာပါ',
       JSON.stringify(gemini));
+
+    const aiResult = await transcribeWithWorkersAi('AAAA', 'audio/wav', {
+      AI: {
+        run: async () => ({
+          text: 'hi',
+          segments: [{ start: 0, end: 1.5, text: 'hi' }],
+        }),
+      },
+    });
+    check('workers-ai ASR parses segments',
+      aiResult.segments.length === 1 &&
+        aiResult.segments[0].endMs === 1500 &&
+        aiResult.engine === 'workers-ai',
+      JSON.stringify(aiResult));
+
+    const vttResult = await transcribeWithWorkersAi('AAAA', 'audio/wav', {
+      AI: {
+        run: async () => ({
+          text: '',
+          vtt: 'WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nမင်္ဂလာပါ\n',
+        }),
+      },
+    });
+    check('workers-ai ASR falls back to VTT timings',
+      vttResult.segments.length === 1 &&
+        vttResult.segments[0].endMs === 2500 &&
+        vttResult.segments[0].text === 'မင်္ဂလာပါ',
+      JSON.stringify(vttResult));
 
     globalThis.fetch = async (url) => {
       seen.push(String(url));

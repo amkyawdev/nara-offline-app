@@ -26,6 +26,10 @@ database_id = "5f817dd3-2690-462d-b614-8dd37b1026ff"
 binding = "NARA_KV"
 id = "75c4083a03ad4defa7278cb56de56166"
 
+# Cloud ASR: Workers AI Whisper (free tier, no API key).
+[ai]
+binding = "AI"
+
 # Daily subscription expiry check (01:00 UTC = 07:30 Asia/Yangon).
 [triggers]
 crons = ["0 1 * * *"]

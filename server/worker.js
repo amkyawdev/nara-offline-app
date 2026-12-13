@@ -225,6 +225,7 @@ export default {
             webhookSecret: Boolean(env.TG_WEBHOOK_SECRET),
             chatanywhere: Boolean(env.CHATANYWHERE_API_KEY),
             gemini: Boolean(env.GEMINI_API_KEY),
+            workersAi: Boolean(env.AI),
           },
           database: Boolean(env.NARA_DB || env.DB),
           kv: Boolean(env.NARA_KV),
@@ -514,11 +515,26 @@ async function handleAsr(request, env) {
   }
 
   const engine = String(body.engine || 'auto').trim().toLowerCase();
+  const wantAi =
+    engine === 'auto' ||
+    engine === 'cloud' ||
+    engine === 'workersai' ||
+    engine === 'workers-ai' ||
+    engine === 'ai';
   const wantChat = engine === 'auto' || engine === 'chatanywhere';
   const wantGemini = engine === 'auto' || engine === 'gemini' || engine === 'google';
   const errors = [];
   let result = null;
-  if (wantChat && env.CHATANYWHERE_API_KEY) {
+  if (wantAi && env.AI) {
+    try {
+      result = await transcribeWithWorkersAi(audio, mime, env);
+    } catch (error) {
+      errors.push(`workers-ai: ${error}`);
+    }
+  } else if (wantAi) {
+    errors.push('workers-ai: not configured');
+  }
+  if (!result && wantChat && env.CHATANYWHERE_API_KEY) {
     try {
       result = await transcribeWithChatAnywhere(audio, mime, env);
     } catch (error) {
@@ -535,13 +551,12 @@ async function handleAsr(request, env) {
     }
   }
   if (!result) {
-    const blocked = errors.some((entry) => /HTTP 40[13]|not configured/.test(entry));
     return json(
       {
         error: 'upstream',
-        message: blocked
-          ? 'Cloud ASR အတွက် premium ChatAnywhere key သို့မဟုတ် Gemini key လိုပါသည်။ On-device ASR ကို ရွေးပါ။'
-          : errors.join('; ') || 'ASR failed.',
+        message:
+          'Cloud ASR မရပါ။ On-device ASR ကို ရွေးပါ။' +
+          (errors.length ? ` (${errors.join('; ')})` : ''),
         detail: errors.join('; '),
       },
       502,
@@ -557,6 +572,58 @@ async function handleAsr(request, env) {
     count: count + 1,
     limit: 5,
   });
+}
+
+async function transcribeWithWorkersAi(audio, mime, env) {
+  if (!env.AI) throw new Error('not configured');
+  const result = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+    audio,
+    task: 'transcribe',
+    vad_filter: true,
+  });
+  const text = String(result?.text || '').trim();
+  let segments = Array.isArray(result?.segments)
+    ? result.segments
+        .map((segment) => ({
+          startMs: Math.max(0, Math.round(Number(segment.start || 0) * 1000)),
+          endMs: Math.max(0, Math.round(Number(segment.end || 0) * 1000)),
+          text: String(segment.text || '').trim(),
+        }))
+        .filter((segment) => segment.text)
+    : [];
+  if (segments.length === 0 && result?.vtt) {
+    segments = segmentsFromVtt(result.vtt);
+  }
+  return { text, segments, engine: 'workers-ai' };
+}
+
+function segmentsFromVtt(vtt) {
+  const timeRe =
+    /(\d{1,2}):(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[.,](\d{3})/;
+  const out = [];
+  for (const block of String(vtt || '').split(/\n\s*\n/)) {
+    const match = block.match(timeRe);
+    if (!match) continue;
+    const startMs =
+      (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000 +
+      Number(match[4]);
+    const endMs =
+      (Number(match[5]) * 3600 + Number(match[6]) * 60 + Number(match[7])) * 1000 +
+      Number(match[8]);
+    const text = block
+      .split('\n')
+      .filter(
+        (line) =>
+          line.trim() &&
+          !timeRe.test(line) &&
+          !/^WEBVTT/i.test(line) &&
+          !/^\d+$/.test(line.trim()),
+      )
+      .join(' ')
+      .trim();
+    if (text) out.push({ startMs, endMs, text });
+  }
+  return out;
 }
 
 async function transcribeWithChatAnywhere(audio, mime, env) {
@@ -2977,5 +3044,6 @@ export {
   chatAnywhereBases,
   transcribeWithChatAnywhere,
   transcribeWithGemini,
+  transcribeWithWorkersAi,
   translateWithChatAnywhere,
 };
