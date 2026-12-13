@@ -23,6 +23,8 @@ class CloneModelStore(
     val dir: File,
     private val repo: String = DEFAULT_REPO,
     private val files: List<FileSpec> = FILES,
+    private val baseUrls: List<String> =
+        listOf("https://huggingface.co/$repo/resolve/main"),
 ) {
 
     fun isReady(): Boolean = files.all { spec ->
@@ -43,20 +45,28 @@ class CloneModelStore(
         dir.deleteRecursively()
     }
 
-    private val base: String get() = "https://huggingface.co/$repo/resolve/main"
-
     private fun download(spec: FileSpec, target: File, onProgress: (String, Long, Long) -> Unit) {
-        val url = "$base/${spec.name}"
-        val total = probe(url)
-        if (total != null && total >= PARALLEL_THRESHOLD) {
+        var lastError: IOException? = null
+        for (base in baseUrls) {
+            val url = "$base/${spec.name}"
             try {
-                parallelDownload(spec, target, url, total, onProgress)
+                val total = probe(url)
+                if (total != null && total >= PARALLEL_THRESHOLD) {
+                    try {
+                        parallelDownload(spec, target, url, total, onProgress)
+                        return
+                    } catch (error: IOException) {
+                        clearParts(target)
+                    }
+                }
+                singleDownload(spec, target, url, onProgress)
                 return
             } catch (error: IOException) {
+                lastError = error
                 clearParts(target)
             }
         }
-        singleDownload(spec, target, url, onProgress)
+        throw lastError ?: IOException("download failed for ${spec.name}")
     }
 
     private fun parallelDownload(

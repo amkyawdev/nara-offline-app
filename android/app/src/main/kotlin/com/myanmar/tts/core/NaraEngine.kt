@@ -92,6 +92,10 @@ class NaraEngine(private val context: Context) :
                 "5154e188dec1e665f0d6411f003ba91bbdf62757f45c5188f39d018e058a4e8e",
             ),
         ),
+        baseUrls = listOf(
+            "https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/main",
+            "https://github.com/amkyawdev/nara-offline-app/releases/download/asr-models-v1",
+        ),
     )
     private val movieWorker = SequentialMovieWorker(context)
     private val sceneDetector = SceneDetector(context)
