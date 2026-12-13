@@ -538,11 +538,18 @@ class NaraEngine {
   /// Split the video into scenes and write thumbnails to [thumbDir].
   Future<List<RecapScene>> detectScenes(
     String videoUri,
-    String thumbDir,
-  ) async {
+    String thumbDir, {
+    double threshold = 0.32,
+    int maxScenes = 24,
+  }) async {
     final List<Object?>? raw = await _channel.invokeListMethod<Object?>(
       'detectScenes',
-      <String, Object?>{'videoUri': videoUri, 'thumbDir': thumbDir},
+      <String, Object?>{
+        'videoUri': videoUri,
+        'thumbDir': thumbDir,
+        'threshold': threshold,
+        'maxScenes': maxScenes,
+      },
     );
     return (raw ?? const <Object?>[])
         .whereType<Map<Object?, Object?>>()

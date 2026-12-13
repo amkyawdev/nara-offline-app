@@ -447,7 +447,13 @@ class NaraEngine(private val context: Context) :
                     result.error("nara_error", "Missing videoUri", null)
                     return
                 }
-                async(result) { sceneDetector.detect(uri, thumbDir) }
+                async(result) {
+                    val threshold = (call.argument<Number>("threshold")?.toDouble() ?: 0.32)
+                        .coerceIn(0.05, 0.9)
+                    val maxScenes = (call.argument<Number>("maxScenes")?.toInt() ?: 24)
+                        .coerceIn(2, 80)
+                    sceneDetector.detect(uri, thumbDir, maxScenes, threshold)
+                }
             }
             "renderRecap" -> {
                 val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()

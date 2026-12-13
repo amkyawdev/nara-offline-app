@@ -59,6 +59,8 @@ class RecapController extends ChangeNotifier {
   List<SrtCue> selectedCues = const <SrtCue>[];
   List<RecapScene> scenes = const <RecapScene>[];
   bool detectingScenes = false;
+  double sceneThreshold = 0.32;
+  int sceneMax = 24;
   int currentPositionMs = 0;
   int? currentCueIndex;
   String script = '';
@@ -921,8 +923,12 @@ class RecapController extends ChangeNotifier {
     try {
       final Directory folder =
           await Directory.systemTemp.createTemp('nara-scenes-');
-      final List<RecapScene> found =
-          await engine.detectScenes(uri, folder.path);
+      final List<RecapScene> found = await engine.detectScenes(
+        uri,
+        folder.path,
+        threshold: sceneThreshold,
+        maxScenes: sceneMax,
+      );
       scenes = found;
       _selectCues();
       notice = '${found.length} scenes detected';
@@ -955,6 +961,51 @@ class RecapController extends ChangeNotifier {
     scenes = scenes
         .map((RecapScene scene) => scene.copyWith(selected: selected))
         .toList(growable: false);
+    _selectCues();
+    notifyListeners();
+  }
+
+  void setSceneThreshold(double value) {
+    sceneThreshold = value.clamp(0.12, 0.6);
+    notifyListeners();
+  }
+
+  void setSceneMax(int value) {
+    sceneMax = value.clamp(4, 60);
+    notifyListeners();
+  }
+
+  /// Trim one scene, keeping it inside its neighbours and the video.
+  void updateSceneRange(int index, int startMs, int endMs) {
+    if (index < 0 || index >= scenes.length) return;
+    final int limit = videoDurationMs > 0 ? videoDurationMs : scenes[index].endMs;
+    final int prevEnd = index > 0 ? scenes[index - 1].endMs : 0;
+    final int nextStart =
+        index < scenes.length - 1 ? scenes[index + 1].startMs : limit;
+    final int maxStart = nextStart - 300;
+    if (maxStart < prevEnd) return;
+    int start = startMs.clamp(prevEnd, maxStart);
+    int end = endMs.clamp(start + 300, nextStart);
+    if (start < prevEnd) start = prevEnd;
+    if (end > limit) end = limit;
+    if (end - start < 300) return;
+    final List<RecapScene> next = List<RecapScene>.of(scenes);
+    next[index] = next[index].copyWith(startMs: start, endMs: end);
+    scenes = next;
+    _selectCues();
+    notifyListeners();
+  }
+
+  /// Split one scene at [atMs] into two selectable scenes.
+  void splitScene(int index, int atMs) {
+    if (index < 0 || index >= scenes.length) return;
+    final RecapScene scene = scenes[index];
+    final int at = atMs.clamp(scene.startMs + 300, scene.endMs - 300);
+    if (at <= scene.startMs || at >= scene.endMs) return;
+    final List<RecapScene> next = List<RecapScene>.of(scenes);
+    next[index] = scene.copyWith(endMs: at);
+    next.insert(index + 1, scene.copyWith(startMs: at));
+    scenes = next;
     _selectCues();
     notifyListeners();
   }

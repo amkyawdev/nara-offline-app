@@ -1226,6 +1226,105 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
+  String _sceneTime(int ms) {
+    final int total = (ms / 1000).round();
+    final int minutes = total ~/ 60;
+    final int seconds = total % 60;
+    return '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _editSceneRange(RecapScene scene, int index) async {
+    final int limit = c.videoDurationMs > 0 ? c.videoDurationMs : scene.endMs;
+    double start = scene.startMs.toDouble();
+    double end = scene.endMs.toDouble();
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setLocal) => AlertDialog(
+          title: const Text('Scene ချိန်ညှိ'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text('${_sceneTime(start.round())} – ${_sceneTime(end.round())}'),
+              RangeSlider(
+                min: 0,
+                max: limit.toDouble().clamp(1, double.infinity),
+                values: RangeValues(
+                  start.clamp(0, limit.toDouble()),
+                  end.clamp(0, limit.toDouble()),
+                ),
+                labels: RangeLabels(
+                  _sceneTime(start.round()),
+                  _sceneTime(end.round()),
+                ),
+                onChanged: (RangeValues values) => setLocal(() {
+                  start = values.start;
+                  end = values.end;
+                }),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                c.updateSceneRange(index, start.round(), end.round());
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _splitScene(RecapScene scene, int index) async {
+    final int min = scene.startMs + 300;
+    final int max = scene.endMs - 300;
+    if (max <= min) return;
+    double at = ((scene.startMs + scene.endMs) / 2)
+        .clamp(min.toDouble(), max.toDouble());
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setLocal) => AlertDialog(
+          title: const Text('Scene ခွဲ'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(_sceneTime(at.round())),
+              Slider(
+                min: min.toDouble(),
+                max: max.toDouble(),
+                value: at.clamp(min.toDouble(), max.toDouble()),
+                label: _sceneTime(at.round()),
+                onChanged: (double value) => setLocal(() => at = value),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                c.splitScene(index, at.round());
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Split'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _scenesCard(NaraPalette p, L10n l) {
     final int selected =
         c.scenes.where((RecapScene scene) => scene.selected).length;
@@ -1264,6 +1363,59 @@ class _RecapPageState extends State<RecapPage> {
                 label: Text(c.detectingScenes ? 'Detecting…' : 'Detect'),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  'Scene sensitivity',
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 12,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              Text(
+                '${(c.sceneThreshold * 100).round()}%',
+                style: TextStyle(fontSize: 11.5, color: p.muted),
+              ),
+            ],
+          ),
+          Slider(
+            value: c.sceneThreshold,
+            min: 0.12,
+            max: 0.6,
+            divisions: 24,
+            onChanged: c.detectingScenes ? null : c.setSceneThreshold,
+          ),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  'Max scenes',
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 12,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              Text(
+                '${c.sceneMax}',
+                style: TextStyle(fontSize: 11.5, color: p.muted),
+              ),
+            ],
+          ),
+          Slider(
+            value: c.sceneMax.toDouble(),
+            min: 4,
+            max: 60,
+            divisions: 56,
+            onChanged: c.detectingScenes
+                ? null
+                : (double value) => c.setSceneMax(value.round()),
           ),
           if (c.scenes.isNotEmpty) ...<Widget>[
             const SizedBox(height: 6),
@@ -1367,6 +1519,29 @@ class _RecapPageState extends State<RecapPage> {
           Text(
             scene.clock,
             style: TextStyle(fontSize: 10.5, color: p.muted),
+          ),
+          Row(
+            children: <Widget>[
+              IconButton(
+                onPressed:
+                    c.busy ? null : () => _editSceneRange(scene, index),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                tooltip: 'Trim',
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              ),
+              IconButton(
+                onPressed: c.busy || scene.durationMs < 700
+                    ? null
+                    : () => _splitScene(scene, index),
+                icon: const Icon(Icons.content_cut_rounded, size: 16),
+                tooltip: 'Split',
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              ),
+            ],
           ),
         ],
       ),

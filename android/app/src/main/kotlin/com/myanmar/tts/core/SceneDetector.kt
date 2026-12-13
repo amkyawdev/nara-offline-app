@@ -20,6 +20,7 @@ class SceneDetector(private val context: Context) {
         videoUri: String,
         thumbDir: String,
         maxScenes: Int = 24,
+        threshold: Double = 0.32,
     ): List<Map<String, Any?>> {
         val retriever = MediaMetadataRetriever()
         try {
@@ -49,7 +50,7 @@ class SceneDetector(private val context: Context) {
                 val previous = lastHash
                 if (previous != null) {
                     val diff = distance(previous, hash)
-                    if (diff >= 0.32) cuts.add(time to diff)
+                    if (diff >= threshold) cuts.add(time to diff)
                 }
                 lastHash = hash
                 time += stepMs

@@ -25,11 +25,12 @@ class RecapScene {
     return '${format(startMs)} – ${format(endMs)}';
   }
 
-  RecapScene copyWith({bool? selected}) => RecapScene(
-        startMs: startMs,
-        endMs: endMs,
+  RecapScene copyWith({bool? selected, int? startMs, int? endMs, String? thumbPath}) =>
+      RecapScene(
+        startMs: startMs ?? this.startMs,
+        endMs: endMs ?? this.endMs,
         score: score,
-        thumbPath: thumbPath,
+        thumbPath: thumbPath ?? this.thumbPath,
         selected: selected ?? this.selected,
       );
 
