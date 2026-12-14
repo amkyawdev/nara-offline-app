@@ -650,11 +650,9 @@ try {
   const planMessage = calls.filter((c) => c.method === 'sendMessage').at(-1);
   check('user /pay USER_ID shows the three plans',
     Boolean(planMessage) &&
-      planMessage.body.text.includes('KBZPay') &&
-      planMessage.body.text.includes('3,000 Ks') &&
-      planMessage.body.text.includes('5,000 Ks') &&
-      planMessage.body.text.includes('25,000 Ks') &&
-      planMessage.body.reply_markup?.inline_keyboard?.[0]?.length === 3,
+      planMessage.body.text.includes('ငွေချေရန်') &&
+      planMessage.body.reply_markup?.inline_keyboard?.[0]?.length === 3 &&
+      planMessage.body.reply_markup.inline_keyboard[0][0].callback_data === 'payplan:1m',
     planMessage?.body.text?.slice(0, 100));
 
   calls = await userSend({
@@ -665,32 +663,51 @@ try {
       data: 'payplan:1m',
     },
   });
-  const amountAsk = calls.filter((c) => c.method === 'editMessageText').at(-1);
-  check('plan selection asks for the transfer amount',
-    Boolean(amountAsk) && amountAsk.body.text.includes('ငွေလွှဲပမာဏ'),
-    amountAsk?.body.text?.slice(0, 100));
+  const detailsMsg = calls.filter((c) => c.method === 'editMessageText').at(-1);
+  check('plan selection shows the amount and the features',
+    Boolean(detailsMsg) &&
+      detailsMsg.body.text.includes('ပေးချေရမည့်ငွေ') &&
+      detailsMsg.body.text.includes('Auto Script') &&
+      detailsMsg.body.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ===
+        'paycontinue:1m',
+    detailsMsg?.body.text?.slice(0, 120));
 
   calls = await userSend({
-    message: { chat: { id: Number(userChat) }, text: '3000' },
+    callback_query: {
+      id: 'pay-cb-continue',
+      from: { id: Number(userChat) },
+      message: { chat: { id: Number(userChat) }, message_id: 5 },
+      data: 'paycontinue:1m',
+    },
   });
-  const usernameAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
-  check('amount is accepted and the payer name is requested',
-    Boolean(usernameAsk) && usernameAsk.body.text.includes('ငွေလွှဲသူနာမည်'),
-    usernameAsk?.body.text?.slice(0, 100));
+  const kpayMsg = calls.filter((c) => c.method === 'editMessageText').at(-1);
+  check('continue shows KPay details with copyable values',
+    Boolean(kpayMsg) &&
+      kpayMsg.body.text.includes('U Aung Myo Kyaw') &&
+      kpayMsg.body.text.includes('09677740154') &&
+      kpayMsg.body.text.includes('<code>09677740154</code>') &&
+      kpayMsg.body.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ===
+        'payconfirm:1m',
+    kpayMsg?.body.text?.slice(0, 120));
+
+  calls = await userSend({
+    callback_query: {
+      id: 'pay-cb-confirm',
+      from: { id: Number(userChat) },
+      message: { chat: { id: Number(userChat) }, message_id: 5 },
+      data: 'payconfirm:1m',
+    },
+  });
+  const usernameAsk = calls.filter((c) => c.method === 'editMessageText').at(-1);
+  check('confirm asks for the user name',
+    Boolean(usernameAsk) && usernameAsk.body.text.includes('User Name'),
+    usernameAsk?.body.text?.slice(0, 80));
 
   calls = await userSend({
     message: { chat: { id: Number(userChat) }, text: 'U Aung Myo Kyaw' },
   });
-  const gmailAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
-  check('payer name is stored and Gmail is requested',
-    Boolean(gmailAsk) && gmailAsk.body.text.includes('Gmail'),
-    gmailAsk?.body.text?.slice(0, 80));
-
-  calls = await userSend({
-    message: { chat: { id: Number(userChat) }, text: 'ok' },
-  });
   const screenshotAsk = calls.filter((c) => c.method === 'sendMessage').at(-1);
-  check('Gmail is accepted and the screenshot is requested',
+  check('user name is stored and the receipt photo is requested',
     Boolean(screenshotAsk) && screenshotAsk.body.text.includes('ပြေစာ'),
     screenshotAsk?.body.text?.slice(0, 80));
 
@@ -700,13 +717,29 @@ try {
       photo: [{ file_id: 'receipt-file-id' }],
     },
   });
-  const last6Ask = calls.filter((c) => c.method === 'sendMessage').at(-1);
-  check('receipt photo is stored and the last 6 digits are requested',
-    Boolean(last6Ask) && last6Ask.body.text.includes('၆ လုံး'),
-    last6Ask?.body.text?.slice(0, 80));
+  const last5Ask = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('receipt photo is stored and the last 5 digits are requested',
+    Boolean(last5Ask) && last5Ask.body.text.includes('၅ လုံး'),
+    last5Ask?.body.text?.slice(0, 80));
 
   calls = await userSend({
-    message: { chat: { id: Number(userChat) }, text: '123456' },
+    message: { chat: { id: Number(userChat) }, text: '12345' },
+  });
+  const submitMsg = calls.filter((c) => c.method === 'sendMessage').at(-1);
+  check('last 5 digits are stored and the send button is shown',
+    Boolean(submitMsg) &&
+      submitMsg.body.text.includes('ပို့မယ်') &&
+      submitMsg.body.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ===
+        'paysubmit',
+    submitMsg?.body.text?.slice(0, 100));
+
+  calls = await userSend({
+    callback_query: {
+      id: 'pay-cb-submit',
+      from: { id: Number(userChat) },
+      message: { chat: { id: Number(userChat) }, message_id: 7 },
+      data: 'paysubmit',
+    },
   });
   const adminPhoto = calls.find((c) => c.method === 'sendPhoto');
   check('admin receives the receipt with Approve/Reject buttons',
@@ -729,7 +762,7 @@ try {
       paymentRow?.amount === 3000 &&
       paymentRow?.payment_username === 'U Aung Myo Kyaw' &&
       paymentRow?.payment_email === 'second.person.2026@outlook.com' &&
-      paymentRow?.payment_last6 === '123456' &&
+      paymentRow?.payment_last6 === '12345' &&
       paymentRow?.telegram_chat_id === userChat,
     JSON.stringify(paymentRow));
 

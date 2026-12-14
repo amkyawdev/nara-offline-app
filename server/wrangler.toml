@@ -33,7 +33,7 @@ binding = "AI"
 
 # Daily subscription expiry check (01:00 UTC = 07:30 Asia/Yangon).
 [triggers]
-crons = ["0 1 * * *"]
+crons = ["0 1 * * *", "* * * * *"]
 
 # The D1 schema (registrations table) is created by the Worker on first use, so
 # no migration step is needed.

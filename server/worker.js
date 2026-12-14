@@ -86,6 +86,7 @@ const ADMIN_COMMANDS = [
 const USER_COMMANDS = [
   ['start', 'Bot အကြောင်း'],
   ['help', 'Command စာရင်း'],
+  ['pay', 'ငွေချေရန် — ၁ လ / ၃ လ / ၆ လ'],
   ['myid', 'သင့် Chat ID ကြည့်ရန်'],
 ];
 
@@ -248,6 +249,7 @@ export default {
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil(expireSubscriptions(env));
+    ctx.waitUntil(notifyStalePayments(env));
   },
 };
 
@@ -1459,6 +1461,26 @@ async function handleTelegram(request, env, url) {
       await handlePayPlanCallback(env, chatId, data.split(':')[1], query);
       return json({ ok: true });
     }
+    if (data.startsWith('paycontinue:')) {
+      const chatId = String(query.message?.chat?.id ?? actorId);
+      await handlePayContinueCallback(env, chatId, data.split(':')[1], query);
+      return json({ ok: true });
+    }
+    if (data.startsWith('payconfirm:')) {
+      const chatId = String(query.message?.chat?.id ?? actorId);
+      await handlePayConfirmCallback(env, chatId, data.split(':')[1], query);
+      return json({ ok: true });
+    }
+    if (data === 'paystop') {
+      const chatId = String(query.message?.chat?.id ?? actorId);
+      await handlePayStopCallback(env, chatId, query);
+      return json({ ok: true });
+    }
+    if (data === 'paysubmit') {
+      const chatId = String(query.message?.chat?.id ?? actorId);
+      await handlePaySubmitCallback(env, chatId, query);
+      return json({ ok: true });
+    }
     if (!isAdmin(env, actorId)) {
       await answerCallback(env, query.id, 'Admin မဟုတ်ပါ');
       return json({ ok: true });
@@ -1935,53 +1957,78 @@ function paymentAccountText() {
 
 function payPlanText() {
   return [
-    '💳 <b>ငွေပေးချေမှု — အစီအစဉ် ရွေးပါ</b>',
+    '💳 <b>ငွေချေရန်</b>',
     '',
-    '💰 <b>ဈေးနှုန်း</b>',
-    ...Object.values(PLANS).map(
-      (spec) => `• ${escapeHtml(spec.label)} — <b>${formatAmount(spec.price)} Ks</b>`,
-    ),
-    '',
-    paymentAccountText(),
-    '',
-    'အစီအစဉ် ရွေးပြီးရင် ငွေလွှဲပမာဏ၊ ငွေလွှဲသူနာမည်၊ Gmail၊ ပြေစာပုံနဲ့ နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။',
+    'အစီအစဉ်ကို ရွေးပါ — <b>၁ လ / ၃ လ / ၆ လ</b>',
   ].join('\n');
 }
 
-function payAmountText(plan) {
+function planFeatures(plan) {
+  const limit = dailyLimitForAmount(PLANS[plan]?.price);
+  const days = PLANS[plan]?.days;
   return [
-    `💳 <b>ငွေပေးချေမှု — ${escapeHtml(planLabel(plan))}</b>`,
-    `💰 ဈေးနှုန်း: <b>${formatAmount(PLANS[plan]?.price)} Ks</b>`,
+    '✅ <b>အသုံးပြုနိုင်မည့် အချက်များ</b>',
+    '• TTS — အကန့်အသတ်မရှိ',
+    '• Voice Clone — အကန့်အသတ်မရှိ',
+    '• Recap — အကန့်အသတ်မရှိ',
+    `• Auto Script — တစ်နေ့ ${limit} ကြိမ်`,
+    `• Translate — တစ်နေ့ ${limit} ကြိမ်`,
+    '• Watermark — အခမဲ့',
+    '• Image Editor — အခမဲ့',
+    '• Gemini API key ထည့်သုံးနိုင်',
     '',
-    paymentAccountText(),
-    '',
-    'ငွေလွှဲပြီးရင် <b>ငွေလွှဲပမာဏ (Ks)</b> ကို ဂဏန်းနဲ့ ရိုက်ပါ။',
+    `⏳ သက်တမ်း: ရက် ${days}`,
   ].join('\n');
 }
 
-function payUsernameText(plan) {
+function payPlanDetailsText(plan) {
   return [
-    `💳 <b>ငွေပေးချေမှု — ${escapeHtml(planLabel(plan))}</b>`,
+    `💳 <b>ငွေချေရန် — ${escapeHtml(planLabel(plan))}</b>`,
+    `💰 ပေးချေရမည့်ငွေ: <b>${formatAmount(PLANS[plan]?.price)} Ks</b>`,
     '',
-    paymentAccountText(),
+    planFeatures(plan),
     '',
-    'ငွေလွှဲပြီးရင် <b>ငွေလွှဲသူနာမည်</b> ကို ရိုက်ပါ။',
+    'ဆက်လုပ်မလား?',
   ].join('\n');
 }
 
-function payGmailText() {
+function payKpayText(plan) {
   return [
-    '📧 <b>Gmail</b> ကို ရိုက်ပါ။',
-    'မှတ်ပုံတင်ထားတဲ့ Gmail ကို သုံးရင် <code>ok</code> လို့ ရိုက်ပါ။',
+    `💳 <b>KPay ဖြင့် ငွေချေပါ — ${escapeHtml(planLabel(plan))}</b>`,
+    `💰 ပမာဏ: <b>${formatAmount(PLANS[plan]?.price)} Ks</b>`,
+    '',
+    `👤 Name: <code>${escapeHtml(PAYMENT.name)}</code>`,
+    `📱 KPay: <code>${escapeHtml(PAYMENT.kpay)}</code>`,
+    '',
+    'Name နှင့် KPay နံပါတ်ကို နှိပ်ပြီး copy လုပ်နိုင်ပါတယ်။',
+    '',
+    'ငွေလွှဲပြီးရင် <b>အတည်ပြုမည်</b> ကို နှိပ်ပါ။',
   ].join('\n');
+}
+
+function payUsernameText() {
+  return '🙍 <b>User Name</b> ကို ရိုက်ပါ။';
 }
 
 function payScreenshotText() {
-  return '📸 ငွေလွှဲပြေစာ <b>ဓာတ်ပုံ</b> ကို ပို့ပါ။';
+  return '📸 ငွေလွှဲ <b>ပြေစာ ဓာတ်ပုံ</b> ကို ပို့ပါ။';
 }
 
-function payLast6Text() {
-  return '🔢 ငွေလွှဲမှတ်တမ်း ID ရဲ့ <b>နောက်ဆုံး ဂဏန်း ၆ လုံး</b> ကို ရိုက်ပါ။';
+function payLast5Text() {
+  return '🔢 ပြေစာ နံပါတ်ရဲ့ <b>နောက်ဆုံး ဂဏန်း ၅ လုံး</b> ကို ရိုက်ပါ။';
+}
+
+function paySubmitText(session) {
+  return [
+    '📋 <b>အတည်ပြုရန် အချက်အလက်</b>',
+    `📦 Plan: <b>${escapeHtml(planLabel(session.plan))}</b>`,
+    `💰 Amount: <b>${formatAmount(PLANS[session.plan]?.price)} Ks</b>`,
+    `🙍 User Name: <b>${escapeHtml(session.username || '—')}</b>`,
+    `🔢 Last 5: <code>${escapeHtml(session.last6 || '')}</code>`,
+    '📸 ပြေစာ ပုံ — ရောက်ပြီး',
+    '',
+    'ပို့မယ်ဆိုရင် <b>ပို့မယ်</b> ကို နှိပ်ပါ။',
+  ].join('\n');
 }
 
 function paymentAdminText(row, session) {
@@ -1997,7 +2044,7 @@ function paymentAdminText(row, session) {
     `📧 Payment Gmail: <code>${escapeHtml(session.email || row.email)}</code>`,
     `💰 လွှဲငွေ: <b>${Number.isFinite(paid) ? `${formatAmount(paid)} Ks` : '—'}</b>` +
       (mismatch ? ` ⚠️ (ဈေးနှုန်းနဲ့ မကိုက်)` : ''),
-    `🔢 Last 6: <code>${escapeHtml(session.last6)}</code>`,
+    `🔢 Last 5: <code>${escapeHtml(session.last6)}</code>`,
     `🕒 ${formatDate(Date.now())} (MMT)`,
     '',
     'KBZPay မှတ်တမ်းကို ကိုယ်တိုင်စစ်ပြီး Approve / Reject နှိပ်ပါ။',
@@ -2021,6 +2068,7 @@ function paymentApprovedAdminText(row, plan, result) {
 
 function paymentApprovedUserText(email, userId, plan, expiry, code) {
   const lines = [
+    '🎉 ကျေးဇူးတင်ပါတယ် — <b>ငွေလက်ခံရရှိပါပြီ</b>။',
     '✅ <b>ငွေပေးချေမှု အတည်ပြုပြီး</b>',
     `📦 Plan: <b>${escapeHtml(planLabel(plan))}</b>`,
     `📅 သက်တမ်းကုန်: <b>${formatDate(expiry)}</b> (MMT)`,
@@ -2033,12 +2081,30 @@ function paymentApprovedUserText(email, userId, plan, expiry, code) {
   return lines.join('\n');
 }
 
+async function sendPayPlanChoices(env, chatId) {
+  await sendMessage(env, chatId, payPlanText(), {
+    reply_markup: {
+      inline_keyboard: [[
+        { text: '၁ လ · 3,000 Ks', callback_data: 'payplan:1m' },
+        { text: '၃ လ · 5,000 Ks', callback_data: 'payplan:3m' },
+        { text: '၆ လ · 25,000 Ks', callback_data: 'payplan:6m' },
+      ]],
+    },
+  });
+}
+
 async function startPayment(env, chatId, ident) {
   if (!ident) {
+    await putPaymentSession(env, {
+      chat_id: String(chatId),
+      user_id: 0,
+      step: 'identify',
+      created_at: Date.now(),
+    });
     await sendMessage(
       env,
       chatId,
-      'အသုံးပြုနည်း: <code>/pay USER_ID</code>\nUSER_ID ကို App ရဲ့ Settings > Account မှာ ကြည့်ပါ။',
+      '📧 မှတ်ပုံတင်ထားတဲ့ <b>Gmail</b> ကို ရိုက်ပါ။',
     );
     return;
   }
@@ -2054,62 +2120,52 @@ async function startPayment(env, chatId, ident) {
   await putPaymentSession(env, {
     chat_id: String(chatId),
     user_id: row.user_id,
+    email: row.email,
     step: 'plan',
     created_at: Date.now(),
   });
-  await sendMessage(env, chatId, payPlanText(), {
-    reply_markup: {
-      inline_keyboard: [[
-        { text: '၁ လ · 3,000 Ks', callback_data: 'payplan:1m' },
-        { text: '၃ လ · 5,000 Ks', callback_data: 'payplan:3m' },
-        { text: '၆ လ · 25,000 Ks', callback_data: 'payplan:6m' },
-      ]],
-    },
-  });
+  await sendPayPlanChoices(env, chatId);
 }
 
 async function handlePaymentMessage(env, chatId, message) {
   const session = await getPaymentSession(env, chatId);
   if (!session) return false;
-  if (session.step === 'amount') {
-    const raw = typeof message.text === 'string' ? message.text.trim() : '';
-    const value = Number(raw.replace(/[, ]/g, ''));
-    if (!Number.isFinite(value) || value <= 0 || value > 10000000) {
-      await sendMessage(env, chatId, 'ငွေလွှဲပမာဏ ကို ဂဏန်းနဲ့ ရိုက်ပါ (ဥပမာ 3000)။');
+  if (session.step === 'identify') {
+    const value = typeof message.text === 'string' ? message.text.trim().toLowerCase() : '';
+    if (!EMAIL_RE.test(value)) {
+      await sendMessage(env, chatId, '📧 မှန်ကန်တဲ့ Gmail လိပ်စာ ရိုက်ပါ။');
       return true;
     }
-    session.amount = Math.round(value);
-    session.step = 'username';
+    const row = await dbOf(env).prepare(
+      'SELECT rowid AS user_id, id, email, status FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+    ).bind(normaliseEmail(value)).first();
+    if (!row) {
+      await sendMessage(
+        env,
+        chatId,
+        'ဤ Gmail ဖြင့် မှတ်ပုံတင်ထားတာ မတွေ့ပါ။ App မှာ အရင်မှတ်ပုံတင်ပါ။',
+      );
+      return true;
+    }
+    if (row.status === 'blocked') {
+      await clearPaymentSession(env, chatId);
+      await sendMessage(env, chatId, 'ဤအကောင့်ကို Admin က ပိတ်ထားပါသည်။');
+      return true;
+    }
+    session.user_id = row.user_id;
+    session.email = row.email;
+    session.step = 'plan';
     await putPaymentSession(env, session);
-    await sendMessage(env, chatId, payUsernameText(session.plan));
+    await sendPayPlanChoices(env, chatId);
     return true;
   }
   if (session.step === 'username') {
     const value = typeof message.text === 'string' ? message.text.trim() : '';
     if (!value) {
-      await sendMessage(env, chatId, 'ငွေလွှဲသူနာမည် ကို ရိုက်ပါ။');
+      await sendMessage(env, chatId, payUsernameText());
       return true;
     }
     session.username = value.slice(0, 80);
-    session.step = 'gmail';
-    await putPaymentSession(env, session);
-    await sendMessage(env, chatId, payGmailText());
-    return true;
-  }
-  if (session.step === 'gmail') {
-    const value = typeof message.text === 'string' ? message.text.trim() : '';
-    let email = null;
-    if (/^(ok|yes|မှန်|ဟုတ်)$/i.test(value)) {
-      const row = await findRegistration(env, session.user_id);
-      email = row?.email || null;
-    } else if (EMAIL_RE.test(value.toLowerCase())) {
-      email = value.toLowerCase();
-    }
-    if (!email) {
-      await sendMessage(env, chatId, payGmailText());
-      return true;
-    }
-    session.email = email.slice(0, 160);
     session.step = 'screenshot';
     await putPaymentSession(env, session);
     await sendMessage(env, chatId, payScreenshotText());
@@ -2125,20 +2181,29 @@ async function handlePaymentMessage(env, chatId, message) {
       return true;
     }
     session.screenshot = photo || doc;
-    session.step = 'last6';
+    session.step = 'last5';
     await putPaymentSession(env, session);
-    await sendMessage(env, chatId, payLast6Text());
+    await sendMessage(env, chatId, payLast5Text());
     return true;
   }
-  if (session.step === 'last6') {
+  if (session.step === 'last5') {
     const value = typeof message.text === 'string' ? message.text.trim() : '';
-    if (!/^\d{6}$/.test(value)) {
-      await sendMessage(env, chatId, 'ဂဏန်း ၆ လုံး ရိုက်ပါ။');
+    if (!/^\d{5}$/.test(value)) {
+      await sendMessage(env, chatId, 'ဂဏန်း ၅ လုံး ရိုက်ပါ။');
       return true;
     }
     session.last6 = value;
-    await finalizePayment(env, chatId, session);
-    await clearPaymentSession(env, chatId);
+    session.step = 'submit';
+    await putPaymentSession(env, session);
+    await sendMessage(env, chatId, paySubmitText(session), {
+      reply_markup: {
+        inline_keyboard: [[{ text: '📤 ပို့မယ်', callback_data: 'paysubmit' }]],
+      },
+    });
+    return true;
+  }
+  if (session.step === 'submit') {
+    await sendMessage(env, chatId, '📤 <b>ပို့မယ်</b> ခလုတ်ကို နှိပ်ပါ။');
     return true;
   }
   return true;
@@ -2147,7 +2212,7 @@ async function handlePaymentMessage(env, chatId, message) {
 async function handlePayPlanCallback(env, chatId, plan, query) {
   const session = await getPaymentSession(env, chatId);
   if (!session) {
-    await answerCallback(env, query.id, 'Session သက်တမ်းကုန်ပါပြီ။ /pay USER_ID ပြန်ရိုက်ပါ။');
+    await answerCallback(env, query.id, 'Session သက်တမ်းကုန်ပါပြီ။ /pay ပြန်ရိုက်ပါ။');
     return;
   }
   if (!PLANS[plan]) {
@@ -2155,10 +2220,70 @@ async function handlePayPlanCallback(env, chatId, plan, query) {
     return;
   }
   session.plan = plan;
-  session.step = 'amount';
+  session.amount = PLANS[plan].price;
+  session.step = 'plan_details';
   await putPaymentSession(env, session);
-  await answerCallback(env, query.id, 'Plan ရွေးပြီး');
-  await editMessage(env, query.message, payAmountText(plan));
+  await answerCallback(env, query.id, 'ရွေးပြီး');
+  await editMessage(env, query.message, payPlanDetailsText(plan), {
+    reply_markup: {
+      inline_keyboard: [[
+        { text: '➡️ ဆက်သွားမယ်', callback_data: `paycontinue:${plan}` },
+        { text: '⛔ ရပ်မယ်', callback_data: 'paystop' },
+      ]],
+    },
+  });
+}
+
+async function handlePayContinueCallback(env, chatId, plan, query) {
+  const session = await getPaymentSession(env, chatId);
+  if (!session || !PLANS[plan]) {
+    await answerCallback(env, query.id, 'Session သက်တမ်းကုန်ပါပြီ။ /pay ပြန်ရိုက်ပါ။');
+    return;
+  }
+  session.plan = plan;
+  session.amount = PLANS[plan].price;
+  session.step = 'kpay';
+  await putPaymentSession(env, session);
+  await answerCallback(env, query.id, 'KPay အချက်အလက်');
+  await editMessage(env, query.message, payKpayText(plan), {
+    reply_markup: {
+      inline_keyboard: [[
+        { text: '✅ အတည်ပြုမည်', callback_data: `payconfirm:${plan}` },
+      ]],
+    },
+  });
+}
+
+async function handlePayConfirmCallback(env, chatId, plan, query) {
+  const session = await getPaymentSession(env, chatId);
+  if (!session || !PLANS[plan]) {
+    await answerCallback(env, query.id, 'Session သက်တမ်းကုန်ပါပြီ။ /pay ပြန်ရိုက်ပါ။');
+    return;
+  }
+  session.plan = plan;
+  session.amount = PLANS[plan].price;
+  session.step = 'username';
+  await putPaymentSession(env, session);
+  await answerCallback(env, query.id, 'User Name ရိုက်ပါ');
+  await editMessage(env, query.message, payUsernameText());
+}
+
+async function handlePayStopCallback(env, chatId, query) {
+  await clearPaymentSession(env, chatId);
+  await answerCallback(env, query.id, 'ရပ်လိုက်ပါပြီ');
+  await editMessage(env, query.message, '⛔ ငွေချေခြင်းကို ရပ်လိုက်ပါပြီ။');
+}
+
+async function handlePaySubmitCallback(env, chatId, query) {
+  const session = await getPaymentSession(env, chatId);
+  if (!session || session.step !== 'submit') {
+    await answerCallback(env, query.id, 'အချက်အလက် မပြည့်စုံပါ။ /pay ပြန်ရိုက်ပါ။');
+    return;
+  }
+  await answerCallback(env, query.id, 'ပို့နေသည်…');
+  await finalizePayment(env, chatId, session);
+  await clearPaymentSession(env, chatId);
+  await editMessage(env, query.message, '📨 ပြေစာ ပို့ပြီးပါပြီ။ Admin စစ်ဆေးပါမည်။');
 }
 
 async function finalizePayment(env, chatId, session) {
@@ -2551,6 +2676,29 @@ async function paidUsersText(env) {
     );
   });
   return [`💳 <b>Payment users</b> (${list.length})`, '', ...lines].join('\n');
+}
+
+async function notifyStalePayments(env) {
+  const cutoff = Date.now() - 2 * 60 * 1000;
+  const rows = await dbOf(env).prepare(
+    `SELECT id, user_id, email, telegram_chat_id
+       FROM registrations
+      WHERE payment_status = 'pending'
+        AND telegram_chat_id IS NOT NULL
+        AND payment_requested_at IS NOT NULL
+        AND payment_requested_at <= ?`,
+  ).bind(cutoff).all();
+  for (const row of rows.results || []) {
+    const key = `paynudge:${row.id}`;
+    if (await env.NARA_KV.get(key)) continue;
+    await sendMessage(
+      env,
+      row.telegram_chat_id,
+      '⏳ Admin က အတည်ပြုမထားသေးပါ။\n' +
+        '📞 Admin ကို ဖုန်းဆက်အသိပေးပါ\nPh : <code>09677740154</code>',
+    );
+    await env.NARA_KV.put(key, '1', { expirationTtl: 7 * 86400 });
+  }
 }
 
 async function expireSubscriptions(env) {
@@ -3081,13 +3229,14 @@ function userHelpText(chatId) {
   return [
     '🤖 <b>Zero Recap Offline App — Bot</b>',
     '',
-    'App မှာ Gmail နဲ့ မှတ်ပုံတင်ပါ။',
-    'Admin က အတည်ပြုပြီး Code 6 လုံး ပေးပါမည်။',
+    'App မှာ Gmail နဲ့ မှတ်ပုံတင်ပါ။ Bot က အလိုအလျောက် လက်ခံပါမည်။',
+    'အခမဲ့ ၁ လ (၃၀ ရက်) စမ်းသုံးနိုင်ပါသည်။',
     '',
-    '💳 <b>ငွေပေးချေရန်</b>',
-    '1. App ရဲ့ Settings > Account မှာ USER_ID ကို ကြည့်ပါ။',
-    '2. <code>/pay USER_ID</code> ကို ဒီ bot ဆီ ပို့ပါ။',
-    '3. အစီအစဉ် ရွေးပြီး ငွေလွှဲသူနာမည်၊ ပြေစာပုံ၊ နောက်ဆုံး ဂဏန်း ၆ လုံး ပို့ပါ။',
+    '💳 <b>ငွေချေရန်</b>',
+    '1. <code>/pay</code> ရိုက်ပြီး မှတ်ပုံတင်ထားတဲ့ Gmail ထည့်ပါ။',
+    '2. ၁ လ / ၃ လ / ၆ လ ရွေးပါ — ဈေးနှုန်းနဲ့ ရနိုင်တဲ့ အချက်တွေ မြင်ရမည်။',
+    '3. ဆက်သွားမယ် → KPay ဖြင့် လွှဲ → အတည်ပြုမည်။',
+    '4. User Name၊ ပြေစာပုံ၊ ပြေစာနံပါတ် နောက် ၅ လုံး ထည့်ပြီး ပို့ပါ။',
     '',
     `KBZPay: <code>${escapeHtml(PAYMENT.kpay)}</code>`,
     `အမည်: <b>${escapeHtml(PAYMENT.name)}</b>`,
@@ -3202,7 +3351,7 @@ async function sendMessage(env, chatId, text, extra) {
   });
 }
 
-async function editMessage(env, message, text) {
+async function editMessage(env, message, text, extra = {}) {
   if (!message) return { ok: false };
   return tg(env, 'editMessageText', {
     chat_id: message.chat.id,
@@ -3210,6 +3359,7 @@ async function editMessage(env, message, text) {
     text,
     parse_mode: 'HTML',
     disable_web_page_preview: true,
+    ...extra,
   });
 }
 

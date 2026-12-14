@@ -254,19 +254,27 @@ movie's live view (no extra menu tab):
 
 User flow:
 
-1. Register in the app and note the **USER_ID** in Settings → Account.
-2. Send `/pay USER_ID` to [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot).
-3. Choose a plan, then send the payer name, receipt photo and the last 6 digits.
-4. The bot forwards the request to the admin. The admin checks KBZPay and taps
-   **Approve** or **Reject**.
+1. Register in the app (the bot auto-approves and the 1-month trial starts).
+2. Send `/pay` to [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot) and enter
+   the registered Gmail. (`/pay USER_ID` also works.)
+3. Pick **1 / 3 / 6 months**; the bot shows the price, what the plan unlocks
+   and the daily Auto Script / Translate limit.
+4. **ဆက်သွားမယ်** → KPay details (Name and number are tap-to-copy) →
+   **အတည်ပြုမည်**.
+5. Enter **User Name**, send the **receipt photo**, then the **last 5 digits**
+   of the receipt number and tap **ပို့မယ်**.
+6. The bot forwards everything to the admin. When the admin approves, the user
+   receives "ကျေးဇူးတင်ပါတယ် — ငွေလက်ခံရရှိပါပြီ" with the expiry/code. If the
+   admin has not approved after 2 minutes, the user gets a reminder to call
+   `09677740154`.
 
 Plans and expiry (calculated at approval time, not payment time):
 
-| Plan | Days | Expiry |
-|---|---:|---|
-| 1 month | 30 | approval date + 30 days |
-| 6 months | 180 | approval date + 180 days |
-| 12 months | 365 | approval date + 365 days |
+| Plan | Days | Price | Auto Script / Translate per day |
+|---|---:|---:|---:|
+| 1 month | 30 | 3,000 Ks | 5 |
+| 3 months | 90 | 5,000 Ks | 10 |
+| 6 months | 180 | 25,000 Ks | 15 |
 
 Renewals extend from the current expiry when it is still in the future. The app
 stores `expiry_date` locally and refuses to open after it passes, even offline.
