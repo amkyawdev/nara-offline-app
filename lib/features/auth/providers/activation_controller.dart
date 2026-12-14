@@ -376,6 +376,14 @@ class ActivationController extends ChangeNotifier {
       await _applyActivation(result);
       return;
     }
+    if (result.status == 'not_activated') {
+      _userId = result.userId ?? _userId;
+      _stage = ActivationStage.awaitingCode;
+      _notice = result.message ??
+          'Code 6 လုံးကို ရရှိရန် Admin ကို ဆက်သွယ်ပါ။';
+      notifyListeners();
+      return;
+    }
     if (result.status == 'device_used' || result.status == 'device_pending') {
       _deviceLocked = result.status == 'device_used';
     }

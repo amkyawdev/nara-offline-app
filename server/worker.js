@@ -1219,20 +1219,30 @@ async function handleRegister(request, env) {
   );
   if (auto.ok) {
     if (wantsPassword) {
-      const activation = await activateAccount(env, { id, email }, deviceId);
+      const admin = String(env.ADMIN_CHAT_ID || '');
+      if (admin) {
+        await sendMessage(
+          env,
+          admin,
+          [
+            '🆕 <b>မှတ်ပုံတင်မှု အသစ်</b>',
+            `📧 <code>${escapeHtml(email)}</code>`,
+            `👤 USER_ID: <code>${userId ?? '—'}</code>`,
+            `🔑 Code: <code>${auto.code}</code>`,
+            '',
+            'Code ကို user ထံ ပေးပို့ပါ။ Code မရှိရင် App ကို မဖွင့်နိုင်ပါ။',
+          ].join('\n'),
+        );
+      }
       return json({
         ok: true,
-        status: 'active',
+        status: 'approved',
         requestId: id,
         userId,
         email,
-        license: activation.license,
-        trialExpires: activation.trialExpires,
-        trialExpired: false,
-        paymentStatus: 'none',
         admin: isAdminEmail(email),
         notified: sent.ok,
-        message: 'မှတ်ပုံတင်ပြီး ဝင်ရောက်ပြီးပါပြီ။',
+        message: 'Code 6 လုံးကို ရရှိရန် Admin ကို ဆက်သွယ်ပါ။',
       });
     }
     return json({
@@ -1475,11 +1485,19 @@ async function handleLogin(request, env) {
       409,
     );
   }
-  let current = row;
-  if (!current.license) {
-    const activation = await activateAccount(env, current, deviceId);
-    current = { ...current, license: activation.license, trial_expires: activation.trialExpires, status: 'used' };
+  if (!row.license) {
+    return json(
+      {
+        error: 'not_activated',
+        status: 'approved',
+        userId: row.user_id,
+        email: row.email,
+        message: 'Code 6 လုံးကို ရရှိရန် Admin ကို ဆက်သွယ်ပါ။',
+      },
+      409,
+    );
   }
+  const current = row;
   if (deviceId && current.device_id !== deviceId) {
     await db.prepare('UPDATE registrations SET device_id = ?, updated_at = ? WHERE id = ?')
       .bind(deviceId, Date.now(), current.id).run();
