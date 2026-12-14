@@ -273,10 +273,20 @@ async function handleTranslate(request, env) {
   await ensureSchema(env);
   const db = dbOf(env);
   const row = await db.prepare(
-    "SELECT rowid AS user_id, status, license FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
+    "SELECT rowid AS user_id, status, license, email, plan, payment_status, expiry_date FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
   ).bind(normaliseEmail(email), license).first();
   if (!row || row.status !== 'used' || !row.license) {
     return json({ error: 'not_authorized', message: 'Active license required.' }, 403);
+  }
+  const access = paidAccess(row);
+  if (!access.ok) {
+    return json(
+      {
+        error: 'payment_required',
+        message: 'Auto Script နှင့် Translate ကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+      },
+      403,
+    );
   }
 
   const requestedModel = String(body.model || '').trim();
@@ -293,9 +303,15 @@ async function handleTranslate(request, env) {
   const day = new Date().toISOString().slice(0, 10);
   const key = `translate:${row.user_id}:${day}`;
   const count = Number(await env.NARA_KV.get(key)) || 0;
-  if (count >= 10) {
+  if (count >= access.limit) {
     return json(
-      { error: 'rate_limited', message: 'ယနေ့ ဘာသာပြန် အသုံးပြုခွင့် ၁၀ ကြိမ် ပြည့်ပါပြီ။' },
+      {
+        error: 'rate_limited',
+        message:
+          access.admin
+            ? 'Admin အတွက် အကန့်အသတ် မရှိပါ။'
+            : `ယနေ့ ဘာသာပြန် အသုံးပြုခွင့် ${access.limit} ကြိမ် ပြည့်ပါပြီ။`,
+      },
       429,
     );
   }
@@ -365,7 +381,15 @@ async function handleTranslate(request, env) {
   }
 
   await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
-  return json({ ok: true, translations, model, engine: usedEngine, count: count + 1, limit: 10 });
+  return json({
+    ok: true,
+    translations,
+    model,
+    engine: usedEngine,
+    count: count + 1,
+    limit: access.admin ? null : access.limit,
+    admin: access.admin,
+  });
 }
 
 async function modelScopeChat(env, messages, options = {}) {
@@ -856,18 +880,34 @@ async function handleRecapScript(request, env) {
   await ensureSchema(env);
   const db = dbOf(env);
   const row = await db.prepare(
-    "SELECT rowid AS user_id, status, license FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
+    "SELECT rowid AS user_id, status, license, email, plan, payment_status, expiry_date FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
   ).bind(normaliseEmail(email), license).first();
   if (!row || row.status !== 'used' || !row.license) {
     return json({ error: 'not_authorized', message: 'Active license required.' }, 403);
+  }
+  const access = paidAccess(row);
+  if (!access.ok) {
+    return json(
+      {
+        error: 'payment_required',
+        message: 'Auto Script နှင့် Translate ကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+      },
+      403,
+    );
   }
 
   const day = new Date().toISOString().slice(0, 10);
   const key = `script:${row.user_id}:${day}`;
   const count = Number(await env.NARA_KV.get(key)) || 0;
-  if (count >= 5) {
+  if (count >= access.limit) {
     return json(
-      { error: 'rate_limited', message: 'ယနေ့ Recap Script အသုံးပြုခွင့် ၅ ကြိမ် ပြည့်ပါပြီ။' },
+      {
+        error: 'rate_limited',
+        message:
+          access.admin
+            ? 'Admin အတွက် အကန့်အသတ် မရှိပါ။'
+            : `ယနေ့ Recap Script အသုံးပြုခွင့် ${access.limit} ကြိမ် ပြည့်ပါပြီ။`,
+      },
       429,
     );
   }
@@ -935,7 +975,8 @@ ${study}`;
     model: env.MODELSCOPE_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
     targetSeconds,
     count: count + 1,
-    limit: 5,
+    limit: access.admin ? null : access.limit,
+    admin: access.admin,
   });
 }
 
@@ -3227,6 +3268,19 @@ function isAdminEmail(email) {
   return ADMIN_EMAILS.has(normaliseEmail(email));
 }
 
+// Paid plans raise the daily Auto Script / Translate allowance.
+const PLAN_DAILY_LIMITS = { '1m': 5, '3m': 10, '6m': 15 };
+
+function paidAccess(row) {
+  if (!row) return { ok: false, admin: false, limit: 0 };
+  const admin = isAdminEmail(row.email || '');
+  if (admin) return { ok: true, admin: true, limit: Infinity };
+  const paid = String(row.payment_status || '') === 'approved';
+  const expiry = row.expiry_date == null ? null : Number(row.expiry_date);
+  const active = expiry == null || expiry > Date.now();
+  return { ok: paid && active, admin: false, limit: PLAN_DAILY_LIMITS[row.plan] || 5 };
+}
+
 function normaliseEmail(email) {
   const [localRaw, domain] = email.split('@');
   let local = localRaw;
@@ -3284,6 +3338,7 @@ function json(body, status = 200) {
 
 // Exported for the Node test harness; not part of the Worker entrypoint.
 export {
+  paidAccess,
   parseRecapScript,
   timestampLabel,
   transcribeWithGemini,

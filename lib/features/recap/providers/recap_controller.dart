@@ -390,6 +390,11 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (!activation.isPaymentApproved && !activation.isAdmin) {
+      error = 'Translate ကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။';
+      notifyListeners();
+      return;
+    }
     if (cues.isEmpty) {
       error = 'ဘာသာပြန်ရန် စာတန်းထိုး အရင်တင်ပါ။';
       notifyListeners();
@@ -487,6 +492,11 @@ class RecapController extends ChangeNotifier {
     final String? license = activation.license;
     if (email == null || email.isEmpty || license == null || license.isEmpty) {
       error = 'Recap script ရေးရန် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
+      notifyListeners();
+      return;
+    }
+    if (!activation.isPaymentApproved && !activation.isAdmin) {
+      error = 'Auto Script ကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။';
       notifyListeners();
       return;
     }

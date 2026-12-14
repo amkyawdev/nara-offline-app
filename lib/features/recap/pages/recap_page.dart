@@ -912,6 +912,7 @@ class _RecapPageState extends State<RecapPage> {
 
   Widget _translateCard(NaraPalette p, L10n l) {
     final bool groq = c.translateEngine == 'groq';
+    final bool paid = widget.activation.isPaymentApproved || widget.activation.isAdmin;
     return _Card(
       p: p,
       child: Column(
@@ -928,6 +929,18 @@ class _RecapPageState extends State<RecapPage> {
                 _miniChip(p, 'ModelScope ✓', p.teal),
             ],
           ),
+          if (!paid) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              '🔒 Payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည် · Admin ကို ဆက်သွယ်ပါ။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10.5,
+                height: 1.4,
+                color: p.gold,
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           Row(
             children: <Widget>[
@@ -1068,7 +1081,7 @@ class _RecapPageState extends State<RecapPage> {
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: c.busy || c.translating || c.cues.isEmpty
+              onPressed: c.busy || c.translating || c.cues.isEmpty || !paid
                   ? null
                   : c.translateCues,
               style: _compactFilled(),
@@ -1174,6 +1187,7 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _recapScriptCard(NaraPalette p, L10n l) {
+    final bool paid = widget.activation.isPaymentApproved || widget.activation.isAdmin;
     final RecapScript? script = c.recapScript;
     final String preview = script == null
         ? ''
@@ -1205,6 +1219,18 @@ class _RecapPageState extends State<RecapPage> {
               color: p.muted,
             ),
           ),
+          if (!paid) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              '🔒 Payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည် · Admin ကို ဆက်သွယ်ပါ။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10.5,
+                height: 1.4,
+                color: p.gold,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,
@@ -1227,7 +1253,7 @@ class _RecapPageState extends State<RecapPage> {
             children: <Widget>[
               Expanded(
                 child: FilledButton.tonalIcon(
-                  onPressed: c.scriptGenerating || c.busy || c.cues.isEmpty
+                  onPressed: c.scriptGenerating || c.busy || c.cues.isEmpty || !paid
                       ? null
                       : c.generateRecapScript,
                   icon: c.scriptGenerating

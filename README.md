@@ -146,6 +146,10 @@ movie's live view (no extra menu tab):
 - ModelScope `DeepSeek-V4.1-Flash` writes the script (`enable_thinking: false`),
   Groq `gpt-oss-120b` is the fallback. Long transcripts are summarised in
   chunks before the final script so long movies still fit the context.
+- **Paid users and the admin only.** Daily limits follow the plan:
+  `1m` → 5, `3m` → 10, `6m` → 15 (Auto Script and Translate each). Admin has
+  no limit. The worker returns `403 payment_required` for unpaid or expired
+  accounts, and the app disables both cards with a lock hint.
 
 ### Groq Whisper + ModelScope translation (2.3)
 - ASR: **Burmese** (freococo, offline), **Whisper** (Tiny, offline),

@@ -3,6 +3,7 @@
 import { Miniflare } from 'miniflare';
 
 import {
+  paidAccess,
   parseRecapScript,
   timestampLabel,
   transcribeWithGemini,
@@ -70,6 +71,17 @@ const ADMIN = '7471069920';
     check('gemini translate parses the array',
       geminiTranslated.length === 1 && geminiTranslated[0] === 'မင်္ဂလာပါ',
       JSON.stringify(geminiTranslated));
+
+    const paid1m = paidAccess({ email: 'user@example.com', plan: '1m', payment_status: 'approved', expiry_date: Date.now() + 86400000 });
+    const paid3m = paidAccess({ email: 'user@example.com', plan: '3m', payment_status: 'approved', expiry_date: Date.now() + 86400000 });
+    const paid6m = paidAccess({ email: 'user@example.com', plan: '6m', payment_status: 'approved', expiry_date: Date.now() + 86400000 });
+    check('paid plans raise the daily limit 5/10/15',
+      paid1m.ok && paid1m.limit === 5 && paid3m.limit === 10 && paid6m.limit === 15,
+      `${paid1m.limit}/${paid3m.limit}/${paid6m.limit}`);
+    const unpaid = paidAccess({ email: 'user@example.com', plan: '1m', payment_status: 'pending', expiry_date: null });
+    check('unpaid users are blocked', unpaid.ok === false, JSON.stringify(unpaid));
+    const expired = paidAccess({ email: 'user@example.com', plan: '1m', payment_status: 'approved', expiry_date: Date.now() - 1000 });
+    check('expired plans are blocked', expired.ok === false, JSON.stringify(expired));
 
     check('timestamp labels use mm:ss',
       timestampLabel(65000) === '1:05' && timestampLabel(3723000) === '1:02:03',
@@ -430,8 +442,8 @@ try {
     texts: ['Hello'],
   });
   json = await bodyOf(res);
-  check('translation without provider keys reports upstream',
-    res.status === 502 && json.error === 'upstream', `${res.status} ${json.error}`);
+  check('unpaid users cannot translate',
+    res.status === 403 && json.error === 'payment_required', `${res.status} ${json.error}`);
 
   // 14. reject flow
   res = await post('/api/register', { email: 'second.person.2026@outlook.com', deviceId: 'dev-2' });
@@ -827,6 +839,14 @@ try {
   check('admin status -> active unlimited',
     json.status === 'active' && json.admin === true && json.subscriptionStatus === 'active',
     JSON.stringify(json));
+  res = await post('/api/translate', {
+    email: 'aung.thuyrain.at449@gmail.com',
+    license: adminLicense,
+    texts: ['Hello'],
+  });
+  json = await bodyOf(res);
+  check('admin bypasses the payment gate',
+    res.status === 502 && json.error === 'upstream', `${res.status} ${json.error}`);
   await d1.prepare('DELETE FROM registrations WHERE rowid = ?').bind(adminUserId).run();
 
   // 19. rate limit by IP: 5 rows per 10 min, the same client IP is used throughout
