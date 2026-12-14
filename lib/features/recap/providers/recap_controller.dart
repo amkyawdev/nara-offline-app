@@ -125,7 +125,7 @@ class RecapController extends ChangeNotifier {
   String? originalSrtPath;
   String translateModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   String translateEngine = 'auto';
-  String asrEngine = 'ondevice';
+  String asrEngine = 'whisper';
   String geminiKey = '';
 
   /// AI-written recap script (movie study -> Burmese narration).
@@ -136,7 +136,6 @@ class RecapController extends ChangeNotifier {
   final RecapScriptService _scriptService = RecapScriptService();
   final TranslationService _translation = TranslationService();
   final AsrService _asr = AsrService();
-  bool asrReady = false;
   bool whisperReady = false;
   bool translateReady = false;
   bool translateDownloading = false;
@@ -228,8 +227,6 @@ class RecapController extends ChangeNotifier {
       if (prompts.isNotEmpty) {
         selectPrompt(prompts.first.id);
       }
-      final AsrStatus status = await engine.asrStatus();
-      asrReady = status.ready;
       final AsrStatus whisper = await engine.whisperStatus();
       whisperReady = whisper.ready;
       final AsrStatus offline = await engine.translateStatus();
@@ -700,39 +697,6 @@ class RecapController extends ChangeNotifier {
         notice = '${cues.length} cues transcribed with Whisper Tiny';
         return;
       }
-      if (!asrReady) {
-        asrDownloading = true;
-        asrStage = 'Downloading ASR model';
-        notifyListeners();
-        final AsrStatus status = await engine.downloadAsrModels();
-        asrReady = status.ready;
-        asrDownloading = false;
-        if (!asrReady) {
-          await quota.refund(QuotaFeature.subtitleExtract);
-          error = 'ASR မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
-          return;
-        }
-      }
-      final List<EmbeddedSubtitle> found = await engine.transcribeVideo(uri);
-      if (found.isEmpty) {
-        await quota.refund(QuotaFeature.subtitleExtract);
-        error = 'ဗီဒီယိုထဲမှာ စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
-        return;
-      }
-      cues = found
-          .asMap()
-          .entries
-          .map((MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
-                index: entry.key + 1,
-                startMs: entry.value.startMs,
-                endMs: entry.value.endMs,
-                text: entry.value.text,
-                gender: entry.value.gender,
-              ))
-          .toList(growable: false);
-      srtName = 'ASR transcription';
-      _selectCues();
-      notice = '${cues.length} cues transcribed on-device';
     } on Object catch (exception) {
       await quota.refund(QuotaFeature.subtitleExtract);
       error = 'စကားသံ မှ စာတန်းထိုး ထုတ်၍ မရပါ - $exception';

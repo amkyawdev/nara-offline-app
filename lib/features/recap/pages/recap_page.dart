@@ -790,17 +790,6 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(
                 child: _engineTile(
                   p: p,
-                  icon: Icons.memory_rounded,
-                  title: 'Burmese',
-                  subtitle: 'offline',
-                  selected: c.asrEngine == 'ondevice',
-                  onTap: c.busy ? null : () => c.setAsrEngine('ondevice'),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: _engineTile(
-                  p: p,
                   icon: Icons.graphic_eq_rounded,
                   title: 'Whisper',
                   subtitle: 'offline',
@@ -878,9 +867,7 @@ class _RecapPageState extends State<RecapPage> {
                         ? (c.whisperReady
                             ? 'Transcribe (Whisper)'
                             : 'Download Whisper & transcribe')
-                        : (c.asrReady
-                            ? 'Transcribe (Burmese)'
-                            : 'Download model & transcribe'),
+                        : 'Transcribe (AI)',
               ),
             ),
           ),
