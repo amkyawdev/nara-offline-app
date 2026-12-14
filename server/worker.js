@@ -1219,30 +1219,20 @@ async function handleRegister(request, env) {
   );
   if (auto.ok) {
     if (wantsPassword) {
-      const admin = String(env.ADMIN_CHAT_ID || '');
-      if (admin) {
-        await sendMessage(
-          env,
-          admin,
-          [
-            '🆕 <b>မှတ်ပုံတင်မှု အသစ်</b>',
-            `📧 <code>${escapeHtml(email)}</code>`,
-            `👤 USER_ID: <code>${userId ?? '—'}</code>`,
-            `🔑 Code: <code>${auto.code}</code>`,
-            '',
-            'Code ကို user ထံ ပေးပို့ပါ။ Code မရှိရင် App ကို မဖွင့်နိုင်ပါ။',
-          ].join('\n'),
-        );
-      }
+      const activation = await activateAccount(env, { id, email }, deviceId);
       return json({
         ok: true,
-        status: 'approved',
+        status: 'active',
         requestId: id,
         userId,
         email,
+        license: activation.license,
+        trialExpires: activation.trialExpires,
+        trialExpired: false,
+        paymentStatus: 'none',
         admin: isAdminEmail(email),
         notified: sent.ok,
-        message: 'Code 6 လုံးကို ရရှိရန် Admin ကို ဆက်သွယ်ပါ။',
+        message: 'မှတ်ပုံတင်ပြီး ဝင်ရောက်ပြီးပါပြီ။',
       });
     }
     return json({
@@ -1492,7 +1482,7 @@ async function handleLogin(request, env) {
         status: 'approved',
         userId: row.user_id,
         email: row.email,
-        message: 'Code 6 လုံးကို ရရှိရန် Admin ကို ဆက်သွယ်ပါ။',
+        message: 'အကောင့် အသက်မဝင်သေးပါ။ Admin ကို ဆက်သွယ်ပါ။',
       },
       409,
     );
@@ -3577,17 +3567,10 @@ async function notifyAdmin(env, id, email, request, userId) {
     `👤 USER_ID: <code>${userId ?? '—'}</code>`,
     `🆔 Request: <code>${id}</code>`,
     '',
-    'Admin က အတည်ပြုမည်ဆိုလျှင် Code 6 လုံး ထုတ်ပေးပါမည်။',
-    'ထို Code ကို user ထံ ပေးပို့ပါ။',
+    'ဤမှတ်ပုံတင်မှုကို Bot က အလိုအလျောက် လက်ခံပြီးပါပြီ။',
   ].join('\n');
-  return sendMessage(env, chatId, text, {
-    reply_markup: {
-      inline_keyboard: [[
-        { text: '✅ Approve', callback_data: `approve:${id}` },
-        { text: '❌ Reject', callback_data: `reject:${id}` },
-      ]],
-    },
-  });
+  // Registrations are auto-approved now; no code/approval buttons are needed.
+  return sendMessage(env, chatId, text);
 }
 
 function approvedText(email, userId, code, expiresAt, minutes = DEFAULT_CODE_MINUTES) {
@@ -3797,7 +3780,7 @@ function fromBase64(value) {
 
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iterations = 120000;
+  const iterations = 100000;
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(password),

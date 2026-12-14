@@ -305,11 +305,10 @@ try {
   check('register returns a numeric USER_ID', Number.isInteger(userId), String(userId));
 
   const notify = tgCalls.find((c) => c.method === 'sendMessage');
-  const keyboard = notify?.body.reply_markup?.inline_keyboard?.[0] || [];
-  check('admin notified with Approve/Reject buttons',
+  check('admin notified without approval buttons',
     Boolean(notify) && notify.body.chat_id === ADMIN &&
-      keyboard[0]?.callback_data === `approve:${requestId}` &&
-      keyboard[1]?.callback_data === `reject:${requestId}`,
+      notify.body.reply_markup === undefined &&
+      notify.body.text.includes('အလိုအလျောက် လက်ခံပြီးပါပြီ'),
     notify ? notify.body.text.split('\n')[1] : 'no sendMessage call');
 
   // 7. duplicate registration is reused, not spammed to the admin
