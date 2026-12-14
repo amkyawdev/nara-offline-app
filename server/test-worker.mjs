@@ -783,9 +783,17 @@ try {
   const approveMsg = tgCalls
     .filter((c) => c.method === 'editMessageText')
     .find((c) => String(c.body.chat_id) === String(ADMIN) && c.body.text.includes('ငွေပေးချေမှု အတည်ပြု'));
-  check('payment approve sends a code and expiry',
-    Boolean(approveMsg) && /<code>\d{6}<\/code>/.test(approveMsg.body.text),
+  check('admin approval message has no code to send',
+    Boolean(approveMsg) && approveMsg.body.text.includes('User ကို အသိပေးပြီးပါပြီ'),
     approveMsg?.body.text?.slice(0, 140));
+  const userThanks = tgCalls
+    .filter((c) => c.method === 'sendMessage')
+    .find((c) => c.body.chat_id === userChat && c.body.text.includes('ကျေးဇူးတင်ပါတယ်'));
+  check('payment approve thanks the user without a code',
+    Boolean(userThanks) &&
+      userThanks.body.text.includes('သက်တမ်းကုန်') &&
+      !/<code>\d{6}<\/code>/.test(userThanks.body.text),
+    userThanks?.body.text?.slice(0, 140));
 
   paymentRow = await d1.prepare(
     'SELECT payment_status, plan, expiry_date, start_date, subscription_status FROM registrations WHERE rowid = ?',

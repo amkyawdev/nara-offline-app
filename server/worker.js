@@ -2061,24 +2061,19 @@ function paymentApprovedAdminText(row, plan, result) {
     `🔖 Token: <code>${escapeHtml(result.paymentToken || '—')}</code>`,
     `📅 သက်တမ်းကုန်: <b>${formatDate(result.expiry)}</b> (MMT)`,
   ];
-  if (result.code) lines.push(`🔑 Code: <code>${result.code}</code>`);
-  lines.push('Code ကို user ထံ ပေးပို့ပါ။');
+  lines.push('User ကို အသိပေးပြီးပါပြီ။');
   return lines.join('\n');
 }
 
-function paymentApprovedUserText(email, userId, plan, expiry, code) {
-  const lines = [
+function paymentApprovedUserText(email, userId, plan, expiry) {
+  return [
     '🎉 ကျေးဇူးတင်ပါတယ် — <b>ငွေလက်ခံရရှိပါပြီ</b>။',
     '✅ <b>ငွေပေးချေမှု အတည်ပြုပြီး</b>',
     `📦 Plan: <b>${escapeHtml(planLabel(plan))}</b>`,
     `📅 သက်တမ်းကုန်: <b>${formatDate(expiry)}</b> (MMT)`,
-  ];
-  if (code) {
-    lines.push(`🔑 Code: <code>${code}</code>`, 'ဒီ Code ကို App ထဲ ထည့်ပါ။');
-  } else {
-    lines.push('သက်တမ်း သက်တမ်းတိုးပြီးပါပြီ။ App ကို ပြန်ဖွင့်ပါ။');
-  }
-  return lines.join('\n');
+    '',
+    'သက်တမ်း တိုးပြီးပါပြီ။ App ကို ပြန်ဖွင့်ပါ။',
+  ].join('\n');
 }
 
 async function sendPayPlanChoices(env, chatId) {
@@ -2375,25 +2370,20 @@ async function approvePayment(env, row, plan, { amount = 0, actor = 'admin' } = 
      WHERE id = ?`,
   ).bind(plan, Number(amount) || 0, now, paymentToken, now, expiry, now, row.id).run();
 
-  let code = null;
-  if (row.status !== 'used') {
-    const approved = await approveRegistration(env, row, { actor });
-    if (approved.ok) code = approved.code;
-  }
   if (row.telegram_chat_id) {
     await sendMessage(
       env,
       row.telegram_chat_id,
-      paymentApprovedUserText(row.email, row.user_id, plan, expiry, code),
+      paymentApprovedUserText(row.email, row.user_id, plan, expiry),
     );
   }
   await logEvent(env, 'payment_approve', {
     userId: row.user_id,
     email: row.email,
     actor,
-    detail: `${plan} · ${formatDate(expiry)}${code ? ' · code issued' : ''}`,
+    detail: `${plan} · ${formatDate(expiry)}`,
   });
-  return { ok: true, code, expiry, plan, amount: Number(amount) || 0, paymentToken };
+  return { ok: true, expiry, plan, amount: Number(amount) || 0, paymentToken };
 }
 
 async function rejectPayment(env, row, { actor = 'admin' } = {}) {
