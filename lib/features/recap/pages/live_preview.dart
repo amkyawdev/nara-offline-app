@@ -583,12 +583,18 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                       AnimatedBuilder(
                         animation: widget.overlayEditor!,
                         builder: (BuildContext context, Widget? _) =>
-                            OverlayCanvas(
-                          controller: widget.overlayEditor!,
-                          interactive: widget.overlayInteractive,
-                          showHandles: widget.overlayInteractive,
-                          onEditRequested: widget.onOverlayEdit,
-                          onLayerMenu: widget.onOverlayLayerMenu,
+                            ValueListenableBuilder<VideoPlayerValue>(
+                          valueListenable: c,
+                          builder: (BuildContext context, VideoPlayerValue value,
+                                  Widget? _) =>
+                              OverlayCanvas(
+                            controller: widget.overlayEditor!,
+                            interactive: widget.overlayInteractive,
+                            showHandles: widget.overlayInteractive,
+                            positionMs: value.position.inMilliseconds,
+                            onEditRequested: widget.onOverlayEdit,
+                            onLayerMenu: widget.onOverlayLayerMenu,
+                          ),
                         ),
                       ),
                     IgnorePointer(child: _overlay(p, l, width, height)),

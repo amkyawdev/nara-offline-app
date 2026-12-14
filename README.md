@@ -44,6 +44,19 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Templates as intro cards (2.2.2)
+- Text covers and uploaded templates are **design cards**, not text fields:
+  pick one and it is shown automatically for the first **2.5 s** of the video
+  (adjustable with the Intro slider), then fades out.
+- Uploaded **templates** (`+ Template`) drop in as an intro card; **logos** and
+  images stay on screen like the title/subtitles/watermark and use the same
+  touch system on the live view (drag, pinch, two-finger rotate, handles).
+- **Logo Design** and template pickers are visual cards; the library lets you
+  **replace** an image/logo, and the selected overlay has an **Update image**
+  button.
+- Intro cards are drawn in the export as a timed overlay, so the 2.5 s window
+  matches the preview.
+
 ### Image Overlay & Logo Editor (2.2.0)
 A new **Image** site inside the Recap page edits overlays directly on the
 movie's live view (no extra menu tab):

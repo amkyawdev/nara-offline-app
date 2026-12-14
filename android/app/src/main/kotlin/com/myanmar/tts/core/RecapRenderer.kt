@@ -402,6 +402,19 @@ class RecapRenderer(private val context: Context) {
                 ),
             )
         }
+        if (index == 0 && overlays.intro != null) {
+            effects.add(
+                OverlayEffect(
+                    listOf(
+                        TimedBitmapOverlay(
+                            bitmap = overlays.intro,
+                            visibleUs = overlays.introMs * 1000,
+                            base = fullFrameSettings(),
+                        ),
+                    ),
+                ),
+            )
+        }
         if (overlays.subtitle != null) {
             effects.add(
                 OverlayEffect(
@@ -702,7 +715,12 @@ class RecapRenderer(private val context: Context) {
         return bitmap
     }
 
-    private data class OverlayBitmaps(val base: Bitmap?, val subtitle: Bitmap?)
+    private data class OverlayBitmaps(
+        val base: Bitmap?,
+        val subtitle: Bitmap?,
+        val intro: Bitmap? = null,
+        val introMs: Long = 0L,
+    )
 
     /**
      * Title, watermark and visual effects live in a static base overlay; only
@@ -839,9 +857,24 @@ class RecapRenderer(private val context: Context) {
             baseDrawn = true
         }
 
-        if (request.overlays.isNotEmpty()) {
-            drawImageOverlays(baseCanvas, request.overlays, overlayW, overlayH, font)
+        val staticOverlays = request.overlays.filter {
+            (it["introMs"] as? Number)?.toLong()?.let { value -> value <= 0L } ?: true
+        }
+        val introOverlays = request.overlays.filter {
+            (it["introMs"] as? Number)?.toLong()?.let { value -> value > 0L } ?: false
+        }
+        if (staticOverlays.isNotEmpty()) {
+            drawImageOverlays(baseCanvas, staticOverlays, overlayW, overlayH, font)
             baseDrawn = true
+        }
+        var introBitmap: Bitmap? = null
+        var introMs = 0L
+        if (introOverlays.isNotEmpty()) {
+            introBitmap = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
+            drawImageOverlays(Canvas(introBitmap), introOverlays, overlayW, overlayH, font)
+            introMs = introOverlays.maxOf {
+                (it["introMs"] as? Number)?.toLong() ?: 0L
+            }
         }
 
         val subtitle = Bitmap.createBitmap(overlayW, overlayH, Bitmap.Config.ARGB_8888)
@@ -885,6 +918,8 @@ class RecapRenderer(private val context: Context) {
                 subtitle.recycle()
                 null
             },
+            intro = introBitmap,
+            introMs = introMs,
         )
     }
 
@@ -1198,6 +1233,30 @@ class RecapRenderer(private val context: Context) {
      * timestamp is the composition time for concatenated clips, so the
      * segment-local time is the remainder of the clip duration.
      */
+    /** Shows a bitmap for the first [visibleUs] and fades it out. */
+    private class TimedBitmapOverlay(
+        private val bitmap: Bitmap,
+        private val visibleUs: Long,
+        private val base: StaticOverlaySettings,
+    ) : BitmapOverlay() {
+
+        override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap
+
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+            val fadeUs = 400_000L
+            val alpha = when {
+                presentationTimeUs >= visibleUs -> 0f
+                presentationTimeUs >= visibleUs - fadeUs ->
+                    ((visibleUs - presentationTimeUs).toFloat() / fadeUs)
+                        .coerceIn(0f, 1f)
+                else -> 1f
+            }
+            return StaticOverlaySettings.Builder()
+                .setAlphaScale(alpha)
+                .build()
+        }
+    }
+
     private class AnimatedBitmapOverlay(
         private val bitmap: Bitmap,
         private val animation: String,

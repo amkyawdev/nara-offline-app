@@ -16,6 +16,7 @@ class OverlayPainter extends CustomPainter {
     this.selectedId,
     this.safeArea = false,
     this.showHandles = true,
+    this.positionMs = -1,
     this.fontFamily = 'NotoSansMyanmar',
   });
 
@@ -24,6 +25,10 @@ class OverlayPainter extends CustomPainter {
   final String? selectedId;
   final bool safeArea;
   final bool showHandles;
+
+  /// Playhead in the source video; intro cards hide after their window.
+  /// A negative value shows every item (editor preview).
+  final int positionMs;
   final String fontFamily;
 
   /// The item frame in canvas pixels (rotated items still report the axis box).
@@ -108,6 +113,7 @@ class OverlayPainter extends CustomPainter {
     if (size.isEmpty) return;
     if (safeArea) _paintSafeArea(canvas, size);
     for (final OverlayItem item in items) {
+      if (item.introMs > 0 && positionMs >= item.introMs) continue;
       _paintItem(canvas, size, item);
     }
     final OverlayItem? selected = _selected();
@@ -216,35 +222,6 @@ class OverlayPainter extends CustomPainter {
       );
     }
 
-    final double padding = size.width * 0.025;
-    final double fontSize = item.textSize * size.height;
-    final TextPainter painter = TextPainter(
-      text: TextSpan(
-        text: item.text,
-        style: TextStyle(
-          color: Color(item.textColor),
-          fontSize: fontSize,
-          height: 1.25,
-          fontFamily: fontFamily,
-          fontWeight: item.bold ? FontWeight.w800 : FontWeight.w500,
-        ),
-      ),
-      textAlign: item.align == 'left'
-          ? TextAlign.left
-          : item.align == 'right'
-              ? TextAlign.right
-              : TextAlign.center,
-      textDirection: TextDirection.ltr,
-      maxLines: 3,
-      ellipsis: '…',
-    )..layout(maxWidth: math.max(1, rect.width - padding * 2));
-    final double y = rect.top + (rect.height - painter.height) / 2;
-    final double x = switch (item.align) {
-      'left' => rect.left + padding,
-      'right' => rect.right - padding - painter.width,
-      _ => rect.center.dx - painter.width / 2,
-    };
-    painter.paint(canvas, Offset(x, y));
   }
 
   void _paintImage(Canvas canvas, Size size, OverlayItem item, Rect rect) {
@@ -335,5 +312,6 @@ class OverlayPainter extends CustomPainter {
       old.images.length != images.length ||
       old.selectedId != selectedId ||
       old.safeArea != safeArea ||
-      old.showHandles != showHandles;
+      old.showHandles != showHandles ||
+      old.positionMs != positionMs;
 }

@@ -130,6 +130,11 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
         _tool(p, Icons.title_rounded, '+ Text', () => _pickTemplate(context, p)),
         _tool(p, Icons.image_outlined, '+ Image',
             () => controller.importImages(kind: OverlayKind.image)),
+        _tool(p, Icons.dashboard_customize_outlined, '+ Template',
+            () => controller.importImages(
+                  kind: OverlayKind.image,
+                  template: true,
+                )),
         _tool(p, Icons.workspaces_outline, '+ Logo',
             () => controller.importImages(kind: OverlayKind.logo)),
         _tool(p, Icons.photo_library_outlined, 'Library',
@@ -232,6 +237,22 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               ),
             ],
           ),
+          if (item.kind != OverlayKind.textBox)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: controller.updateSelectedImage,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(30),
+                    textStyle: const TextStyle(fontSize: 10.5),
+                  ),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                  label: const Text('Update image'),
+                ),
+              ),
+            ),
           Row(
             children: <Widget>[
               Expanded(
@@ -282,18 +303,25 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               style: TextStyle(fontWeight: FontWeight.w800, color: p.ink),
             ),
             const SizedBox(height: 10),
+            Text(
+              'Template တစ်ခု ရွေးရင် ဗီဒီယို အစမှာ ၂.၅ စက္ကန့် အလိုအလျောက် ပြပါမယ်။',
+              style: TextStyle(fontSize: 10, color: p.muted),
+            ),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: <Widget>[
                 for (final OverlayTemplate template in OverlayTemplate.values)
-                  ActionChip(
-                    avatar: Icon(_templateIcon(template), size: 16),
-                    label: Text(template.label),
-                    onPressed: () {
+                  _designCard(
+                    p: p,
+                    label: template.label,
+                    selected: false,
+                    onTap: () {
                       controller.addText(template);
                       Navigator.of(sheet).pop();
                     },
+                    child: _ShapePreview(template: template),
                   ),
               ],
             ),
@@ -303,20 +331,6 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     );
   }
 
-  IconData _templateIcon(OverlayTemplate template) {
-    switch (template) {
-      case OverlayTemplate.rounded:
-        return Icons.rounded_corner_rounded;
-      case OverlayTemplate.square:
-        return Icons.crop_square_rounded;
-      case OverlayTemplate.pill:
-        return Icons.medication_liquid_rounded;
-      case OverlayTemplate.gradient:
-        return Icons.gradient_rounded;
-      case OverlayTemplate.glass:
-        return Icons.blur_on_rounded;
-    }
-  }
 
   Future<void> _openLibrary(BuildContext context, NaraPalette p) async {
     await showModalBottomSheet<void>(
@@ -383,7 +397,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                               controller.addAsset(asset);
                               Navigator.of(sheet).pop();
                             },
-                            onLongPress: () => controller.removeAsset(asset),
+                            onLongPress: () => _assetMenu(context, p, asset),
                             child: Container(
                               decoration: BoxDecoration(
                                 color: p.card,
@@ -593,50 +607,38 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
 
   List<Widget> _textControls(OverlayItem item, NaraPalette p) {
     return <Widget>[
-      TextFormField(
-        initialValue: item.text,
-        maxLines: 3,
-        style: const TextStyle(fontSize: 13),
-        decoration: const InputDecoration(
-          labelText: 'Text',
-          isDense: true,
-          border: OutlineInputBorder(),
-        ),
-        onChanged: (String value) => controller.updateSelected(
-          (OverlayItem current) => current.copyWith(text: value),
-        ),
+      Text(
+        'Text cover က ဒီဇိုင်း card ပါ — စာသား ရိုက်ရန် မလိုပါ။ ဗီဒီယို အစမှာ '
+        '${(item.introMs / 1000).toStringAsFixed(1)} စက္ကန့် ပြပါမယ်။',
+        style: TextStyle(fontSize: 10, height: 1.4, color: p.muted),
       ),
       const SizedBox(height: 8),
       Wrap(
-        spacing: 6,
+        spacing: 8,
+        runSpacing: 8,
         children: <Widget>[
           for (final OverlayTemplate template in OverlayTemplate.values)
-            ChoiceChip(
-              label: Text(template.label, style: const TextStyle(fontSize: 10)),
+            _designCard(
+              p: p,
+              label: template.label,
               selected: item.template == template,
-              onSelected: (_) => controller.updateSelected(
+              onTap: () => controller.updateSelected(
                 (OverlayItem current) => current.copyWith(template: template),
               ),
+              child: _ShapePreview(template: template),
             ),
         ],
       ),
       const SizedBox(height: 6),
       _slider(
         p,
-        'Text size',
-        item.textSize,
-        0.015,
-        0.14,
+        'Intro (sec)',
+        item.introMs / 1000,
+        0,
+        6,
         (double value) => controller.updateSelected(
-          (OverlayItem current) => current.copyWith(textSize: value),
-        ),
-      ),
-      _swatches(
-        p,
-        'Text colour',
-        item.textColor,
-        (int colour) => controller.updateSelected(
-          (OverlayItem current) => current.copyWith(textColor: colour),
+          (OverlayItem current) =>
+              current.copyWith(introMs: (value * 1000).round()),
         ),
       ),
       _swatches(
@@ -675,45 +677,29 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
           (OverlayItem current) => current.copyWith(corner: value),
         ),
       ),
-      Row(
-        children: <Widget>[
-          for (final String align in <String>['left', 'center', 'right'])
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: ChoiceChip(
-                label: Text(align, style: const TextStyle(fontSize: 10)),
-                selected: item.align == align,
-                onSelected: (_) => controller.updateSelected(
-                  (OverlayItem current) => current.copyWith(align: align),
-                ),
-              ),
-            ),
-          const Spacer(),
-          FilterChip(
-            label: const Text('Bold', style: TextStyle(fontSize: 10)),
-            selected: item.bold,
-            onSelected: (bool value) => controller.updateSelected(
-              (OverlayItem current) => current.copyWith(bold: value),
-            ),
-          ),
-        ],
-      ),
     ];
   }
 
   List<Widget> _imageControls(OverlayItem item, NaraPalette p) {
     return <Widget>[
+      Text(
+        'Logo Design',
+        style: TextStyle(fontSize: 10, color: p.muted),
+      ),
+      const SizedBox(height: 6),
       Wrap(
-        spacing: 6,
-        runSpacing: 6,
+        spacing: 8,
+        runSpacing: 8,
         children: <Widget>[
           for (final OverlayMask mask in OverlayMask.values)
-            ChoiceChip(
-              label: Text(mask.label, style: const TextStyle(fontSize: 10)),
+            _designCard(
+              p: p,
+              label: mask.label,
               selected: item.mask == mask,
-              onSelected: (_) => controller.updateSelected(
+              onTap: () => controller.updateSelected(
                 (OverlayItem current) => current.copyWith(mask: mask),
               ),
+              child: _ShapePreview(mask: mask),
             ),
         ],
       ),
@@ -912,6 +898,85 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     );
   }
 
+  Future<void> _assetMenu(
+    BuildContext context,
+    NaraPalette p,
+    OverlayAsset asset,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('Replace image'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                controller.replaceAsset(asset);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('Delete'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                controller.removeAsset(asset);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _designCard({
+    required NaraPalette p,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    required Widget child,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 84,
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+        decoration: BoxDecoration(
+          color: selected ? p.goldSoft : p.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? p.gold : p.ink.withValues(alpha: 0.10),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox(height: 34, child: Center(child: child)),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? p.teal : p.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _swatches(
     NaraPalette p,
     String label,
@@ -961,4 +1026,115 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       ),
     );
   }
+}
+
+/// Small visual preview for the template and logo cards.
+class _ShapePreview extends StatelessWidget {
+  const _ShapePreview({this.template, this.mask});
+
+  final OverlayTemplate? template;
+  final OverlayMask? mask;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: const Size(62, 32),
+      painter: _ShapePreviewPainter(template: template, mask: mask),
+    );
+  }
+}
+
+class _ShapePreviewPainter extends CustomPainter {
+  const _ShapePreviewPainter({this.template, this.mask});
+
+  final OverlayTemplate? template;
+  final OverlayMask? mask;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect rect = Rect.fromLTWH(2, 3, size.width - 4, size.height - 6);
+    final OverlayTemplate? design = template;
+    if (design != null) {
+      final double radius = switch (design) {
+        OverlayTemplate.pill => rect.height / 2,
+        OverlayTemplate.square => 0,
+        OverlayTemplate.rounded => 6,
+        OverlayTemplate.gradient => 5,
+        OverlayTemplate.glass => 5,
+      };
+      final Path path = Path()
+        ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+      final Paint fill = Paint();
+      if (design == OverlayTemplate.gradient) {
+        fill.shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF7C4DFF), Color(0xFF00BFA5)],
+        ).createShader(rect);
+      } else if (design == OverlayTemplate.glass) {
+        fill.color = Colors.white.withValues(alpha: 0.30);
+      } else {
+        fill.color = const Color(0xFF26263A);
+      }
+      canvas.drawPath(path, fill);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Colors.white.withValues(alpha: 0.45),
+      );
+      return;
+    }
+    final OverlayMask? shape = mask;
+    if (shape != null) {
+      final Path path = _maskPath(shape, rect);
+      canvas.drawPath(path, Paint()..color = const Color(0xFF00BFA5));
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Colors.white.withValues(alpha: 0.6),
+      );
+    }
+  }
+
+  Path _maskPath(OverlayMask shape, Rect r) {
+    switch (shape) {
+      case OverlayMask.circle:
+        return Path()..addOval(r);
+      case OverlayMask.rounded:
+        return Path()
+          ..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(6)));
+      case OverlayMask.square:
+        return Path()..addRect(r);
+      case OverlayMask.heart:
+        final double w = r.width;
+        final double h = r.height;
+        return Path()
+          ..moveTo(r.center.dx, r.bottom)
+          ..cubicTo(
+            r.left - w * 0.12,
+            r.top + h * 0.38,
+            r.left + w * 0.22,
+            r.top - h * 0.18,
+            r.center.dx,
+            r.top + h * 0.28,
+          )
+          ..cubicTo(
+            r.right - w * 0.22,
+            r.top - h * 0.18,
+            r.right + w * 0.12,
+            r.top + h * 0.38,
+            r.center.dx,
+            r.bottom,
+          )
+          ..close();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShapePreviewPainter old) =>
+      old.template != template || old.mask != mask;
 }

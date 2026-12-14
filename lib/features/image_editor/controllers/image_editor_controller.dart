@@ -75,7 +75,10 @@ class ImageEditorController extends ChangeNotifier {
   }
 
   /// Imports PNG/JPG/WEBP files; the first one is placed on the frame.
-  Future<void> importImages({OverlayKind kind = OverlayKind.image}) async {
+  Future<void> importImages({
+    OverlayKind kind = OverlayKind.image,
+    bool template = false,
+  }) async {
     if (importing) return;
     importing = true;
     error = null;
@@ -97,10 +100,12 @@ class ImageEditorController extends ChangeNotifier {
       }
       library = <OverlayAsset>[...library, ...added];
       await _store.saveLibrary(library);
-      if (added.isNotEmpty) addAsset(added.first);
-      notice = kind == OverlayKind.logo
-          ? 'Logo ${added.length} ခု တင်ပြီးပါပြီ'
-          : 'Image ${added.length} ခု တင်ပြီးပါပြီ';
+      if (added.isNotEmpty) addAsset(added.first, intro: template);
+      notice = template
+          ? 'Template ${added.length} ခု တင်ပြီး — ဗီဒီယို အစမှာ ပြပါမယ်'
+          : kind == OverlayKind.logo
+              ? 'Logo ${added.length} ခု တင်ပြီးပါပြီ'
+              : 'Image ${added.length} ခု တင်ပြီးပါပြီ';
     } on Object catch (exception) {
       error = 'Image တင်၍ မရပါ - $exception';
     } finally {
@@ -110,15 +115,17 @@ class ImageEditorController extends ChangeNotifier {
   }
 
   OverlayItem _textItem(OverlayTemplate template) {
+    // A text cover is a design card, not a text field: it is shown for the
+    // first seconds of the video to cover the source titles.
     final OverlayItem base = OverlayItem(
       id: _newId(),
       kind: OverlayKind.textBox,
-      text: 'မူရင်းစာသား',
       template: template,
-      x: 0.14,
-      y: 0.42,
-      w: 0.72,
-      h: 0.16,
+      x: 0.10,
+      y: 0.34,
+      w: 0.80,
+      h: 0.32,
+      introMs: 2500,
     );
     switch (template) {
       case OverlayTemplate.rounded:
@@ -148,21 +155,22 @@ class ImageEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addAsset(OverlayAsset asset) {
+  void addAsset(OverlayAsset asset, {bool intro = false}) {
     _snapshot();
     final bool logo = asset.kind == OverlayKind.logo;
     final OverlayItem item = OverlayItem(
       id: _newId(),
       kind: logo ? OverlayKind.logo : OverlayKind.image,
       path: asset.path,
-      x: logo ? 0.06 : 0.22,
-      y: logo ? 0.06 : 0.30,
-      w: logo ? 0.18 : 0.40,
-      h: logo ? 0.18 : 0.28,
+      x: intro ? 0.05 : (logo ? 0.06 : 0.22),
+      y: intro ? 0.22 : (logo ? 0.06 : 0.30),
+      w: intro ? 0.90 : (logo ? 0.18 : 0.40),
+      h: intro ? 0.56 : (logo ? 0.18 : 0.28),
       mask: OverlayMask.rounded,
       corner: logo ? 0.5 : 0.08,
       shadowBlur: logo ? 0.008 : 0,
       shadowDy: 0.006,
+      introMs: intro ? 2500 : 0,
     );
     overlays = <OverlayItem>[...overlays, item];
     selectedId = item.id;
@@ -326,6 +334,56 @@ class ImageEditorController extends ChangeNotifier {
     await _store.deleteAsset(asset);
     await _store.saveLibrary(library);
     _persist();
+    notifyListeners();
+  }
+
+  /// Replaces the selected image/logo with a new upload.
+  Future<void> updateSelectedImage() async {
+    if (selected == null) return;
+    final List<PickedImage> picked = await _bridge.pickImages();
+    if (picked.isEmpty) return;
+    final String path = picked.first.path;
+    updateSelected((OverlayItem item) => item.copyWith(path: path));
+    library = <OverlayAsset>[
+      ...library,
+      OverlayAsset(
+        id: 'asset-${DateTime.now().millisecondsSinceEpoch}',
+        name: picked.first.name,
+        path: path,
+        kind: selected?.kind ?? OverlayKind.image,
+        addedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    ];
+    await _store.saveLibrary(library);
+    notice = 'Image အသစ် ပြောင်းပြီးပါပြီ';
+    notifyListeners();
+  }
+
+  /// Replaces a library file, updating every overlay that uses it.
+  Future<void> replaceAsset(OverlayAsset asset) async {
+    final List<PickedImage> picked = await _bridge.pickImages();
+    if (picked.isEmpty) return;
+    final String oldPath = asset.path;
+    final String newPath = picked.first.path;
+    library = library
+        .map((OverlayAsset item) => item.id == asset.id
+            ? OverlayAsset(
+                id: item.id,
+                name: picked.first.name,
+                path: newPath,
+                kind: item.kind,
+                addedAt: item.addedAt,
+              )
+            : item)
+        .toList(growable: false);
+    overlays = overlays
+        .map((OverlayItem item) =>
+            item.path == oldPath ? item.copyWith(path: newPath) : item)
+        .toList(growable: false);
+    await _store.deleteAsset(asset);
+    await _store.saveLibrary(library);
+    _persist();
+    notice = 'Image ပြောင်းပြီးပါပြီ';
     notifyListeners();
   }
 

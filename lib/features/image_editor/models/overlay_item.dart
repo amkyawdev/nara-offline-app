@@ -100,6 +100,7 @@ class OverlayItem {
     this.flipV = false,
     this.gradientStart = 0xFF7C4DFF,
     this.gradientEnd = 0xFF00BFA5,
+    this.introMs = 0,
   });
 
   final String id;
@@ -157,6 +158,10 @@ class OverlayItem {
   final int gradientStart;
   final int gradientEnd;
 
+  /// When > 0 the item is an intro card shown only for this many milliseconds
+  /// at the start of the video.
+  final int introMs;
+
   OverlayItem copyWith({
     String? id,
     OverlayKind? kind,
@@ -191,6 +196,7 @@ class OverlayItem {
     bool? flipV,
     int? gradientStart,
     int? gradientEnd,
+    int? introMs,
   }) {
     return OverlayItem(
       id: id ?? this.id,
@@ -226,6 +232,7 @@ class OverlayItem {
       flipV: flipV ?? this.flipV,
       gradientStart: gradientStart ?? this.gradientStart,
       gradientEnd: gradientEnd ?? this.gradientEnd,
+      introMs: introMs ?? this.introMs,
     );
   }
 
@@ -263,6 +270,7 @@ class OverlayItem {
         'flipV': flipV,
         'gradientStart': gradientStart,
         'gradientEnd': gradientEnd,
+        'introMs': introMs,
       };
 
   String toJson() => jsonEncode(toMap());
@@ -312,6 +320,7 @@ class OverlayItem {
       flipV: flag('flipV', false),
       gradientStart: colour('gradientStart', 0xFF7C4DFF),
       gradientEnd: colour('gradientEnd', 0xFF00BFA5),
+      introMs: (map['introMs'] as num?)?.toInt() ?? 0,
     );
   }
 }

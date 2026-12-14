@@ -21,6 +21,7 @@ class OverlayCanvas extends StatefulWidget {
     this.interactive = true,
     this.showHandles = true,
     this.safeArea = false,
+    this.positionMs = -1,
     this.onEditRequested,
     this.onLayerMenu,
   });
@@ -29,6 +30,7 @@ class OverlayCanvas extends StatefulWidget {
   final bool interactive;
   final bool showHandles;
   final bool safeArea;
+  final int positionMs;
   final ValueChanged<OverlayItem>? onEditRequested;
   final ValueChanged<OverlayItem>? onLayerMenu;
 
@@ -259,6 +261,7 @@ class _OverlayCanvasState extends State<OverlayCanvas> {
                 widget.interactive ? widget.controller.selectedId : null,
             safeArea: widget.safeArea && widget.controller.safeArea,
             showHandles: widget.interactive && widget.showHandles,
+            positionMs: widget.positionMs,
           ),
         );
         if (!widget.interactive) return IgnorePointer(child: canvas);
