@@ -3,6 +3,9 @@
 import { Miniflare } from 'miniflare';
 
 import {
+  ensureSchema,
+  handleLogin,
+  hashPassword,
   paidAccess,
   parseRecapScript,
   timestampLabel,
@@ -12,6 +15,7 @@ import {
   translateWithGemini,
   translateWithGroq,
   translateWithModelScope,
+  verifyPassword,
   versionFromUrl,
 } from './worker.js';
 
@@ -920,6 +924,64 @@ try {
   check('registration rate limit kicks in and stays on',
     firstLimited === 2 && seen.slice(firstLimited).every((s) => s === '429:rate_limited'),
     seen.join(', '));
+// 20. Password hashing + login endpoint
+{
+  const env = await mf.getBindings();
+  await ensureSchema(env);
+  const hash = await hashPassword('secret123');
+  check('password hash verifies', await verifyPassword('secret123', hash));
+  check('wrong password fails', !(await verifyPassword('nope', hash)));
+
+  const now = Date.now();
+  await env.NARA_DB.prepare(
+    `INSERT OR REPLACE INTO registrations
+       (id, email, email_norm, device_id, status, created_at, updated_at,
+        password_hash, license, license_device_id, trial_expires)
+     VALUES (?, ?, ?, ?, 'used', ?, ?, ?, ?, ?, ?)`,
+  ).bind(
+    'pw-row-1',
+    'pw.user.2026@gmail.com',
+    'pwuser2026@gmail.com',
+    'dev-pw',
+    now,
+    now,
+    hash,
+    'license-pw-1',
+    'dev-pw',
+    now + 30 * 86400000,
+  ).run();
+
+  const login = (password, deviceId) =>
+    handleLogin(
+      new Request('https://nara.test/api/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: 'pw.user.2026@gmail.com',
+          password,
+          deviceId,
+        }),
+      }),
+      env,
+    );
+
+  let res = await login('secret123', 'dev-pw');
+  let json = await res.json();
+  check('login with the right password returns the license',
+    res.status === 200 && json.status === 'active' && json.license === 'license-pw-1',
+    `${res.status} ${json.status}`);
+
+  res = await login('wrong', 'dev-pw');
+  json = await res.json();
+  check('login with a wrong password is rejected',
+    res.status === 401 && json.error === 'wrong_password', `${res.status} ${json.error}`);
+
+  res = await login('secret123', 'other-device');
+  json = await res.json();
+  check('login on another device is blocked',
+    res.status === 409 && json.error === 'device_used', `${res.status} ${json.error}`);
+}
+
 } catch (error) {
   check('test run completed without throwing', false, String(error && error.stack ? error.stack : error));
 } finally {

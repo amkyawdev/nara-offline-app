@@ -285,11 +285,16 @@ class ActivationController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> register(String email) async {
+  Future<void> register(String email, String password) async {
     if (_busy) return;
     final String trimmed = email.trim();
     if (!_looksLikeEmail(trimmed)) {
       _error = 'အီးမေးလ် လိပ်စာ မှန်ကန်စွာ ထည့်ပါ။';
+      notifyListeners();
+      return;
+    }
+    if (password.length < 6) {
+      _error = 'Password သည် အနည်းဆုံး ၆ လုံး ဖြစ်ရမည်။';
       notifyListeners();
       return;
     }
@@ -300,10 +305,16 @@ class ActivationController extends ChangeNotifier {
 
     final ApiResult result = await _api.register(
       email: trimmed,
+      password: password,
       deviceId: _deviceId,
     );
     _busy = false;
     _email = trimmed;
+    if (result.ok && result.license != null) {
+      _userId = result.userId;
+      await _applyActivation(result);
+      return;
+    }
     if (result.ok && result.code != null) {
       _userId = result.userId;
       _notice = result.message;
@@ -315,6 +326,9 @@ class ActivationController extends ChangeNotifier {
       _stage = ActivationStage.awaitingCode;
       _notice = result.message ??
           'မှတ်ပုံတင်မှု ရောက်ပါပြီ။ Code 6 လုံးကို Admin ထံမှ ရယူပါ။';
+    } else if (result.status == 'already_registered') {
+      _error = result.message ??
+          'ဤ Gmail ဖြင့် မှတ်ပုံတင်ပြီးဖြစ်သည်။ Password ဖြင့် ဝင်ပါ။';
     } else if (result.status == 'pending' || result.status == 'approved') {
       _userId = result.userId;
       _stage = ActivationStage.awaitingCode;
@@ -329,6 +343,43 @@ class ActivationController extends ChangeNotifier {
     } else {
       _error = result.message ?? 'မှတ်ပုံတင်မှု မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
     }
+    notifyListeners();
+  }
+
+  Future<void> login(String email, String password) async {
+    if (_busy) return;
+    final String trimmed = email.trim();
+    if (!_looksLikeEmail(trimmed)) {
+      _error = 'အီးမေးလ် လိပ်စာ မှန်ကန်စွာ ထည့်ပါ။';
+      notifyListeners();
+      return;
+    }
+    if (password.isEmpty) {
+      _error = 'Password ထည့်ပါ။';
+      notifyListeners();
+      return;
+    }
+    _busy = true;
+    _error = null;
+    _notice = null;
+    notifyListeners();
+
+    final ApiResult result = await _api.login(
+      email: trimmed,
+      password: password,
+      deviceId: _deviceId,
+    );
+    _busy = false;
+    _email = trimmed;
+    if (result.ok && result.license != null) {
+      _userId = result.userId;
+      await _applyActivation(result);
+      return;
+    }
+    if (result.status == 'device_used' || result.status == 'device_pending') {
+      _deviceLocked = result.status == 'device_used';
+    }
+    _error = result.message ?? 'ဝင်ရောက်မှု မအောင်မြင်ပါ။';
     notifyListeners();
   }
 
@@ -358,37 +409,43 @@ class ActivationController extends ChangeNotifier {
     );
     _busy = false;
     if (result.ok && result.license != null) {
-      await _bridge.saveLicense(
-        license: result.license!,
-        email: result.email ?? _email,
-        expiryDate: result.expiryDate,
-        trialExpires: result.trialExpires,
-        paymentStatus: result.paymentStatus,
-        isAdmin: result.admin,
-      );
-      _license = result.license!;
-      _userId = result.userId ?? _userId;
-      _plan = result.plan;
-      _expiryDate = result.expiryDate;
-      _daysLeft = result.daysLeft;
-      _subscriptionStatus = result.subscriptionStatus;
-      _paymentStatus = result.paymentStatus;
-      _trialExpires = result.trialExpires;
-      _trialExpired = result.trialExpired;
-      _amount = result.amount;
-      _paymentToken = result.paymentToken;
-      _isAdmin = result.admin;
-      if (_daysLeft != null && _daysLeft! <= 3) {
-        _expiryWarning =
-            'သက်တမ်း $_daysLeft ရက်အတွင်း ကုန်ဆုံးပါမည်။ Admin ကို ဆက်သွယ်ပါ။';
-      }
-      _stage = ActivationStage.active;
-      _deviceLocked = false;
-      _scheduleExpiryCheck();
-      _notice = result.message ?? 'အတည်ပြုပြီးပါပြီ။';
+      await _applyActivation(result);
     } else {
       _error = result.message ?? 'Code မှားနေပါသည်။';
     }
+    notifyListeners();
+  }
+
+  /// Stores a successful login/registration response and unlocks the app.
+  Future<void> _applyActivation(ApiResult result) async {
+    await _bridge.saveLicense(
+      license: result.license!,
+      email: result.email ?? _email,
+      expiryDate: result.expiryDate,
+      trialExpires: result.trialExpires,
+      paymentStatus: result.paymentStatus,
+      isAdmin: result.admin,
+    );
+    _license = result.license!;
+    _userId = result.userId ?? _userId;
+    _plan = result.plan;
+    _expiryDate = result.expiryDate;
+    _daysLeft = result.daysLeft;
+    _subscriptionStatus = result.subscriptionStatus;
+    _paymentStatus = result.paymentStatus;
+    _trialExpires = result.trialExpires;
+    _trialExpired = result.trialExpired;
+    _amount = result.amount;
+    _paymentToken = result.paymentToken;
+    _isAdmin = result.admin;
+    if (_daysLeft != null && _daysLeft! <= 3) {
+      _expiryWarning =
+          'သက်တမ်း $_daysLeft ရက်အတွင်း ကုန်ဆုံးပါမည်။ Admin ကို ဆက်သွယ်ပါ။';
+    }
+    _stage = ActivationStage.active;
+    _deviceLocked = false;
+    _scheduleExpiryCheck();
+    _notice = result.message ?? 'ဝင်ရောက်ပြီးပါပြီ။';
     notifyListeners();
   }
 

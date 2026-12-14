@@ -169,7 +169,8 @@ const SCHEMA = [
      expiry_date INTEGER,
      subscription_status TEXT NOT NULL DEFAULT 'none',
      notified_expiry INTEGER NOT NULL DEFAULT 0,
-     telegram_chat_id TEXT
+     telegram_chat_id TEXT,
+     password_hash TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS idx_reg_email ON registrations (email_norm, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_reg_ip ON registrations (ip_hash, created_at)`,
@@ -231,6 +232,7 @@ export default {
         });
       }
       if (url.pathname === '/api/register') return await handleRegister(request, env);
+      if (url.pathname === '/api/login') return await handleLogin(request, env);
       if (url.pathname === '/api/verify') return await handleVerify(request, env);
       if (url.pathname === '/api/status') return await handleStatus(request, env);
       if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
@@ -1029,6 +1031,8 @@ async function handleRegister(request, env) {
   const body = await readJson(request);
   const email = String(body.email || '').trim().toLowerCase();
   const deviceId = String(body.deviceId || '').slice(0, 128);
+  const password = String(body.password || '');
+  const wantsPassword = password.length > 0;
 
   if (!EMAIL_RE.test(email) || email.length > 254) {
     return json({ error: 'invalid_email', message: 'အီးမေးလ် ပုံစံ မမှန်ပါ' }, 400);
@@ -1036,6 +1040,12 @@ async function handleRegister(request, env) {
   const domain = email.split('@')[1];
   if (BLOCKED_DOMAINS.has(domain) || BLOCKED_DOMAINS.has(domain.split('.').slice(-2).join('.'))) {
     return json({ error: 'disposable_email', message: 'ယာယီ/အတု အီးမေးလ် လက်မခံပါ' }, 400);
+  }
+  if (wantsPassword && (password.length < 6 || password.length > 72)) {
+    return json(
+      { error: 'invalid_password', message: 'Password သည် အနည်းဆုံး ၆ လုံး ဖြစ်ရမည်။' },
+      400,
+    );
   }
   if (!(await domainHasMail(domain, env))) {
     return json({
@@ -1058,25 +1068,37 @@ async function handleRegister(request, env) {
 
   const norm = normaliseEmail(email);
   const existing = await db.prepare(
-    'SELECT rowid AS user_id, id, status, created_at FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+    'SELECT rowid AS user_id, id, status, created_at, password_hash, device_id, license_device_id, license, trial_expires FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
   ).bind(norm).first();
 
-  if (existing && isAdminEmail(email)) {
-    const code = sixDigits();
+  if (existing && isAdminEmail(email) && wantsPassword) {
+    const hash = await hashPassword(password);
     const now = Date.now();
-    const expiresAt = now + DEFAULT_CODE_MINUTES * 60 * 1000;
+    const license = randomHex(24);
     await db.prepare(
-      "UPDATE registrations SET status='approved', code=?, code_expires_at=?, attempts=0, payment_status='approved', subscription_status='active', trial_expires=NULL, updated_at=? WHERE id=?",
-    ).bind(code, expiresAt, now, existing.id).run();
+      "UPDATE registrations SET status='used', used_at=?, license=?, license_device_id=?, device_id=?, password_hash=?, payment_status='approved', subscription_status='active', trial_expires=NULL, updated_at=? WHERE id=?",
+    ).bind(now, license, deviceId, deviceId, hash, now, existing.id).run();
     return json({
       ok: true,
-      status: 'approved',
+      status: 'active',
       requestId: existing.id,
       userId: existing.user_id,
-      code,
+      email,
+      license,
+      paymentStatus: 'approved',
       admin: true,
       message: 'Admin account — unlimited access.',
     });
+  }
+  if (wantsPassword && existing && existing.password_hash) {
+    return json(
+      {
+        error: 'already_registered',
+        status: 'already_registered',
+        message: 'ဤ Gmail ဖြင့် မှတ်ပုံတင်ပြီးဖြစ်သည်။ Password ဖြင့် ဝင်ပါ။',
+      },
+      409,
+    );
   }
   if (existing) {
     if (existing.status === 'blocked') {
@@ -1101,6 +1123,17 @@ async function handleRegister(request, env) {
       }, 429);
     }
     if (existing.status === 'used') {
+      const bound = existing.license_device_id || existing.device_id;
+      if (wantsPassword && (!bound || bound === deviceId)) {
+        const hash = await hashPassword(password);
+        await db.prepare(
+          'UPDATE registrations SET password_hash = ?, updated_at = ? WHERE id = ?',
+        ).bind(hash, now, existing.id).run();
+        const row = await db.prepare(
+          'SELECT rowid AS user_id, * FROM registrations WHERE id = ?',
+        ).bind(existing.id).first();
+        return json(loginPayload(row));
+      }
       return json({
         error: 'already_active',
         status: 'used',
@@ -1159,10 +1192,11 @@ async function handleRegister(request, env) {
   }
 
   const id = randomHex(6);
+  const passwordHash = wantsPassword ? await hashPassword(password) : null;
   await db.prepare(
-    `INSERT INTO registrations (id, email, email_norm, device_id, status, ip_hash, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
-  ).bind(id, email, norm, deviceId, ipHash, now, now).run();
+    `INSERT INTO registrations (id, email, email_norm, device_id, status, ip_hash, created_at, updated_at, password_hash)
+     VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+  ).bind(id, email, norm, deviceId, ipHash, now, now, passwordHash).run();
 
   const inserted = await db.prepare(
     'SELECT rowid AS user_id FROM registrations WHERE id = ?',
@@ -1179,6 +1213,23 @@ async function handleRegister(request, env) {
     { actor: 'auto' },
   );
   if (auto.ok) {
+    if (wantsPassword) {
+      const activation = await activateAccount(env, { id, email }, deviceId);
+      return json({
+        ok: true,
+        status: 'active',
+        requestId: id,
+        userId,
+        email,
+        license: activation.license,
+        trialExpires: activation.trialExpires,
+        trialExpired: false,
+        paymentStatus: 'none',
+        admin: isAdminEmail(email),
+        notified: sent.ok,
+        message: 'မှတ်ပုံတင်ပြီး ဝင်ရောက်ပြီးပါပြီ။',
+      });
+    }
     return json({
       ok: true,
       status: 'approved',
@@ -1198,6 +1249,121 @@ async function handleRegister(request, env) {
     notified: sent.ok,
     message: 'မှတ်ပုံတင်မှု ရောက်ပါပြီ။ Code 6 လုံးကို Admin ထံမှ ရယူပါ။',
   });
+}
+
+async function activateAccount(env, row, deviceId) {
+  const now = Date.now();
+  const license = randomHex(24);
+  const trialExpires = isAdminEmail(row.email) ? null : now + TRIAL_DAYS * DAY_MS;
+  await dbOf(env).prepare(
+    `UPDATE registrations SET
+       status = 'used',
+       used_at = ?,
+       license = ?,
+       license_device_id = ?,
+       device_id = ?,
+       trial_expires = ?,
+       updated_at = ?
+     WHERE id = ?`,
+  ).bind(now, license, deviceId || null, deviceId || null, trialExpires, now, row.id).run();
+  return { license, trialExpires };
+}
+
+function loginPayload(row) {
+  const now = Date.now();
+  const admin = isAdminEmail(row.email);
+  const trialExpires = row.trial_expires ? Number(row.trial_expires) : null;
+  const expiry = row.expiry_date ? Number(row.expiry_date) : null;
+  const paid = String(row.payment_status || '') === 'approved';
+  const trialExpired =
+    !admin && !paid && trialExpires !== null && trialExpires <= now;
+  const expired = !admin && expiry !== null && expiry <= now;
+  return {
+    ok: true,
+    status: expired ? 'expired' : 'active',
+    email: row.email,
+    userId: row.user_id,
+    license: row.license,
+    plan: row.plan || (admin ? 'admin' : null),
+    expiryDate: expiry,
+    daysLeft: expiry ? Math.max(0, Math.ceil((expiry - now) / DAY_MS)) : null,
+    subscriptionStatus: row.subscription_status || (admin ? 'active' : 'none'),
+    paymentStatus: admin ? 'approved' : row.payment_status || 'none',
+    trialExpires,
+    trialExpired,
+    amount: row.amount,
+    paymentToken: row.payment_token,
+    admin,
+    message: expired ? 'သက်တမ်း ကုန်ဆုံးပါပြီ။' : 'ဝင်ရောက်ပြီးပါပြီ။',
+  };
+}
+
+async function handleLogin(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const body = await readJson(request);
+  const email = String(body.email || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  const deviceId = String(body.deviceId || '').slice(0, 128);
+  if (!EMAIL_RE.test(email)) {
+    return json({ error: 'invalid_email', message: 'အီးမေးလ် ပုံစံ မမှန်ပါ' }, 400);
+  }
+  if (!password) {
+    return json({ error: 'password_required', message: 'Password ထည့်ပါ။' }, 400);
+  }
+
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    'SELECT rowid AS user_id, * FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+  ).bind(normaliseEmail(email)).first();
+  if (!row) {
+    return json(
+      { error: 'not_registered', message: 'ဤ Gmail ဖြင့် မှတ်ပုံတင်ထားတာ မတွေ့ပါ။' },
+      404,
+    );
+  }
+  if (!row.password_hash) {
+    return json(
+      {
+        error: 'password_not_set',
+        message: 'ဤအကောင့်တွင် Password မရှိသေးပါ။ App မှာ Gmail + Password ဖြင့် ပြန်မှတ်ပုံတင်ပါ။',
+      },
+      409,
+    );
+  }
+  if (!(await verifyPassword(password, row.password_hash))) {
+    return json({ error: 'wrong_password', message: 'Password မှားနေပါသည်။' }, 401);
+  }
+  if (row.status === 'blocked' || row.status === 'rejected' || row.status === 'locked') {
+    return json(
+      { error: row.status, status: row.status, message: 'Admin ကို ဆက်သွယ်ပါ။' },
+      403,
+    );
+  }
+  if (
+    row.license_device_id &&
+    deviceId &&
+    row.license_device_id !== deviceId
+  ) {
+    return json(
+      {
+        error: 'device_used',
+        status: 'device_used',
+        message: 'ဤအကောင့်ကို အခြားစက်တွင် အသုံးပြုထားပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+      },
+      409,
+    );
+  }
+  let current = row;
+  if (!current.license) {
+    const activation = await activateAccount(env, current, deviceId);
+    current = { ...current, license: activation.license, trial_expires: activation.trialExpires, status: 'used' };
+  }
+  if (deviceId && current.device_id !== deviceId) {
+    await db.prepare('UPDATE registrations SET device_id = ?, updated_at = ? WHERE id = ?')
+      .bind(deviceId, Date.now(), current.id).run();
+  }
+  return json(loginPayload(current));
 }
 
 async function handleVerify(request, env) {
@@ -3403,6 +3569,7 @@ async function ensureSchema(env) {
   await ensureColumn(db, 'registrations', 'subscription_status', "TEXT NOT NULL DEFAULT 'none'");
   await ensureColumn(db, 'registrations', 'notified_expiry', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'registrations', 'telegram_chat_id', 'TEXT');
+  await ensureColumn(db, 'registrations', 'password_hash', 'TEXT');
   await ensureColumn(db, 'payment_sessions', 'amount', 'INTEGER');
   await ensureColumn(db, 'payment_sessions', 'email', 'TEXT');
   schemaReady = true;
@@ -3462,6 +3629,68 @@ async function lookupMailDomain(domain) {
   } catch (_) {
     return false;
   }
+}
+
+function toBase64(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iterations = 120000;
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    key,
+    256,
+  );
+  return `pbkdf2$${iterations}$${toBase64(salt)}$${toBase64(new Uint8Array(bits))}`;
+}
+
+async function verifyPassword(password, stored) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]) || 0;
+  if (iterations < 1000) return false;
+  const salt = fromBase64(parts[2]);
+  const expected = fromBase64(parts[3]);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+      key,
+      expected.length * 8,
+    ),
+  );
+  if (bits.length !== expected.length) return false;
+  let diff = 0;
+  for (let index = 0; index < bits.length; index += 1) {
+    diff |= bits[index] ^ expected[index];
+  }
+  return diff === 0;
 }
 
 function isAdminEmail(email) {
@@ -3554,6 +3783,9 @@ function json(body, status = 200) {
 
 // Exported for the Node test harness; not part of the Worker entrypoint.
 export {
+  ensureSchema,
+  handleLogin,
+  hashPassword,
   paidAccess,
   parseRecapScript,
   timestampLabel,
@@ -3563,5 +3795,6 @@ export {
   translateWithGemini,
   translateWithGroq,
   translateWithModelScope,
+  verifyPassword,
   versionFromUrl,
 };

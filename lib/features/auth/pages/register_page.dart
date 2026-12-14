@@ -25,7 +25,10 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   final TextEditingController _email = TextEditingController();
+  final TextEditingController _password = TextEditingController();
   final TextEditingController _code = TextEditingController();
+  bool _loginMode = false;
+  bool _obscure = true;
 
   @override
   void initState() {
@@ -65,6 +68,7 @@ class _RegisterPageState extends State<RegisterPage> {
   void dispose() {
     widget.controller.removeListener(_sync);
     _email.dispose();
+    _password.dispose();
     _code.dispose();
     super.dispose();
   }
@@ -132,11 +136,49 @@ class _RegisterPageState extends State<RegisterPage> {
                             color: p.muted,
                           ),
                         ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _password,
+                          obscureText: _obscure,
+                          autocorrect: false,
+                          enabled: !controller.busy,
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 16,
+                            color: p.ink,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Password',
+                            hintText: 'အနည်းဆုံး ၆ လုံး',
+                            prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            suffixIcon: IconButton(
+                              onPressed: () => setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                              ),
+                            ),
+                            border: const OutlineInputBorder(),
+                          ),
+                          onSubmitted: (_) => _loginMode ? _login() : _register(),
+                        ),
                         const SizedBox(height: 14),
                         _PrimaryButton(
-                          label: l.registerButton,
+                          label: _loginMode ? 'ဝင်မည် (Login)' : 'မှတ်ပုံတင်မည် (Register)',
                           busy: controller.busy,
-                          onPressed: _register,
+                          onPressed: _loginMode ? _login : _register,
+                        ),
+                        const SizedBox(height: 4),
+                        TextButton(
+                          onPressed: controller.busy
+                              ? null
+                              : () => setState(() => _loginMode = !_loginMode),
+                          child: Text(
+                            _loginMode
+                                ? 'အကောင့်အသစ် ဖွင့်မည်'
+                                : 'အကောင့်ရှိပြီးသားလား? ဝင်မည်',
+                          ),
                         ),
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
@@ -249,7 +291,12 @@ class _RegisterPageState extends State<RegisterPage> {
 
   void _register() {
     FocusScope.of(context).unfocus();
-    widget.controller.register(_email.text);
+    widget.controller.register(_email.text, _password.text);
+  }
+
+  void _login() {
+    FocusScope.of(context).unfocus();
+    widget.controller.login(_email.text, _password.text);
   }
 
   Future<void> _googleRegister() async {

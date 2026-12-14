@@ -25,10 +25,12 @@ Zero Recap Offline App turns Burmese text into natural speech, clones a referenc
 voice with OpenVoice V2, and builds a narrated offline recap from a local video's
 SRT cues. Everything runs **on the phone** after the one-time model downloads.
 
-Activation is unchanged: a Cloudflare Worker and a private Telegram admin bot
-approve the account. **The app stays locked — even offline — until the admin
-approves the account and the 6-digit code is verified.** The approved free
-allowance is:
+Activation uses **Gmail + Password**. The app calls the Cloudflare Worker
+(`/api/register` or `/api/login`); the worker hashes the password with PBKDF2
+(120k iterations, per-user salt), auto-approves the account and issues the
+license immediately, so the app unlocks without a 6-digit code. The legacy
+code flow (`/api/verify`) still works for older accounts. Passwords are never
+stored in plain text. The approved free allowance is:
 
 - **TTS generation:** 4
 - **Voice Clone:** 3

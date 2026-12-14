@@ -132,10 +132,23 @@ class ActivationApi {
 
   Future<ApiResult> register({
     required String email,
+    required String password,
     required String deviceId,
   }) =>
       _post('/api/register', <String, Object?>{
         'email': email,
+        'password': password,
+        'deviceId': deviceId,
+      });
+
+  Future<ApiResult> login({
+    required String email,
+    required String password,
+    required String deviceId,
+  }) =>
+      _post('/api/login', <String, Object?>{
+        'email': email,
+        'password': password,
         'deviceId': deviceId,
       });
 
