@@ -555,6 +555,8 @@ class RecapLivePreviewState extends State<RecapLivePreview>
                     DropdownMenuItem<String>(
                         value: 'watermark', child: Text(l.layoutWatermark)),
                     DropdownMenuItem<String>(
+                        value: 'template', child: Text('Text cover')),
+                    DropdownMenuItem<String>(
                         value: 'logo', child: Text('Logo')),
                   ],
                   onChanged: (String? value) {
@@ -696,7 +698,9 @@ class RecapLivePreviewState extends State<RecapLivePreview>
                                   controller: widget.overlayEditor!,
                                   interactive: widget.overlayInteractive,
                                   showHandles: widget.overlayInteractive,
-                                  positionMs: c.value.position.inMilliseconds,
+                                  positionMs: widget.overlayInteractive
+                                      ? -1
+                                      : c.value.position.inMilliseconds,
                                   onEditRequested: widget.onOverlayEdit,
                                   onLayerMenu: widget.onOverlayLayerMenu,
                                 ),

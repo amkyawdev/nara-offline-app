@@ -457,12 +457,15 @@ class _RecapPageState extends State<RecapPage> {
               c.setLayoutTarget(value);
               if (value == 'logo' || value == 'template') {
                 final ImageEditorController? editor = widget.overlayEditor;
-                if (editor != null &&
-                    (editor.selected == null ||
-                        editor.selected!.kind == OverlayKind.textBox)) {
+                if (editor == null) return;
+                final bool wantText = value == 'template';
+                final OverlayItem? current = editor.selected;
+                final bool matches =
+                    current != null && (current.kind == OverlayKind.textBox) == wantText;
+                if (!matches) {
                   final List<OverlayItem> candidates = editor.overlays
                       .where((OverlayItem item) =>
-                          item.kind != OverlayKind.textBox)
+                          (item.kind == OverlayKind.textBox) == wantText)
                       .toList(growable: false);
                   if (candidates.isNotEmpty) {
                     editor.select(candidates.last.id);

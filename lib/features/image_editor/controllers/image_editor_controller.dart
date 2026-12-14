@@ -85,7 +85,12 @@ class ImageEditorController extends ChangeNotifier {
     notice = null;
     notifyListeners();
     try {
-      final List<PickedImage> picked = await _bridge.pickImages();
+      final List<PickedImage> picked = await _bridge
+          .pickImages()
+          .timeout(
+            const Duration(minutes: 3),
+            onTimeout: () => const <PickedImage>[],
+          );
       if (picked.isEmpty) return;
       final int stamp = DateTime.now().millisecondsSinceEpoch;
       final List<OverlayAsset> added = <OverlayAsset>[];

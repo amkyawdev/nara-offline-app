@@ -44,6 +44,14 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Update install fix (2.2.6)
+- The versionCode jumps to **20006**, above any earlier split-ABI build, so the
+  APK can replace an existing install instead of being rejected as a downgrade.
+- Text covers and logos are both in the live-view target dropdown
+  (`Text cover` / `Logo`), so the same drag-and-pinch system moves them.
+- Edit mode keeps intro cards visible while dragging, and the image picker has
+  a timeout so a cancelled pick can never block the next upload.
+
 ### Image editor fixes (2.2.3)
 - The Image tool now has exactly three buttons: **Template**, **Logo** and
   **Text cover** (library, layers and safe area stay as icon actions).
