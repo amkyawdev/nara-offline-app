@@ -164,15 +164,18 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       runSpacing: 6,
       children: <Widget>[
         _tool(p, Icons.dashboard_customize_outlined, 'Template', () async {
-          await controller.importImages(
+          final bool added = await controller.importImages(
             kind: OverlayKind.image,
             template: true,
           );
+          if (!added) return;
           widget.onTargetChanged?.call('template');
           widget.onIntroAdded?.call();
         }),
         _tool(p, Icons.workspaces_outline, 'Logo', () async {
-          await controller.importImages(kind: OverlayKind.logo);
+          final bool added =
+              await controller.importImages(kind: OverlayKind.logo);
+          if (!added) return;
           widget.onTargetChanged?.call('logo');
         }),
         _tool(p, Icons.title_rounded, 'Text cover',

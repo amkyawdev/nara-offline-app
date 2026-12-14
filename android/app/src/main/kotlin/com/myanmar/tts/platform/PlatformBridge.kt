@@ -238,14 +238,11 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         }
         pendingImagesResult = result
         try {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            // GET_CONTENT is the most compatible picker across OEMs.
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                putExtra(
-                    Intent.EXTRA_MIME_TYPES,
-                    arrayOf("image/png", "image/jpeg", "image/webp"),
-                )
             }
             activity.startActivityForResult(intent, IMAGE_REQUEST_CODE)
         } catch (error: Exception) {
@@ -357,7 +354,17 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                         // Skip an unreadable pick; the rest still import.
                     }
                 }
-                main.post { result.success(copied) }
+                main.post {
+                    if (copied.isEmpty()) {
+                        result.error(
+                            "copy_failed",
+                            "Selected image could not be read",
+                            null,
+                        )
+                    } else {
+                        result.success(copied)
+                    }
+                }
             }
             return true
         }

@@ -53,9 +53,22 @@ class ImageEditorController extends ChangeNotifier {
     overlays = saved
         .where((OverlayItem item) =>
             item.kind == OverlayKind.textBox || File(item.path).existsSync())
+        .map(_repair)
         .toList(growable: false);
     loading = false;
     notifyListeners();
+  }
+
+  /// Older builds could save an item far outside the frame; pull it back in.
+  OverlayItem _repair(OverlayItem item) {
+    final double w = item.w.clamp(0.04, 1.0);
+    final double h = item.h.clamp(0.03, 1.0);
+    return item.copyWith(
+      w: w,
+      h: h,
+      x: item.x.clamp(0.0, 1.0 - w),
+      y: item.y.clamp(0.0, 1.0 - h),
+    );
   }
 
   void toggleSafeArea() {
@@ -75,7 +88,7 @@ class ImageEditorController extends ChangeNotifier {
   }
 
   /// Imports PNG/JPG/WEBP files; the first one is placed on the frame.
-  Future<void> importImages({
+  Future<bool> importImages({
     OverlayKind kind = OverlayKind.image,
     bool template = false,
   }) async {
@@ -92,7 +105,7 @@ class ImageEditorController extends ChangeNotifier {
           );
       if (picked.isEmpty) {
         notice = 'ပုံ မရွေးရပါ — ပြန်စမ်းပါ';
-        return;
+        return false;
       }
       final int stamp = DateTime.now().millisecondsSinceEpoch;
       final List<OverlayAsset> added = <OverlayAsset>[];
@@ -113,8 +126,10 @@ class ImageEditorController extends ChangeNotifier {
           : kind == OverlayKind.logo
               ? 'Logo ${added.length} ခု တင်ပြီးပါပြီ'
               : 'Image ${added.length} ခု တင်ပြီးပါပြီ';
+      return added.isNotEmpty;
     } on Object catch (exception) {
       error = 'Image တင်၍ မရပါ - $exception';
+      return false;
     } finally {
       importing = false;
       notifyListeners();
