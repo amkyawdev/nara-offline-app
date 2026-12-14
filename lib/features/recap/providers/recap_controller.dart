@@ -1644,19 +1644,29 @@ class RecapController extends ChangeNotifier {
     autoRunning = true;
     error = null;
     notice = null;
-    autoStage = '1/4 မူရင်းအသံမှ စာသားထုတ်';
+    autoStage = '1/5 Extract → Convert → Whisper';
     notifyListeners();
     try {
       await transcribeAudio();
       if (cues.isEmpty || error != null) return;
-      autoStage = '2/4 မူရင်း SRT သိမ်း';
+      autoStage = '2/5 မူရင်း SRT သိမ်း';
       notifyListeners();
       originalSrtPath = await _writeCuesSrt(cues, 'original');
-      autoStage = '3/4 မြန်မာဘာသာပြန်';
+      final bool paid =
+          activation.isPaymentApproved || activation.isAdmin;
+      if (paid) {
+        autoStage = '3/5 Auto Script (recap SRT)';
+        notifyListeners();
+        await generateRecapScript();
+        if (recapScript != null) {
+          applyRecapScript();
+        }
+      }
+      autoStage = '4/5 မြန်မာဘာသာပြန်';
       notifyListeners();
       await translateCues();
       if (translating || error != null) return;
-      autoStage = '4/4 မြန်မာ TTS နဲ့ render';
+      autoStage = '5/5 မြန်မာ TTS နဲ့ render';
       notifyListeners();
       await generate();
     } finally {
