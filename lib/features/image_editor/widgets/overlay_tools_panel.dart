@@ -797,8 +797,11 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
   List<Widget> _textControls(OverlayItem item, NaraPalette p) {
     return <Widget>[
       Text(
-        'Text cover က ဒီဇိုင်း card ပါ — စာသား ရိုက်ရန် မလိုပါ။ ဗီဒီယို အစမှာ '
-        '${(item.introMs / 1000).toStringAsFixed(1)} စက္ကန့် ပြပါမယ်။',
+        'Text cover က ဒီဇိုင်း card ပါ — စာသား ရိုက်ရန် မလိုပါ။ ' +
+            (item.introMs <= 0
+                ? 'အမြဲ ပေါ်နေပါမယ်။'
+                : 'ဗီဒီယို အစမှာ '
+                    '${(item.introMs / 1000).toStringAsFixed(1)} စက္ကန့် ပြပါမယ်။'),
         style: TextStyle(fontSize: 10, height: 1.4, color: p.muted),
       ),
       const SizedBox(height: 8),
@@ -964,6 +967,25 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
 
   List<Widget> _imageControls(OverlayItem item, NaraPalette p) {
     return <Widget>[
+      Wrap(
+        spacing: 6,
+        children: <Widget>[
+          ChoiceChip(
+            label: const Text('Intro 2.5s', style: TextStyle(fontSize: 10)),
+            selected: item.introMs > 0,
+            onSelected: (_) => controller.updateSelected(
+              (OverlayItem current) => current.copyWith(introMs: 2500),
+            ),
+          ),
+          ChoiceChip(
+            label: const Text('Always', style: TextStyle(fontSize: 10)),
+            selected: item.introMs <= 0,
+            onSelected: (_) => controller.updateSelected(
+              (OverlayItem current) => current.copyWith(introMs: 0),
+            ),
+          ),
+        ],
+      ),
       if (item.introMs > 0) ...<Widget>[
         _slider(
           p,
@@ -1036,6 +1058,21 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
             icon: const Icon(Icons.restart_alt_rounded, size: 15),
             label: const Text('Reset', style: TextStyle(fontSize: 10)),
           ),
+          if (item.kind != OverlayKind.logo)
+            OutlinedButton.icon(
+              onPressed: () => controller.updateSelected(
+                (OverlayItem current) => current.copyWith(
+                  x: 0.5,
+                  y: 0.5,
+                  w: 1,
+                  h: 1,
+                  zoom: 1,
+                  rotation: 0,
+                ),
+              ),
+              icon: const Icon(Icons.fit_screen_rounded, size: 15),
+              label: const Text('Fit movie', style: TextStyle(fontSize: 10)),
+            ),
         ],
       ),
       const SizedBox(height: 4),

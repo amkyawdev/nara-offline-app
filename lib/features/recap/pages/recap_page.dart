@@ -1199,9 +1199,9 @@ class _RecapPageState extends State<RecapPage> {
     final RecapScript? script = c.recapScript;
     final String preview = script == null
         ? ''
-        : (script.fullText.length > 700
-            ? '${script.fullText.substring(0, 700)}…'
-            : script.fullText);
+        : (script.srt.length > 900
+            ? '${script.srt.substring(0, 900)}…'
+            : script.srt);
     return _Card(
       p: p,
       child: Column(
@@ -1339,20 +1339,49 @@ class _RecapPageState extends State<RecapPage> {
                 ),
               ),
             const SizedBox(height: 6),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'SRT preview',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.muted,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: script.srt));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('SRT ကို copy လုပ်ပြီးပါပြီ။'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 14),
+                  label: const Text('Copy SRT', style: TextStyle(fontSize: 10)),
+                ),
+              ],
+            ),
             Container(
               width: double.infinity,
+              constraints: const BoxConstraints(maxHeight: 180),
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: p.cream,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Text(
+              child: SingleChildScrollView(
+                child: Text(
                 preview,
                 style: TextStyle(
                   fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 11,
-                  height: 1.6,
+                  fontSize: 10.5,
+                  height: 1.55,
                   color: p.ink,
+                ),
                 ),
               ),
             ),

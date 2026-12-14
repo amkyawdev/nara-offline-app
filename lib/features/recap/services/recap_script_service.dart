@@ -57,6 +57,31 @@ class RecapScript {
   String get fullText =>
       scenes.map((RecapScriptScene scene) => scene.narration).join('\n\n');
 
+  /// The script as an SRT document (1-based cues, HH:MM:SS,mmm).
+  String get srt {
+    final StringBuffer buffer = StringBuffer();
+    for (int index = 0; index < scenes.length; index += 1) {
+      final RecapScriptScene scene = scenes[index];
+      buffer.writeln('${index + 1}');
+      buffer.writeln(
+          '${_srtTime(scene.startMs)} --> ${_srtTime(scene.endMs)}');
+      buffer.writeln(scene.narration);
+      buffer.writeln();
+    }
+    return buffer.toString().trimRight();
+  }
+
+  static String _srtTime(int ms) {
+    final int value = ms < 0 ? 0 : ms;
+    final int hours = value ~/ 3600000;
+    final int minutes = (value ~/ 60000) % 60;
+    final int seconds = (value ~/ 1000) % 60;
+    final int millis = value % 1000;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(hours)}:${two(minutes)}:${two(seconds)},'
+        '${millis.toString().padLeft(3, '0')}';
+  }
+
   factory RecapScript.fromJson(Map<dynamic, dynamic> value) {
     final Object? raw = value['scenes'];
     final List<RecapScriptScene> scenes = raw is List

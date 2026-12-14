@@ -124,7 +124,7 @@ class ImageEditorController extends ChangeNotifier {
       await _store.saveLibrary(library);
       if (added.isNotEmpty) addAsset(added.first, intro: template);
       notice = template
-          ? 'Template ${added.length} ခု တင်ပြီး — အစကနေ ပေါ်နေပါမယ်'
+          ? 'Template ${added.length} ခု တင်ပြီး — အစမှာ ၂.၅ စက္ကန့် ပေါ်ပါမယ်'
           : kind == OverlayKind.logo
               ? 'Logo ${added.length} ခု တင်ပြီးပါပြီ'
               : 'Image ${added.length} ခု တင်ပြီးပါပြီ';
@@ -149,7 +149,7 @@ class ImageEditorController extends ChangeNotifier {
       y: 0.34,
       w: 0.80,
       h: 0.32,
-      introMs: 0,
+      introMs: 2500,
     );
     switch (template) {
       case OverlayTemplate.rounded:
@@ -204,15 +204,16 @@ class ImageEditorController extends ChangeNotifier {
       id: _newId(),
       kind: logo ? OverlayKind.logo : OverlayKind.image,
       path: asset.path,
-      x: intro ? 0.05 : (logo ? 0.06 : 0.22),
-      y: intro ? 0.22 : (logo ? 0.06 : 0.30),
-      w: intro ? 0.90 : (logo ? 0.18 : 0.40),
-      h: intro ? 0.56 : (logo ? 0.18 : 0.28),
-      mask: OverlayMask.rounded,
-      corner: logo ? 0.5 : 0.08,
+      // A template covers the whole frame so it matches the movie ratio.
+      x: intro ? 0.5 : (logo ? 0.06 : 0.22),
+      y: intro ? 0.5 : (logo ? 0.06 : 0.30),
+      w: intro ? 1.0 : (logo ? 0.18 : 0.40),
+      h: intro ? 1.0 : (logo ? 0.18 : 0.28),
+      mask: intro ? OverlayMask.square : OverlayMask.rounded,
+      corner: intro ? 0 : (logo ? 0.5 : 0.08),
       shadowBlur: logo ? 0.008 : 0,
       shadowDy: 0.006,
-      introMs: 0,
+      introMs: intro ? 2500 : 0,
     );
     overlays = <OverlayItem>[...overlays, item];
     selectedId = item.id;

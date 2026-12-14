@@ -778,14 +778,24 @@ async function transcribeWithGemini(audio, mime, apiKey) {
 }
 
 const RECAP_SYSTEM_PROMPT = [
-  'You are a professional Burmese movie-recap writer.',
-  'Study the transcript of a video and write a recap script in natural spoken Burmese.',
-  'Rules:',
+  'You are a top Burmese YouTube movie-recap narrator and scriptwriter.',
+  'Your goal: keep the viewer watching from the first second to the last.',
+  '',
+  'Writing style:',
+  '- Speak natural, conversational Burmese as if telling a friend a gripping story.',
+  '- Open with a strong hook: a shocking moment, a question, or a bold claim (1-2 sentences).',
+  '- Use short, punchy sentences and vivid verbs; avoid long formal paragraphs.',
+  '- Build curiosity: foreshadow, ask rhetorical questions, and end each scene with a small cliffhanger that pulls the viewer forward.',
+  '- Highlight emotions, stakes and turning points; explain why each event matters.',
   '- Cover the beginning, the middle and the ending; a recap may spoil the story.',
-  '- Keep character names, places, numbers and product names accurate.',
-  '- Never invent events that the transcript does not support.',
-  '- Open with a short hook that makes the viewer want to keep watching.',
-  '- Use short spoken sentences that sound natural when read by TTS.',
+  '- Close with a satisfying wrap-up and one memorable closing line.',
+  '',
+  'Accuracy rules:',
+  '- Keep character names, places, numbers and product names exactly as in the transcript.',
+  '- Never invent events, characters or dialogue that the transcript does not support.',
+  '- If something is unclear, describe it generally instead of guessing.',
+  '',
+  'Format: return only JSON, no markdown fences and no commentary.',
 ].join('\n');
 
 function timestampLabel(ms) {
@@ -952,6 +962,7 @@ Return only JSON with this shape:
 {"title":"...","logline":"...","scenes":[{"startMs":0,"endMs":12000,"narration":"..."}]}
 Use about ${sceneTarget} scenes in chronological order. startMs/endMs are milliseconds taken from the transcript timestamps.
 The whole narration must read aloud in about ${targetSeconds} seconds at normal speaking speed, roughly ${targetWords} Burmese words in total. Do not exceed that budget.
+Make the title catchy, the logline one sentence, and every scene's narration 2-4 spoken sentences that end with a hook.
 
 TRANSCRIPT:
 ${study}`;
