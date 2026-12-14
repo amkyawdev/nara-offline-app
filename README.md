@@ -45,7 +45,8 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
 ### Image Overlay & Logo Editor (2.2.0)
-A new **Image** tab edits overlays on the recap's live frame:
+A new **Image** site inside the Recap page edits overlays directly on the
+movie's live view (no extra menu tab):
 - Upload PNG/JPG/WEBP (multi-select) into an on-device library; logos get
   transparent shapes; every upload can be replaced or deleted.
 - Five text-cover templates: Rounded, Square, Pill, Gradient and Glass, each

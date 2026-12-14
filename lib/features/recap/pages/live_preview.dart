@@ -10,6 +10,7 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
+import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
 import 'package:nara_tts/features/image_editor/widgets/overlay_canvas.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
@@ -61,6 +62,9 @@ class RecapLivePreview extends StatefulWidget {
     required this.onOpenFull,
     this.onPosition,
     this.overlayEditor,
+    this.overlayInteractive = false,
+    this.onOverlayEdit,
+    this.onOverlayLayerMenu,
   });
 
   final String? videoPath;
@@ -102,6 +106,9 @@ class RecapLivePreview extends StatefulWidget {
   final VoidCallback onOpenFull;
   final ValueChanged<int>? onPosition;
   final ImageEditorController? overlayEditor;
+  final bool overlayInteractive;
+  final ValueChanged<OverlayItem>? onOverlayEdit;
+  final ValueChanged<OverlayItem>? onOverlayLayerMenu;
 
   @override
   State<RecapLivePreview> createState() => _RecapLivePreviewState();
@@ -540,10 +547,13 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
             else
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _toggleControls,
-                onScaleStart: _onScaleStart,
-                onScaleUpdate: (ScaleUpdateDetails details) =>
-                    _onScaleUpdate(details, width, height),
+                onTap: widget.overlayInteractive ? null : _toggleControls,
+                onScaleStart:
+                    widget.overlayInteractive ? null : _onScaleStart,
+                onScaleUpdate: widget.overlayInteractive
+                    ? null
+                    : (ScaleUpdateDetails details) =>
+                        _onScaleUpdate(details, width, height),
                 child: Stack(
                   fit: StackFit.expand,
                   children: <Widget>[
@@ -575,12 +585,14 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                         builder: (BuildContext context, Widget? _) =>
                             OverlayCanvas(
                           controller: widget.overlayEditor!,
-                          interactive: false,
-                          showHandles: false,
+                          interactive: widget.overlayInteractive,
+                          showHandles: widget.overlayInteractive,
+                          onEditRequested: widget.onOverlayEdit,
+                          onLayerMenu: widget.onOverlayLayerMenu,
                         ),
                       ),
                     IgnorePointer(child: _overlay(p, l, width, height)),
-                    _controls(p, l),
+                    if (!widget.overlayInteractive) _controls(p, l),
                   ],
                 ),
               ),

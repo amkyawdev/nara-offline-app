@@ -9,7 +9,6 @@ import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/clone/pages/clone_page.dart';
 import 'package:nara_tts/features/clone/providers/clone_controller.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
-import 'package:nara_tts/features/image_editor/pages/image_editor_page.dart';
 import 'package:nara_tts/features/recap/pages/recap_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/settings/settings_page.dart';
@@ -91,15 +90,6 @@ class _MainShellState extends State<MainShell> {
             activation: widget.activation,
             overlayEditor: _imageEditor,
           ),
-          ImageEditorPage(
-            controller: _imageEditor,
-            videoPath: _recap.videoPath,
-            videoUri: _recap.videoUri,
-            initialPositionMs: _recap.currentPositionMs,
-            aspectRatio: _recap.videoWidth > 0 && _recap.videoHeight > 0
-                ? _recap.videoWidth / _recap.videoHeight
-                : 16 / 9,
-          ),
           SettingsPage(
             activation: widget.activation,
             studio: _studio,
@@ -155,11 +145,6 @@ class _MainShellState extends State<MainShell> {
                   icon: Icon(Icons.movie_filter_outlined, color: p.muted),
                   selectedIcon: Icon(Icons.movie_filter_rounded, color: p.teal),
                   label: l10n.recap,
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.layers_outlined, color: p.muted),
-                  selectedIcon: Icon(Icons.layers_rounded, color: p.teal),
-                  label: l10n.image,
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined, color: p.muted),

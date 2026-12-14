@@ -17,6 +17,8 @@ import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/recap/models/recap_scene.dart';
 import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
+import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
+import 'package:nara_tts/features/image_editor/widgets/overlay_tools_panel.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
@@ -49,6 +51,8 @@ class _RecapPageState extends State<RecapPage> {
   bool _promptsOpen = false;
   bool _effectsOpen = false;
   String _tool = 'text';
+  final GlobalKey<OverlayToolsPanelState> _overlayKey =
+      GlobalKey<OverlayToolsPanelState>();
 
   RecapController get c => widget.controller;
 
@@ -288,6 +292,7 @@ class _RecapPageState extends State<RecapPage> {
   Widget _studioTools(NaraPalette p, L10n l) {
     const List<(String, IconData, String)> tools = <(String, IconData, String)>[
       ('text', Icons.subtitles_rounded, 'Subtitles'),
+      ('overlay', Icons.layers_outlined, 'Image'),
       ('scenes', Icons.grid_view_rounded, 'Scenes'),
       ('voice', Icons.record_voice_over_outlined, 'Voice'),
       ('style', Icons.palette_outlined, 'Style'),
@@ -341,6 +346,14 @@ class _RecapPageState extends State<RecapPage> {
 
   List<Widget> _activePanel(NaraPalette p, L10n l) {
     switch (_tool) {
+      case 'overlay':
+        final ImageEditorController? editor = widget.overlayEditor;
+        if (editor == null) {
+          return <Widget>[_emptyHint(p, 'Image editor မရနိုင်ပါ။')];
+        }
+        return <Widget>[
+          OverlayToolsPanel(key: _overlayKey, controller: editor),
+        ];
       case 'scenes':
         return c.videoUri == null
             ? <Widget>[_emptyHint(p, 'Upload a video to split scenes.')]
@@ -437,6 +450,13 @@ class _RecapPageState extends State<RecapPage> {
             onLayoutTarget: c.setLayoutTarget,
             onPosition: c.setCurrentPosition,
             overlayEditor: widget.overlayEditor,
+            overlayInteractive: _tool == 'overlay',
+            onOverlayEdit: (OverlayItem item) {
+              widget.overlayEditor?.select(item.id);
+              _overlayKey.currentState?.openEditor();
+            },
+            onOverlayLayerMenu: (OverlayItem item) =>
+                _overlayKey.currentState?.openLayers(item),
             onEditSubtitles: () => _openWritingDialog(p, l),
             onOpenFull: () => _openVideo(
               filePath: c.videoPath,

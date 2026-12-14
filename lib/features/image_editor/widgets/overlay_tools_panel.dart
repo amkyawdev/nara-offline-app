@@ -1,10 +1,12 @@
-/// Image Overlay & Logo Editor: live view, text covers, logos and image tools.
+/// Image / logo editing tools for the Recap page's live view.
+///
+/// The panel edits the shared [ImageEditorController] that the live preview and
+/// the export read, so what you touch here is what the render burns in.
 library;
 
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:video_player/video_player.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
@@ -12,139 +14,115 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
 import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
-import 'package:nara_tts/features/image_editor/widgets/overlay_canvas.dart';
 
-class ImageEditorPage extends StatelessWidget {
-  const ImageEditorPage({
-    super.key,
-    required this.controller,
-    this.videoPath,
-    this.videoUri,
-    this.initialPositionMs = 0,
-    this.aspectRatio = 16 / 9,
-  });
+class OverlayToolsPanel extends StatefulWidget {
+  const OverlayToolsPanel({super.key, required this.controller});
 
   final ImageEditorController controller;
-  final String? videoPath;
-  final String? videoUri;
-  final int initialPositionMs;
-  final double aspectRatio;
+
+  @override
+  State<OverlayToolsPanel> createState() => OverlayToolsPanelState();
+}
+
+class OverlayToolsPanelState extends State<OverlayToolsPanel> {
+  ImageEditorController get controller => widget.controller;
+
+  /// Opens the full edit sheet (double tap on the live view).
+  Future<void> openEditor() => _openEditor(context, context.palette);
+
+  /// Opens the layer list (long press on the live view).
+  Future<void> openLayers([OverlayItem? item]) =>
+      _openLayers(context, context.palette, item);
 
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
-    return SafeArea(
-      child: AnimatedBuilder(
-        animation: controller,
-        builder: (BuildContext context, Widget? _) {
-          if (controller.loading) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-            children: <Widget>[
-              _header(context, p, l),
-              const SizedBox(height: 10),
-              _stage(context, p),
-              const SizedBox(height: 10),
-              _toolbar(context, p, l),
-              if (controller.error != null) _banner(p, controller.error!, true),
-              if (controller.notice != null && controller.error == null)
-                _banner(p, controller.notice!, false),
-              const SizedBox(height: 10),
-              _selectedCard(context, p, l),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _header(BuildContext context, NaraPalette p, L10n l) {
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Image Editor',
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: p.ink,
-                ),
-              ),
-              Text(
-                'Overlay · Logo · Text Cover — Live View နဲ့ Render အတူတူ',
-                style: TextStyle(fontSize: 10.5, color: p.muted),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: 'Undo',
-          onPressed: controller.canUndo ? controller.undo : null,
-          icon: const Icon(Icons.undo_rounded, size: 20),
-        ),
-        IconButton(
-          tooltip: 'Redo',
-          onPressed: controller.canRedo ? controller.redo : null,
-          icon: const Icon(Icons.redo_rounded, size: 20),
-        ),
-        IconButton(
-          tooltip: 'Safe area',
-          onPressed: controller.toggleSafeArea,
-          icon: Icon(
-            controller.safeArea
-                ? Icons.grid_on_rounded
-                : Icons.grid_off_rounded,
-            size: 20,
-            color: controller.safeArea ? p.teal : p.muted,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _stage(BuildContext context, NaraPalette p) {
-    return AspectRatio(
-      aspectRatio: aspectRatio,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(
-          fit: StackFit.expand,
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (BuildContext context, Widget? _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            _Backdrop(path: videoPath, uri: videoUri, positionMs: initialPositionMs),
-            OverlayCanvas(
-              controller: controller,
-              onEditRequested: (OverlayItem item) =>
-                  _openEditor(item, p, context),
-              onLayerMenu: (OverlayItem item) =>
-                  _openLayers(context, p, item),
-            ),
-            if (!controller.hasOverlays)
-              IgnorePointer(
-                child: Center(
-                  child: Text(
-                    'အောက်က + Text / + Image / + Logo နဲ့ စတင်ပါ',
+            _card(
+              p,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          'Image & Logo',
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: p.ink,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Undo',
+                        onPressed: controller.canUndo ? controller.undo : null,
+                        icon: const Icon(Icons.undo_rounded, size: 18),
+                      ),
+                      IconButton(
+                        tooltip: 'Redo',
+                        onPressed: controller.canRedo ? controller.redo : null,
+                        icon: const Icon(Icons.redo_rounded, size: 18),
+                      ),
+                      IconButton(
+                        tooltip: 'Safe area',
+                        onPressed: controller.toggleSafeArea,
+                        icon: Icon(
+                          controller.safeArea
+                              ? Icons.grid_on_rounded
+                              : Icons.grid_off_rounded,
+                          size: 18,
+                          color: controller.safeArea ? p.teal : p.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Live view ပေါ်မှာ ထိပြီး ရွှေ့/ချဲ့/လှည့်ပါ · နှစ်ချက်နှိပ် edit',
                     style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withValues(alpha: 0.9),
-                      shadows: const <Shadow>[Shadow(blurRadius: 8)],
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 9.5,
+                      color: p.muted,
                     ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  _toolbar(context, p),
+                  if (controller.error != null)
+                    _banner(controller.error!, true, p),
+                  if (controller.notice != null && controller.error == null)
+                    _banner(controller.notice!, false, p),
+                ],
               ),
+            ),
+            const SizedBox(height: 10),
+            _selectedCard(context, p, l),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 
-  Widget _toolbar(BuildContext context, NaraPalette p, L10n l) {
+  Widget _card(NaraPalette p, {required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _toolbar(BuildContext context, NaraPalette p) {
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -156,7 +134,8 @@ class ImageEditorPage extends StatelessWidget {
             () => controller.importImages(kind: OverlayKind.logo)),
         _tool(p, Icons.photo_library_outlined, 'Library',
             () => _openLibrary(context, p)),
-        _tool(p, Icons.layers_outlined, 'Layers', () => _openLayers(context, p, null)),
+        _tool(p, Icons.layers_outlined, 'Layers',
+            () => _openLayers(context, p, null)),
         _tool(p, Icons.delete_outline_rounded, 'Delete',
             controller.selected == null ? null : controller.deleteSelected),
       ],
@@ -167,22 +146,22 @@ class ImageEditorPage extends StatelessWidget {
     return OutlinedButton.icon(
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        textStyle: const TextStyle(fontSize: 11),
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        textStyle: const TextStyle(fontSize: 10.5),
       ),
-      icon: Icon(icon, size: 15),
+      icon: Icon(icon, size: 14),
       label: Text(label),
     );
   }
 
-  Widget _banner(NaraPalette p, String text, bool error) {
+  Widget _banner(String text, bool error, NaraPalette p) {
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 6),
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: 10,
           color: error ? Colors.redAccent : p.teal,
         ),
       ),
@@ -193,18 +172,16 @@ class ImageEditorPage extends StatelessWidget {
     final OverlayItem? item = controller.selected;
     if (item == null) {
       return Text(
-        'Object ကို ထိလိုက်ရင် handles ပေါ်မယ် · drag ရွှေ့ · pinch သေး/ကြီး · '
-        'လက်နှစ်ချောင်း လှည့် · နှစ်ချက်နှိပ် edit',
-        style: TextStyle(fontSize: 10, height: 1.5, color: p.muted),
+        'Object မရွေးရသေးပါ — live view မှာ ထိလိုက်ပါ။',
+        style: TextStyle(
+          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+          fontSize: 10,
+          color: p.muted,
+        ),
       );
     }
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.ink.withValues(alpha: 0.06)),
-      ),
+    return _card(
+      p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -229,29 +206,29 @@ class ImageEditorPage extends StatelessWidget {
                 tooltip: item.locked ? 'Unlock' : 'Lock',
                 icon: Icon(
                   item.locked ? Icons.lock_rounded : Icons.lock_open_rounded,
-                  size: 18,
+                  size: 17,
                   color: item.locked ? p.gold : p.muted,
                 ),
               ),
               IconButton(
                 onPressed: controller.duplicateSelected,
                 tooltip: 'Duplicate',
-                icon: const Icon(Icons.copy_rounded, size: 18),
+                icon: const Icon(Icons.copy_rounded, size: 17),
               ),
               IconButton(
                 onPressed: controller.bringForward,
                 tooltip: 'Bring forward',
-                icon: const Icon(Icons.flip_to_front_rounded, size: 18),
+                icon: const Icon(Icons.flip_to_front_rounded, size: 17),
               ),
               IconButton(
                 onPressed: controller.sendBackward,
                 tooltip: 'Send backward',
-                icon: const Icon(Icons.flip_to_back_rounded, size: 18),
+                icon: const Icon(Icons.flip_to_back_rounded, size: 17),
               ),
               IconButton(
                 onPressed: controller.snapSelected,
                 tooltip: 'Snap to centre',
-                icon: const Icon(Icons.center_focus_strong_rounded, size: 18),
+                icon: const Icon(Icons.center_focus_strong_rounded, size: 17),
               ),
             ],
           ),
@@ -259,12 +236,12 @@ class ImageEditorPage extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => _openEditor(item, p, context),
+                  onPressed: () => _openEditor(context, p),
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(34),
-                    textStyle: const TextStyle(fontSize: 11.5),
+                    minimumSize: const Size.fromHeight(32),
+                    textStyle: const TextStyle(fontSize: 11),
                   ),
-                  icon: const Icon(Icons.tune_rounded, size: 16),
+                  icon: const Icon(Icons.tune_rounded, size: 15),
                   label: const Text('Image Editor'),
                 ),
               ),
@@ -273,10 +250,10 @@ class ImageEditorPage extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: controller.deleteSelected,
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(34),
-                    textStyle: const TextStyle(fontSize: 11.5),
+                    minimumSize: const Size.fromHeight(32),
+                    textStyle: const TextStyle(fontSize: 11),
                   ),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 15),
                   label: const Text('Delete'),
                 ),
               ),
@@ -376,7 +353,10 @@ class ImageEditorPage extends StatelessWidget {
                       TextButton.icon(
                         onPressed: () =>
                             controller.importImages(kind: OverlayKind.image),
-                        icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
+                        icon: const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: 16,
+                        ),
                         label: const Text('Import'),
                       ),
                     ],
@@ -520,9 +500,7 @@ class ImageEditorPage extends StatelessWidget {
                     ),
                     title: Text(
                       items[i].kind == OverlayKind.textBox
-                          ? (items[i].text.isEmpty
-                              ? 'Text'
-                              : items[i].text)
+                          ? (items[i].text.isEmpty ? 'Text' : items[i].text)
                           : items[i].kind == OverlayKind.logo
                               ? 'Logo'
                               : 'Image',
@@ -556,12 +534,8 @@ class ImageEditorPage extends StatelessWidget {
     );
   }
 
-  Future<void> _openEditor(
-    OverlayItem item,
-    NaraPalette p,
-    BuildContext context,
-  ) async {
-    controller.select(item.id);
+  Future<void> _openEditor(BuildContext context, NaraPalette p) async {
+    if (controller.selected == null) return;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: p.cream,
@@ -984,79 +958,6 @@ class ImageEditorPage extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// Paused first frame of the recap video, or a neutral gradient.
-class _Backdrop extends StatefulWidget {
-  const _Backdrop({this.path, this.uri, required this.positionMs});
-
-  final String? path;
-  final String? uri;
-  final int positionMs;
-
-  @override
-  State<_Backdrop> createState() => _BackdropState();
-}
-
-class _BackdropState extends State<_Backdrop> {
-  VideoPlayerController? _video;
-
-  @override
-  void initState() {
-    super.initState();
-    _open();
-  }
-
-  Future<void> _open() async {
-    final String? path = widget.path;
-    if (path == null || path.isEmpty || !File(path).existsSync()) return;
-    final VideoPlayerController video = VideoPlayerController.file(File(path));
-    try {
-      await video.initialize();
-      await video.seekTo(Duration(milliseconds: widget.positionMs));
-      await video.pause();
-      if (!mounted) {
-        await video.dispose();
-        return;
-      }
-      setState(() => _video = video);
-    } catch (_) {
-      await video.dispose();
-    }
-  }
-
-  @override
-  void dispose() {
-    _video?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final VideoPlayerController? video = _video;
-    if (video != null && video.value.isInitialized) {
-      return ColoredBox(
-        color: Colors.black,
-        child: FittedBox(
-          fit: BoxFit.cover,
-          child: SizedBox(
-            width: video.value.size.width,
-            height: video.value.size.height,
-            child: VideoPlayer(video),
-          ),
-        ),
-      );
-    }
-    return const DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFF1B1B2A), Color(0xFF2E2140)],
-        ),
       ),
     );
   }
