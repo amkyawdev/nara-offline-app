@@ -2037,17 +2037,16 @@ function paymentAdminText(row, session) {
   const mismatch = Number.isFinite(paid) && price != null && paid !== price;
   return [
     '💳 <b>ငွေပေးချေမှု တောင်းဆိုမှု</b>',
-    `📧 <code>${escapeHtml(row.email)}</code>`,
-    `👤 USER_ID: <code>${row.user_id}</code>`,
-    `📦 Plan: <b>${escapeHtml(planLabel(session.plan))}</b> · 💰 <b>${formatAmount(price)} Ks</b>`,
-    `🙍 User Name: <b>${escapeHtml(session.username)}</b>`,
-    `📧 Payment Gmail: <code>${escapeHtml(session.email || row.email)}</code>`,
-    `💰 လွှဲငွေ: <b>${Number.isFinite(paid) ? `${formatAmount(paid)} Ks` : '—'}</b>` +
-      (mismatch ? ` ⚠️ (ဈေးနှုန်းနဲ့ မကိုက်)` : ''),
-    `🔢 Last 5: <code>${escapeHtml(session.last6)}</code>`,
+    `👤 User ID: <code>${row.user_id}</code>`,
+    `🙍 Name: <b>${escapeHtml(session.username)}</b>`,
+    `📧 Gmail: <code>${escapeHtml(session.email || row.email)}</code>`,
+    `💰 Payment: <b>${Number.isFinite(paid) ? `${formatAmount(paid)} Ks` : '—'}</b>` +
+      ` · ${escapeHtml(planLabel(session.plan))} (${formatAmount(price)} Ks)` +
+      (mismatch ? ' ⚠️ မကိုက်' : ''),
+    `🧾 ပြေစာ နောက် ၅ လုံး: <code>${escapeHtml(session.last6)}</code>`,
     `🕒 ${formatDate(Date.now())} (MMT)`,
     '',
-    'KBZPay မှတ်တမ်းကို ကိုယ်တိုင်စစ်ပြီး Approve / Reject နှိပ်ပါ။',
+    '📸 ပြေစာပုံနှင့် အထက်ပါအချက်များကို KBZPay မှတ်တမ်းနှင့် စစ်ပြီး Approve / Reject နှိပ်ပါ။',
   ].join('\n');
 }
 
@@ -2607,7 +2606,7 @@ async function paymentsText(env) {
       `${index + 1}. 👤 #${row.user_id} · ${escapeHtml(row.email)}\n` +
       `   ${escapeHtml(planLabel(row.plan))} · ${escapeHtml(row.payment_username || '—')} · ` +
       `📧 ${escapeHtml(row.payment_email || row.email)} · ` +
-      `****${escapeHtml(row.payment_last6 || '')} · ${when} · ` +
+      `ပြေစာ ****${escapeHtml(row.payment_last6 || '')} · ${when} · ` +
       `💰 ${row.amount == null ? '—' : formatAmount(row.amount)} Ks\n` +
       `   <code>/payapprove ${row.user_id} ${row.plan || '1m'} [amount]</code>`
     );

@@ -742,6 +742,15 @@ try {
     },
   });
   const adminPhoto = calls.find((c) => c.method === 'sendPhoto');
+  check('admin caption shows user id, name, gmail, payment and last 5',
+    Boolean(adminPhoto) &&
+      adminPhoto.body.caption.includes('User ID:') &&
+      adminPhoto.body.caption.includes('Name:') &&
+      adminPhoto.body.caption.includes('Gmail:') &&
+      adminPhoto.body.caption.includes('Payment:') &&
+      adminPhoto.body.caption.includes('၅ လုံး') &&
+      adminPhoto.body.caption.includes('12345'),
+    adminPhoto?.body.caption?.slice(0, 160));
   check('admin receives the receipt with Approve/Reject buttons',
     Boolean(adminPhoto) &&
       adminPhoto.body.chat_id === ADMIN &&

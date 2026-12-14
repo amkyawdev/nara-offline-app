@@ -263,7 +263,9 @@ User flow:
    **အတည်ပြုမည်**.
 5. Enter **User Name**, send the **receipt photo**, then the **last 5 digits**
    of the receipt number and tap **ပို့မယ်**.
-6. The bot forwards everything to the admin. When the admin approves, the user
+6. The admin receives a card with **User ID, Name, Gmail, Payment (amount ·
+   plan) and the receipt photo + last 5 digits**, with Approve / Reject.
+   When the admin approves, the user
    receives "ကျေးဇူးတင်ပါတယ် — ငွေလက်ခံရရှိပါပြီ" with the new expiry (no
    6-digit code is issued for a payment). If the admin has not approved after
    2 minutes, the user gets a reminder to call `09677740154`.
