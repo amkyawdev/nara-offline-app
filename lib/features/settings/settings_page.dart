@@ -367,7 +367,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: 'Cloud AI (server-managed)',
                   children: <Widget>[
                     Text(
-                      'Whisper (Groq) နှင့် ဘာသာပြန် (ModelScope) ကို '
+                      'Whisper နှင့် ဘာသာပြန် (AI) ကို '
                       'Cloudflare worker ကနေ ခေါ်ပါတယ်။ Key များကို server မှာ '
                       'သိမ်းထားလို့ ဒီ device မှာ ထည့်ရန် မလိုပါ။',
                       style: TextStyle(

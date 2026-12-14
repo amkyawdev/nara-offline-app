@@ -609,7 +609,7 @@ class RecapController extends ChangeNotifier {
           notifyListeners();
           await engine.extractAudio(uri, wavPath);
           asrStage =
-              asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with Groq';
+              asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with AI';
           notifyListeners();
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
@@ -637,7 +637,7 @@ class RecapController extends ChangeNotifier {
           srtName = 'Whisper transcription';
           _selectCues();
           notice = '${cues.length} cues transcribed with '
-              '${asrEngine == 'gemini' ? 'Gemini' : 'Groq Whisper'}';
+              '${asrEngine == 'gemini' ? 'Gemini' : 'AI Whisper'}';
           return;
         } finally {
           try {

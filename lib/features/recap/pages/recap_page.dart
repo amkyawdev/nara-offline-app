@@ -813,7 +813,7 @@ class _RecapPageState extends State<RecapPage> {
                 child: _engineTile(
                   p: p,
                   icon: Icons.speed_rounded,
-                  title: 'Groq',
+                  title: 'AI',
                   subtitle: 'cloud',
                   selected: c.asrEngine == 'groq' || c.asrEngine == 'cloud',
                   onTap: c.busy ? null : () => c.setAsrEngine('groq'),
@@ -847,7 +847,7 @@ class _RecapPageState extends State<RecapPage> {
           if (c.asrEngine == 'groq' || c.asrEngine == 'cloud') ...<Widget>[
             const SizedBox(height: 4),
             Text(
-              'Groq Whisper ကို Cloudflare worker ကနေ ခေါ်ပါမယ် · key ကို server မှာ သိမ်းထားတယ်။',
+              'AI Whisper ကို Cloudflare worker ကနေ ခေါ်ပါမယ် · key ကို server မှာ သိမ်းထားတယ်။',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 9.5,
@@ -873,7 +873,7 @@ class _RecapPageState extends State<RecapPage> {
                 c.asrEngine == 'gemini'
                     ? 'Transcribe (Gemini)'
                     : c.asrEngine == 'groq' || c.asrEngine == 'cloud'
-                    ? 'Transcribe (Groq)'
+                    ? 'Transcribe (AI)'
                     : c.asrEngine == 'whisper'
                         ? (c.whisperReady
                             ? 'Transcribe (Whisper)'
@@ -934,7 +934,7 @@ class _RecapPageState extends State<RecapPage> {
               else if (c.translateEngine == 'gemini' && c.geminiKey.isNotEmpty)
                 _miniChip(p, 'Gemini ✓', p.teal)
               else if (c.translateEngine != 'offline')
-                _miniChip(p, 'ModelScope ✓', p.teal),
+                _miniChip(p, 'AI ✓', p.teal),
             ],
           ),
           if (!paid) ...<Widget>[
@@ -957,7 +957,7 @@ class _RecapPageState extends State<RecapPage> {
                   p: p,
                   icon: Icons.auto_awesome_rounded,
                   title: 'Auto Model',
-                  subtitle: 'ModelScope',
+                  subtitle: 'AI',
                   selected: c.translateEngine == 'auto',
                   onTap: c.cues.isEmpty || c.translating
                       ? null
@@ -969,7 +969,7 @@ class _RecapPageState extends State<RecapPage> {
                 child: _engineTile(
                   p: p,
                   icon: Icons.speed_rounded,
-                  title: 'Groq',
+                  title: 'AI',
                   subtitle: 'fallback',
                   selected: groq,
                   onTap: c.cues.isEmpty || c.translating
@@ -1044,7 +1044,7 @@ class _RecapPageState extends State<RecapPage> {
           if (groq) ...<Widget>[
             const SizedBox(height: 6),
             Text(
-              'Groq fallback — Cloudflare worker → Groq gpt-oss-120b',
+              'AI fallback — Cloudflare worker',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 10,
