@@ -34,8 +34,8 @@ a 6-digit code, and the code is bound to the first phone that activates it.
 - **App name:** Myanmar TTS App
 - **Description:** Nara Model Engine Offline
 - **Package name:** `com.myanmar.tts`
-- **Live API:** https://nara.amkyaw-dev.workers.dev
-- **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
+- **Live API / admin bot:** private deployment — set your own
+  `NARA_API_BASE` and bot token (see Configuration)
 
 ## Features
 
@@ -186,7 +186,7 @@ flutter run --dart-define=NARA_API_BASE=https://your-worker.example.com
 
 ```bash
 flutter build apk --release \
-  --dart-define=NARA_API_BASE=https://nara.amkyaw-dev.workers.dev
+  --dart-define=NARA_API_BASE=https://<your-worker>.workers.dev
 ```
 
 The release APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
@@ -235,7 +235,7 @@ The Worker self-registers its Telegram webhook on the first registration and
 publishes the admin command menu with `setMyCommands`. The health endpoint is:
 
 ```bash
-curl https://nara.amkyaw-dev.workers.dev/api/health
+curl https://<your-worker>.workers.dev/api/health
 ```
 
 ## Activation Flow
@@ -427,6 +427,5 @@ Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and
 
 ## Contact
 
-- **Admin:** [@amkyaw.dev.1](https://www.tiktok.com/@amkyaw.dev.1) on TikTok
-- **Bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
+- **Admin / bot:** private — not published here.
 - **Repository:** https://github.com/amkyawdev/nara-offline-app
