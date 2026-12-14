@@ -52,8 +52,8 @@ A new admin approval code issues a new license and resets the free allowance.
 - **App name:** Zero Recap Offline App
 - **Description:** TTS, Voice Clone and offline Recap
 - **Package name:** `com.myanmar.tts`
-- **Live API:** https://nara.amkyaw-dev.workers.dev
-- **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
+- **Live API / admin bot:** private deployment — set your own
+  `NARA_API_BASE` and bot token (see Configuration)
 
 ### Overlay targets match Title/Watermark (2.2.9)
 - Choosing **Logo** or **Text cover** in the live-view target dropdown now uses
@@ -256,15 +256,14 @@ movie's live view (no extra menu tab):
 
 ## Payments and subscriptions
 
-- **KBZPay:** `09677740154`
-- **Account name:** U Aung Myo Kyaw
-- **Note:** မလွှဲခင် ဖုန်းကြိုဆက်ပါ (call before transferring)
+- **Payment:** KPay. The account name and number are configured privately and
+  are never committed to this repository.
 
 User flow:
 
 1. Register in the app (the bot auto-approves and the 1-month trial starts).
-2. Send `/pay` to [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot) and enter
-   the registered Gmail. (`/pay USER_ID` also works.)
+2. Send `/pay` to the admin bot and enter the registered Gmail.
+   (`/pay USER_ID` also works.)
 3. Pick **1 / 3 / 6 months**; the bot shows the price, what the plan unlocks
    and the daily Auto Script / Translate limit.
 4. **ဆက်သွားမယ်** → KPay details (Name and number are tap-to-copy) →
@@ -276,7 +275,7 @@ User flow:
    When the admin approves, the user
    receives "ကျေးဇူးတင်ပါတယ် — ငွေလက်ခံရရှိပါပြီ" with the new expiry (no
    6-digit code is issued for a payment). If the admin has not approved after
-   2 minutes, the user gets a reminder to call `09677740154`.
+   2 minutes, the user gets a reminder to call the admin's phone number.
 
 Plans and expiry (calculated at approval time, not payment time):
 
@@ -450,7 +449,7 @@ flutter run --dart-define=NARA_API_BASE=https://your-worker.example.com
 
 ```bash
 flutter build apk --release \
-  --dart-define=NARA_API_BASE=https://nara.amkyaw-dev.workers.dev
+  --dart-define=NARA_API_BASE=https://<your-worker>.workers.dev
 ```
 
 The release APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
@@ -499,7 +498,7 @@ The Worker self-registers its Telegram webhook on the first registration and
 publishes the admin command menu with `setMyCommands`. The health endpoint is:
 
 ```bash
-curl https://nara.amkyaw-dev.workers.dev/api/health
+curl https://<your-worker>.workers.dev/api/health
 ```
 
 ## Activation Flow
@@ -693,6 +692,5 @@ Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and
 
 ## Contact
 
-- **Admin:** [@amkyaw.dev.1](https://www.tiktok.com/@amkyaw.dev.1) on TikTok
-- **Bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
-- **Repository:** https://github.com/amkyawdev/nara-offline-app
+- **Admin / bot:** private — not published here.
+- **Repository:** this GitHub repository.
