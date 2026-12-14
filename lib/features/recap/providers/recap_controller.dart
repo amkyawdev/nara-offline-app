@@ -605,37 +605,35 @@ class RecapController extends ChangeNotifier {
             await Directory.systemTemp.createTemp('nara-asr-');
         final String wavPath = '${work.path}/audio.wav';
         try {
-          asrStage = 'Extracting audio (fast)';
+          // 1) Extract: demux the encoded audio track (no decode) when possible.
+          asrStage = 'Extracting audio';
           notifyListeners();
-          String audioPath = wavPath;
-          String audioMime = 'audio/wav';
+          String source = uri;
           if (asrEngine != 'gemini') {
-            // Demux the encoded track; no decode/encode, so long movies are fast.
             try {
               final Map<Object?, Object?> fast = await engine.extractAudioStream(
                 uri,
                 '${work.path}/audio.m4a',
               );
               final String path = '${fast['path'] ?? ''}';
-              if (path.isNotEmpty) {
-                audioPath = path;
-                audioMime = '${fast['mime'] ?? 'audio/mp4'}';
-              }
+              if (path.isNotEmpty) source = path;
             } on Object {
-              audioPath = wavPath;
+              source = uri;
             }
           }
-          if (audioPath == wavPath) {
-            await engine.extractAudio(uri, wavPath);
-          }
+          // 2) Convert: decode to 16 kHz mono PCM WAV for Whisper.
+          asrStage = 'Converting to 16 kHz mono';
+          notifyListeners();
+          await engine.extractAudio(source, wavPath);
+          // 3) Whisper speech recognition through the worker.
           asrStage =
               asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with AI';
           notifyListeners();
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
             license: license,
-            wavPath: audioPath,
-            mime: audioMime,
+            wavPath: wavPath,
+            mime: 'audio/wav',
             engine: asrEngine == 'gemini' ? 'gemini' : 'groq',
             geminiKey: geminiKey,
           );
