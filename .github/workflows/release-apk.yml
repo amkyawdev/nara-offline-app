@@ -70,7 +70,8 @@ jobs:
       - name: Build release APK
         run: |
           flutter build apk --release \
-            --dart-define=NARA_API_BASE="${{ steps.api.outputs.base }}"
+            --dart-define=NARA_API_BASE="${{ steps.api.outputs.base }}" \
+            --dart-define=GOOGLE_SERVER_CLIENT_ID="${{ secrets.GOOGLE_SERVER_CLIENT_ID }}"
 
       - name: Verify APK signing certificate
         run: |

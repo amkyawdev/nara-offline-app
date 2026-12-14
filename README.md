@@ -44,6 +44,17 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Google Sign-In (2.2.7)
+- `google_sign_in` 7 needs a **Web OAuth client ID** on Android. The app now
+  tries the lightweight (no server ID) flow first and only falls back to the
+  interactive flow when `GOOGLE_SERVER_CLIENT_ID` is defined
+  (`--dart-define`, wired to a GitHub secret in the release workflow).
+- Configuration errors show a clear Burmese message instead of the raw
+  `clientConfigurationError` exception.
+- The release APK is signed with SHA-1
+  `6D:27:82:21:F9:4D:62:DD:36:57:6E:E5:B1:03:6A:9E:82:41:BA:8A`; the Android
+  OAuth client for `com.myanmar.tts` must include it.
+
 ### Update install fix (2.2.6)
 - The versionCode jumps to **20006**, above any earlier split-ABI build, so the
   APK can replace an existing install instead of being rejected as a downgrade.
