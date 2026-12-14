@@ -31,6 +31,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private var pendingFileResult: MethodChannel.Result? = null
     private var pendingWavResult: MethodChannel.Result? = null
     private var pendingVideoResult: MethodChannel.Result? = null
+    private var pendingImagesResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -105,6 +106,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             "pickTextFile" -> pickTextFile(result)
             "pickWavFile" -> pickWavFile(result)
             "pickVideoFile" -> pickVideoFile(result)
+            "pickImages" -> pickImages(result)
             "quotaGet" -> {
                 val identity = call.argument<String>("identity") ?: ""
                 result.success(prefs.getString(quotaKey(identity), null))
@@ -229,6 +231,29 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         }
     }
 
+    private fun pickImages(result: MethodChannel.Result) {
+        if (pendingImagesResult != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pendingImagesResult = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("image/png", "image/jpeg", "image/webp"),
+                )
+            }
+            activity.startActivityForResult(intent, IMAGE_REQUEST_CODE)
+        } catch (error: Exception) {
+            pendingImagesResult = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
     private fun quotaKey(identity: String): String =
         "quota:${identity.ifBlank { "guest" }}"
 
@@ -274,6 +299,65 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 )
             } catch (error: Exception) {
                 result.error("read_failed", error.message, null)
+            }
+            return true
+        }
+        if (requestCode == IMAGE_REQUEST_CODE) {
+            val result = pendingImagesResult ?: return true
+            pendingImagesResult = null
+            if (resultCode != Activity.RESULT_OK) {
+                result.success(emptyList<Any>())
+                return true
+            }
+            val uris = mutableListOf<Uri>()
+            val clip = data?.clipData
+            val single = data?.data
+            if (clip != null) {
+                for (index in 0 until clip.itemCount) {
+                    clip.getItemAt(index)?.uri?.let { uris.add(it) }
+                }
+            } else if (single != null) {
+                uris.add(single)
+            }
+            if (uris.isEmpty()) {
+                result.success(emptyList<Any>())
+                return true
+            }
+            val main = Handler(Looper.getMainLooper())
+            Thread {
+                val dir = File(context.filesDir, "overlay_editor/library").apply { mkdirs() }
+                val copied = mutableListOf<Map<String, Any?>>()
+                for (uri in uris) {
+                    try {
+                        val name = displayName(uri) ?: "image"
+                        val extension = name.substringAfterLast('.', "")
+                            .takeIf { it.length in 2..5 }
+                            ?: when (context.contentResolver.getType(uri)) {
+                                "image/png" -> "png"
+                                "image/webp" -> "webp"
+                                else -> "jpg"
+                            }
+                        val target = File(
+                            dir,
+                            "img-${System.currentTimeMillis()}-${copied.size}.$extension",
+                        )
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(target).use { output ->
+                                input.copyTo(output, 1 shl 20)
+                            }
+                        } ?: continue
+                        copied.add(
+                            mapOf(
+                                "name" to name,
+                                "path" to target.absolutePath,
+                                "size" to target.length(),
+                            ),
+                        )
+                    } catch (_: Exception) {
+                        // Skip an unreadable pick; the rest still import.
+                    }
+                }
+                main.post { result.success(copied) }
             }
             return true
         }
@@ -455,6 +539,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val FILE_REQUEST_CODE = 4402
         const val WAV_REQUEST_CODE = 4403
         const val VIDEO_REQUEST_CODE = 4404
+        const val IMAGE_REQUEST_CODE = 4405
         const val MAX_IMPORT_CHARS = 200_000
     }
 }

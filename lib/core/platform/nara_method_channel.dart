@@ -495,6 +495,7 @@ class NaraEngine {
     int motionDurationMs = 2000,
     double effectIntensity = 0.7,
     List<String> effects = const <String>[],
+    List<Map<String, Object?>> overlays = const <Map<String, Object?>>[],
   }) async {
     final Map<Object?, Object?>? raw =
         await _channel.invokeMethod<Map<Object?, Object?>>(
@@ -535,6 +536,7 @@ class NaraEngine {
         'motionDurationMs': motionDurationMs,
         'effectIntensity': effectIntensity,
         'effects': effects,
+        'overlays': overlays,
       },
     );
     if (raw == null) throw StateError('Recap render returned no result');

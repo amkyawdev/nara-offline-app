@@ -41,6 +41,10 @@ class RecapController extends ChangeNotifier {
   final PlatformBridge _bridge;
   StreamSubscription<EngineEvent>? _subscription;
 
+  /// The Image Editor supplies its overlay maps here, so preview and export
+  /// share one data model.
+  List<Map<String, Object?>> Function()? overlayProvider;
+
   bool loading = true;
   bool busy = false;
   bool pickingVideo = false;
@@ -1645,6 +1649,7 @@ class RecapController extends ChangeNotifier {
       motionDurationMs: motionDurationMs,
       effectIntensity: effectIntensity,
       effects: effects,
+      overlays: overlayProvider?.call() ?? const <Map<String, Object?>>[],
     );
   }
 

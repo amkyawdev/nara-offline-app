@@ -9,6 +9,8 @@ import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
+import 'package:nara_tts/features/image_editor/widgets/overlay_canvas.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 
@@ -58,6 +60,7 @@ class RecapLivePreview extends StatefulWidget {
     required this.onEditSubtitles,
     required this.onOpenFull,
     this.onPosition,
+    this.overlayEditor,
   });
 
   final String? videoPath;
@@ -98,6 +101,7 @@ class RecapLivePreview extends StatefulWidget {
   final VoidCallback onEditSubtitles;
   final VoidCallback onOpenFull;
   final ValueChanged<int>? onPosition;
+  final ImageEditorController? overlayEditor;
 
   @override
   State<RecapLivePreview> createState() => _RecapLivePreviewState();
@@ -565,6 +569,16 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                         ),
                       ),
                     ),
+                    if (widget.overlayEditor != null)
+                      AnimatedBuilder(
+                        animation: widget.overlayEditor!,
+                        builder: (BuildContext context, Widget? _) =>
+                            OverlayCanvas(
+                          controller: widget.overlayEditor!,
+                          interactive: false,
+                          showHandles: false,
+                        ),
+                      ),
                     IgnorePointer(child: _overlay(p, l, width, height)),
                     _controls(p, l),
                   ],

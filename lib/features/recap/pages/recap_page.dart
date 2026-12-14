@@ -16,6 +16,7 @@ import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/recap/models/recap_scene.dart';
 import 'package:nara_tts/features/payment/payment_page.dart';
+import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
@@ -27,10 +28,12 @@ class RecapPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.activation,
+    this.overlayEditor,
   });
 
   final RecapController controller;
   final ActivationController activation;
+  final ImageEditorController? overlayEditor;
 
   @override
   State<RecapPage> createState() => _RecapPageState();
@@ -433,6 +436,7 @@ class _RecapPageState extends State<RecapPage> {
                 c.setLayout(element, x: x, y: y, scale: scale),
             onLayoutTarget: c.setLayoutTarget,
             onPosition: c.setCurrentPosition,
+            overlayEditor: widget.overlayEditor,
             onEditSubtitles: () => _openWritingDialog(p, l),
             onOpenFull: () => _openVideo(
               filePath: c.videoPath,

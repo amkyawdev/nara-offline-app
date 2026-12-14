@@ -2,11 +2,15 @@ package com.myanmar.tts.core
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -14,6 +18,10 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Effect
@@ -104,6 +112,7 @@ class RecapRenderer(private val context: Context) {
         val motionDurationMs: Long = 2000,
         val effectIntensity: Float = 0.7f,
         val effects: List<String>,
+        val overlays: List<Map<String, Any?>> = emptyList(),
         val onProgress: (Int, String) -> Unit,
     )
 
@@ -411,6 +420,288 @@ class RecapRenderer(private val context: Context) {
         return effects
     }
 
+    private fun drawImageOverlays(
+        canvas: Canvas,
+        overlays: List<Map<String, Any?>>,
+        overlayW: Int,
+        overlayH: Int,
+        typeface: Typeface?,
+    ) {
+        val cache = HashMap<String, Bitmap?>()
+        for (raw in overlays) {
+            val x = overlayNum(raw["x"]) * overlayW
+            val y = overlayNum(raw["y"]) * overlayH
+            val w = overlayNum(raw["w"]) * overlayW
+            val h = overlayNum(raw["h"]) * overlayH
+            if (w <= 0f || h <= 0f) continue
+            val rect = RectF(x, y, x + w, y + h)
+            val alpha = (overlayNum(raw["opacity"], 1f).coerceIn(0f, 1f) * 255f).toInt()
+            canvas.save()
+            canvas.rotate(overlayNum(raw["rotation"]), rect.centerX(), rect.centerY())
+            val layer = canvas.saveLayerAlpha(rect, alpha.coerceIn(0, 255))
+            when (raw["kind"] as? String) {
+                "image", "logo" ->
+                    drawPictureOverlay(canvas, rect, raw, overlayW, overlayH, cache)
+                else ->
+                    drawTextBoxOverlay(canvas, rect, raw, overlayW, overlayH, typeface)
+            }
+            canvas.restoreToCount(layer)
+            canvas.restore()
+        }
+    }
+
+    private fun overlayNum(value: Any?, fallback: Float = 0f): Float =
+        (value as? Number)?.toFloat() ?: fallback
+
+    private fun overlayColour(value: Any?, fallback: Int): Int =
+        (value as? Number)?.toInt() ?: fallback
+
+    private fun overlayShadow(
+        canvas: Canvas,
+        path: Path,
+        raw: Map<String, Any?>,
+        overlayW: Int,
+        overlayH: Int,
+    ) {
+        val blur = overlayNum(raw["shadowBlur"]) * overlayW
+        val alpha = overlayNum(raw["shadowOpacity"])
+        if (blur <= 0f || alpha <= 0f) return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = overlayColour(raw["shadowColor"], Color.BLACK)
+            this.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+            maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.save()
+        canvas.translate(
+            overlayNum(raw["shadowDx"]) * overlayW,
+            overlayNum(raw["shadowDy"]) * overlayH,
+        )
+        canvas.drawPath(path, paint)
+        canvas.restore()
+    }
+
+    private fun overlayBorder(
+        canvas: Canvas,
+        path: Path,
+        raw: Map<String, Any?>,
+        overlayW: Int,
+    ) {
+        val width = overlayNum(raw["borderWidth"]) * overlayW
+        if (width <= 0f) return
+        canvas.drawPath(
+            path,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = width
+                color = overlayColour(raw["borderColor"], Color.WHITE)
+            },
+        )
+    }
+
+    private fun boxPath(rect: RectF, raw: Map<String, Any?>): Path {
+        val radius = if (raw["template"] == "pill") {
+            min(rect.width(), rect.height()) / 2f
+        } else {
+            overlayNum(raw["corner"]) * min(rect.width(), rect.height())
+        }
+        return Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+    }
+
+    private fun drawTextBoxOverlay(
+        canvas: Canvas,
+        rect: RectF,
+        raw: Map<String, Any?>,
+        overlayW: Int,
+        overlayH: Int,
+        typeface: Typeface?,
+    ) {
+        val path = boxPath(rect, raw)
+        overlayShadow(canvas, path, raw, overlayW, overlayH)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (raw["template"] as? String) {
+            "gradient" -> fill.shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                overlayColour(raw["gradientStart"], 0xFF7C4DFF.toInt()),
+                overlayColour(raw["gradientEnd"], 0xFF00BFA5.toInt()),
+                Shader.TileMode.CLAMP,
+            )
+            "glass" -> fill.shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                Color.argb(110, 255, 255, 255),
+                Color.argb(26, 255, 255, 255),
+                Shader.TileMode.CLAMP,
+            )
+            else -> fill.color = overlayColour(raw["fillColor"], 0xF21B1B1B.toInt())
+        }
+        canvas.drawPath(path, fill)
+        overlayBorder(canvas, path, raw, overlayW)
+
+        val text = raw["text"] as? String ?: ""
+        if (text.isBlank()) return
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = overlayColour(raw["textColor"], Color.WHITE)
+            textSize = overlayNum(raw["textSize"]) * overlayH
+            this.typeface = typeface ?: Typeface.create(
+                Typeface.DEFAULT,
+                if (raw["bold"] == true) Typeface.BOLD else Typeface.NORMAL,
+            )
+        }
+        val padding = (overlayW * 0.025f).toInt()
+        val width = (rect.width().toInt() - padding * 2).coerceAtLeast(1)
+        val layout = StaticLayout.Builder
+            .obtain(text, 0, text.length, paint, width)
+            .setAlignment(
+                when (raw["align"] as? String) {
+                    "left" -> Layout.Alignment.ALIGN_NORMAL
+                    "right" -> Layout.Alignment.ALIGN_OPPOSITE
+                    else -> Layout.Alignment.ALIGN_CENTER
+                },
+            )
+            .setMaxLines(3)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(false)
+            .build()
+        canvas.save()
+        canvas.translate(
+            rect.left + padding,
+            rect.top + (rect.height() - layout.height) / 2f,
+        )
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun drawPictureOverlay(
+        canvas: Canvas,
+        rect: RectF,
+        raw: Map<String, Any?>,
+        overlayW: Int,
+        overlayH: Int,
+        cache: MutableMap<String, Bitmap?>,
+    ) {
+        val path = maskPath(rect, raw)
+        overlayShadow(canvas, path, raw, overlayW, overlayH)
+        val bitmap = overlayBitmap(
+            raw["path"] as? String ?: "",
+            cache,
+            overlayW.coerceAtLeast(overlayH),
+        )
+        if (bitmap != null) {
+            canvas.save()
+            canvas.clipPath(path)
+            if (raw["flipH"] == true || raw["flipV"] == true) {
+                canvas.translate(rect.centerX(), rect.centerY())
+                canvas.scale(
+                    if (raw["flipH"] == true) -1f else 1f,
+                    if (raw["flipV"] == true) -1f else 1f,
+                )
+                canvas.translate(-rect.centerX(), -rect.centerY())
+            }
+            canvas.drawBitmap(
+                bitmap,
+                sourceRect(bitmap, rect, raw),
+                rect,
+                Paint(Paint.FILTER_BITMAP_FLAG),
+            )
+            canvas.restore()
+        } else {
+            canvas.drawPath(
+                path,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(90, 0, 0, 0) },
+            )
+        }
+        overlayBorder(canvas, path, raw, overlayW)
+    }
+
+    private fun maskPath(rect: RectF, raw: Map<String, Any?>): Path {
+        val path = Path()
+        when (raw["mask"] as? String) {
+            "circle" -> path.addOval(rect, Path.Direction.CW)
+            "heart" -> {
+                val w = rect.width()
+                val h = rect.height()
+                path.moveTo(rect.centerX(), rect.bottom)
+                path.cubicTo(
+                    rect.left - w * 0.12f,
+                    rect.top + h * 0.38f,
+                    rect.left + w * 0.22f,
+                    rect.top - h * 0.18f,
+                    rect.centerX(),
+                    rect.top + h * 0.28f,
+                )
+                path.cubicTo(
+                    rect.right - w * 0.22f,
+                    rect.top - h * 0.18f,
+                    rect.right + w * 0.12f,
+                    rect.top + h * 0.38f,
+                    rect.centerX(),
+                    rect.bottom,
+                )
+                path.close()
+            }
+            "square" -> path.addRect(rect, Path.Direction.CW)
+            else -> {
+                val radius = overlayNum(raw["corner"]) * min(rect.width(), rect.height())
+                path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+            }
+        }
+        return path
+    }
+
+    private fun sourceRect(bitmap: Bitmap, rect: RectF, raw: Map<String, Any?>): Rect {
+        val imageAspect = bitmap.width.toFloat() / bitmap.height
+        val boxAspect = rect.width() / rect.height()
+        val cover = (raw["fit"] as? String ?: "cover") == "cover"
+        val useWidth = if (cover) boxAspect > imageAspect else boxAspect < imageAspect
+        var sourceW = bitmap.width.toFloat()
+        var sourceH = bitmap.height.toFloat()
+        if (useWidth) sourceH = sourceW / boxAspect else sourceW = sourceH * boxAspect
+        val zoom = overlayNum(raw["zoom"], 1f).coerceAtLeast(0.1f)
+        sourceW = min(sourceW / zoom, bitmap.width.toFloat())
+        sourceH = min(sourceH / zoom, bitmap.height.toFloat())
+        val left = (bitmap.width - sourceW) / 2f
+        val top = (bitmap.height - sourceH) / 2f
+        return Rect(
+            left.toInt(),
+            top.toInt(),
+            (left + sourceW).toInt(),
+            (top + sourceH).toInt(),
+        )
+    }
+
+    private fun overlayBitmap(
+        path: String,
+        cache: MutableMap<String, Bitmap?>,
+        target: Int,
+    ): Bitmap? {
+        if (path.isBlank()) return null
+        if (cache.containsKey(path)) return cache[path]
+        val bitmap = try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > target || bounds.outHeight / sample > target) {
+                sample *= 2
+            }
+            BitmapFactory.decodeFile(
+                path,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                },
+            )
+        } catch (_: Throwable) {
+            null
+        }
+        cache[path] = bitmap
+        return bitmap
+    }
+
     private data class OverlayBitmaps(val base: Bitmap?, val subtitle: Bitmap?)
 
     /**
@@ -545,6 +836,11 @@ class RecapRenderer(private val context: Context) {
                 maxLines = 1,
                 bold = true,
             )
+            baseDrawn = true
+        }
+
+        if (request.overlays.isNotEmpty()) {
+            drawImageOverlays(baseCanvas, request.overlays, overlayW, overlayH, font)
             baseDrawn = true
         }
 

@@ -879,6 +879,10 @@ class NaraEngine(private val context: Context) :
             effectIntensity = (args["effectIntensity"] as? Number)?.toFloat() ?: 0.7f,
             effects = (args["effects"] as? List<*>)?.mapNotNull { it as? String }
                 ?: emptyList(),
+            overlays = (args["overlays"] as? List<*>)
+                ?.mapNotNull { it as? Map<*, *> }
+                ?.map { map -> map.entries.associate { (key, value) -> key.toString() to value } }
+                ?: emptyList(),
             onProgress = { percent, stage ->
                 emit(mapOf("type" to "recapProgress", "index" to percent, "message" to stage))
             },

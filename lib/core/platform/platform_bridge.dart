@@ -61,6 +61,18 @@ class PickedVideoFile {
   final String? path;
 }
 
+class PickedImage {
+  const PickedImage({
+    required this.name,
+    required this.path,
+    required this.size,
+  });
+
+  final String name;
+  final String path;
+  final int size;
+}
+
 class PlatformBridge {
   const PlatformBridge();
 
@@ -263,6 +275,28 @@ class PlatformBridge {
       return null;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  /// Opens the system picker for PNG/JPG/WEBP; returns every chosen image.
+  Future<List<PickedImage>> pickImages() async {
+    try {
+      final List<Object?>? raw =
+          await _channel.invokeListMethod<Object?>('pickImages');
+      if (raw == null) return const <PickedImage>[];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map((Map<Object?, Object?> map) => PickedImage(
+                name: '${map['name'] ?? 'image'}',
+                path: '${map['path'] ?? ''}',
+                size: (map['size'] as num?)?.toInt() ?? 0,
+              ))
+          .where((PickedImage image) => image.path.isNotEmpty)
+          .toList(growable: false);
+    } on PlatformException {
+      return const <PickedImage>[];
+    } on MissingPluginException {
+      return const <PickedImage>[];
     }
   }
 

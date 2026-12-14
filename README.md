@@ -44,6 +44,21 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Image Overlay & Logo Editor (2.2.0)
+A new **Image** tab edits overlays on the recap's live frame:
+- Upload PNG/JPG/WEBP (multi-select) into an on-device library; logos get
+  transparent shapes; every upload can be replaced or deleted.
+- Five text-cover templates: Rounded, Square, Pill, Gradient and Glass, each
+  with fill, opacity, border, corner radius, shadow, size and alignment.
+- Logos and images support Circle, Heart, Rounded and Square masks, border,
+  shadow, opacity, rotation, zoom, fit/cover and horizontal/vertical flip.
+- Touch editing on the live view: drag, pinch, two-finger rotate, corner
+  handles, double tap to edit, long press for the layer menu, plus undo/redo,
+  duplicate, delete, lock, bring forward/backward and snap to centre.
+- One overlay model (`OverlayItem`, normalised 0..1) is shared by the preview,
+  the recap live view and the Media3 export, so nothing shifts between preview
+  and render. The Kotlin renderer draws the same shapes with Android Canvas.
+
 ### Recap length in minutes (2.1.3)
 - The Recap page now offers **2 မိနစ် / 3 မိနစ် / 5 မိနစ်** chips instead of a
   seconds slider, and the summary reads e.g. `Recap အရှည်: 2 မိနစ်`.

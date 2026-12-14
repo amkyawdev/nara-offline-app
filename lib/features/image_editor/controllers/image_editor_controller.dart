@@ -1,0 +1,344 @@
+/// State for the Image Overlay & Logo Editor.
+///
+/// The editor, the recap live preview and the native export all read the same
+/// [OverlayItem] list, which is why preview and render agree.
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import 'package:nara_tts/core/platform/platform_bridge.dart';
+import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
+import 'package:nara_tts/features/image_editor/services/overlay_store.dart';
+
+class ImageEditorController extends ChangeNotifier {
+  ImageEditorController({
+    OverlayStore? store,
+    PlatformBridge? bridge,
+  })  : _store = store ?? OverlayStore(),
+        _bridge = bridge ?? const PlatformBridge();
+
+  final OverlayStore _store;
+  final PlatformBridge _bridge;
+
+  List<OverlayItem> overlays = const <OverlayItem>[];
+  List<OverlayAsset> library = const <OverlayAsset>[];
+  String? selectedId;
+  bool loading = true;
+  bool safeArea = true;
+  bool snapEnabled = true;
+  bool importing = false;
+  String? notice;
+  String? error;
+
+  final List<List<OverlayItem>> _undo = <List<OverlayItem>>[];
+  final List<List<OverlayItem>> _redo = <List<OverlayItem>>[];
+  bool _gestureOpen = false;
+
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
+  bool get hasOverlays => overlays.isNotEmpty;
+  int get selectedIndex => overlays.indexWhere((OverlayItem item) => item.id == selectedId);
+  OverlayItem? get selected =>
+      selectedIndex < 0 ? null : overlays[selectedIndex];
+
+  List<Map<String, Object?>> get exportMaps =>
+      overlays.map((OverlayItem item) => item.toMap()).toList(growable: false);
+
+  Future<void> load() async {
+    library = await _store.loadLibrary();
+    final List<OverlayItem> saved = await _store.loadOverlays();
+    overlays = saved
+        .where((OverlayItem item) =>
+            item.kind == OverlayKind.textBox || File(item.path).existsSync())
+        .toList(growable: false);
+    loading = false;
+    notifyListeners();
+  }
+
+  void toggleSafeArea() {
+    safeArea = !safeArea;
+    notifyListeners();
+  }
+
+  void toggleSnap() {
+    snapEnabled = !snapEnabled;
+    notifyListeners();
+  }
+
+  void select(String? id) {
+    if (selectedId == id) return;
+    selectedId = id;
+    notifyListeners();
+  }
+
+  /// Imports PNG/JPG/WEBP files; the first one is placed on the frame.
+  Future<void> importImages({OverlayKind kind = OverlayKind.image}) async {
+    if (importing) return;
+    importing = true;
+    error = null;
+    notice = null;
+    notifyListeners();
+    try {
+      final List<PickedImage> picked = await _bridge.pickImages();
+      if (picked.isEmpty) return;
+      final int stamp = DateTime.now().millisecondsSinceEpoch;
+      final List<OverlayAsset> added = <OverlayAsset>[];
+      for (int i = 0; i < picked.length; i++) {
+        added.add(OverlayAsset(
+          id: 'asset-$stamp-$i',
+          name: picked[i].name,
+          path: picked[i].path,
+          kind: kind,
+          addedAt: stamp + i,
+        ));
+      }
+      library = <OverlayAsset>[...library, ...added];
+      await _store.saveLibrary(library);
+      if (added.isNotEmpty) addAsset(added.first);
+      notice = kind == OverlayKind.logo
+          ? 'Logo ${added.length} ခု တင်ပြီးပါပြီ'
+          : 'Image ${added.length} ခု တင်ပြီးပါပြီ';
+    } on Object catch (exception) {
+      error = 'Image တင်၍ မရပါ - $exception';
+    } finally {
+      importing = false;
+      notifyListeners();
+    }
+  }
+
+  OverlayItem _textItem(OverlayTemplate template) {
+    final OverlayItem base = OverlayItem(
+      id: _newId(),
+      kind: OverlayKind.textBox,
+      text: 'မူရင်းစာသား',
+      template: template,
+      x: 0.14,
+      y: 0.42,
+      w: 0.72,
+      h: 0.16,
+    );
+    switch (template) {
+      case OverlayTemplate.rounded:
+        return base.copyWith(corner: 0.18);
+      case OverlayTemplate.square:
+        return base.copyWith(corner: 0);
+      case OverlayTemplate.pill:
+        return base.copyWith(corner: 0.5, h: 0.12);
+      case OverlayTemplate.gradient:
+        return base.copyWith(corner: 0.22);
+      case OverlayTemplate.glass:
+        return base.copyWith(
+          corner: 0.2,
+          fillColor: 0x40FFFFFF,
+          borderColor: 0x80FFFFFF,
+          borderWidth: 0.002,
+        );
+    }
+  }
+
+  void addText(OverlayTemplate template) {
+    _snapshot();
+    final OverlayItem item = _textItem(template);
+    overlays = <OverlayItem>[...overlays, item];
+    selectedId = item.id;
+    _persist();
+    notifyListeners();
+  }
+
+  void addAsset(OverlayAsset asset) {
+    _snapshot();
+    final bool logo = asset.kind == OverlayKind.logo;
+    final OverlayItem item = OverlayItem(
+      id: _newId(),
+      kind: logo ? OverlayKind.logo : OverlayKind.image,
+      path: asset.path,
+      x: logo ? 0.06 : 0.22,
+      y: logo ? 0.06 : 0.30,
+      w: logo ? 0.18 : 0.40,
+      h: logo ? 0.18 : 0.28,
+      mask: OverlayMask.rounded,
+      corner: logo ? 0.5 : 0.08,
+      shadowBlur: logo ? 0.008 : 0,
+      shadowDy: 0.006,
+    );
+    overlays = <OverlayItem>[...overlays, item];
+    selectedId = item.id;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Call on gesture start so a whole drag is a single undo step.
+  void beginGesture() {
+    if (_gestureOpen) return;
+    _snapshot();
+    _gestureOpen = true;
+  }
+
+  void endGesture() {
+    if (!_gestureOpen) return;
+    _gestureOpen = false;
+    _persist();
+  }
+
+  void updateSelected(OverlayItem Function(OverlayItem item) change) {
+    final int index = selectedIndex;
+    if (index < 0) return;
+    if (!_gestureOpen) _snapshot();
+    final List<OverlayItem> next = List<OverlayItem>.of(overlays);
+    next[index] = change(next[index]);
+    overlays = next;
+    if (!_gestureOpen) _persist();
+    notifyListeners();
+  }
+
+  void updateById(String id, OverlayItem Function(OverlayItem item) change) {
+    final int index = overlays.indexWhere((OverlayItem item) => item.id == id);
+    if (index < 0) return;
+    if (!_gestureOpen) _snapshot();
+    final List<OverlayItem> next = List<OverlayItem>.of(overlays);
+    next[index] = change(next[index]);
+    overlays = next;
+    if (!_gestureOpen) _persist();
+    notifyListeners();
+  }
+
+  void deleteSelected() {
+    final int index = selectedIndex;
+    if (index < 0) return;
+    _snapshot();
+    final List<OverlayItem> next = List<OverlayItem>.of(overlays)..removeAt(index);
+    overlays = next;
+    selectedId = next.isEmpty ? null : next[index.clamp(0, next.length - 1)].id;
+    _persist();
+    notifyListeners();
+  }
+
+  void duplicateSelected() {
+    final OverlayItem? item = selected;
+    if (item == null) return;
+    _snapshot();
+    final OverlayItem copy = item.copyWith(
+      id: _newId(),
+      x: (item.x + 0.03).clamp(0.0, 0.95),
+      y: (item.y + 0.03).clamp(0.0, 0.95),
+    );
+    overlays = <OverlayItem>[...overlays, copy];
+    selectedId = copy.id;
+    _persist();
+    notifyListeners();
+  }
+
+  void toggleLock() {
+    final OverlayItem? item = selected;
+    if (item == null) return;
+    updateSelected((OverlayItem value) => value.copyWith(locked: !value.locked));
+  }
+
+  void snapSelected() {
+    final OverlayItem? item = selected;
+    if (item == null) return;
+    updateSelected((OverlayItem value) => value.copyWith(
+          x: (1 - value.w) / 2,
+          y: (1 - value.h) / 2,
+        ));
+  }
+
+  void bringForward() => _reorder(1);
+  void sendBackward() => _reorder(-1);
+
+  void bringToFront() {
+    final int index = selectedIndex;
+    if (index < 0 || index == overlays.length - 1) return;
+    _snapshot();
+    final List<OverlayItem> next = List<OverlayItem>.of(overlays);
+    next.add(next.removeAt(index));
+    overlays = next;
+    _persist();
+    notifyListeners();
+  }
+
+  void sendToBack() {
+    final int index = selectedIndex;
+    if (index <= 0) return;
+    _snapshot();
+    final List<OverlayItem> next = List<OverlayItem>.of(overlays);
+    next.insert(0, next.removeAt(index));
+    overlays = next;
+    _persist();
+    notifyListeners();
+  }
+
+  void _reorder(int direction) {
+    final int index = selectedIndex;
+    final int target = index + direction;
+    if (index < 0 || target < 0 || target >= overlays.length) return;
+    _snapshot();
+    final List<OverlayItem> next = List<OverlayItem>.of(overlays);
+    final OverlayItem item = next.removeAt(index);
+    next.insert(target, item);
+    overlays = next;
+    _persist();
+    notifyListeners();
+  }
+
+  void undo() {
+    if (_undo.isEmpty) return;
+    _redo.add(List<OverlayItem>.of(overlays));
+    overlays = _undo.removeLast();
+    if (!overlays.any((OverlayItem item) => item.id == selectedId)) {
+      selectedId = overlays.isEmpty ? null : overlays.last.id;
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void redo() {
+    if (_redo.isEmpty) return;
+    _undo.add(List<OverlayItem>.of(overlays));
+    overlays = _redo.removeLast();
+    if (!overlays.any((OverlayItem item) => item.id == selectedId)) {
+      selectedId = overlays.isEmpty ? null : overlays.last.id;
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void clearAll() {
+    if (overlays.isEmpty) return;
+    _snapshot();
+    overlays = const <OverlayItem>[];
+    selectedId = null;
+    _persist();
+    notifyListeners();
+  }
+
+  Future<void> removeAsset(OverlayAsset asset) async {
+    library = library.where((OverlayAsset item) => item.id != asset.id).toList(growable: false);
+    overlays = overlays
+        .where((OverlayItem item) => item.path != asset.path)
+        .toList(growable: false);
+    if (!overlays.any((OverlayItem item) => item.id == selectedId)) {
+      selectedId = null;
+    }
+    await _store.deleteAsset(asset);
+    await _store.saveLibrary(library);
+    _persist();
+    notifyListeners();
+  }
+
+  void _snapshot() {
+    _undo.add(List<OverlayItem>.of(overlays));
+    if (_undo.length > 40) _undo.removeAt(0);
+    _redo.clear();
+  }
+
+  void _persist() {
+    unawaited(_store.saveOverlays(overlays).catchError((Object _) {}));
+  }
+
+  String _newId() =>
+      'ov-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+}
