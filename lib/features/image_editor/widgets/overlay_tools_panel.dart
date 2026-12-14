@@ -709,48 +709,83 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       ),
       builder: (BuildContext sheet) => DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.40,
-        maxChildSize: 0.85,
+        initialChildSize: 0.26,
+        maxChildSize: 0.55,
         builder: (BuildContext context, ScrollController scroll) {
           return AnimatedBuilder(
             animation: controller,
             builder: (BuildContext context, Widget? _) {
               final OverlayItem? current = controller.selected;
               if (current == null) return const SizedBox.shrink();
-              return ListView(
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: ListView(
                 controller: scroll,
                 padding: EdgeInsets.fromLTRB(
-                  12,
                   10,
-                  12,
-                  16 + MediaQuery.of(context).viewInsets.bottom,
+                  4,
+                  10,
+                  10 + MediaQuery.of(context).viewInsets.bottom,
                 ),
                 children: <Widget>[
-                  Text(
-                    current.kind == OverlayKind.textBox
-                        ? 'TEXT COVER'
-                        : current.kind == OverlayKind.logo
-                            ? 'LOGO FRAME'
-                            : current.introMs > 0
-                                ? 'TEMPLATE'
-                                : 'IMAGE',
-                    style: TextStyle(
-                      fontSize: 11,
-                      letterSpacing: 1.2,
-                      fontWeight: FontWeight.w800,
-                      color: p.muted,
+                  Center(
+                    child: Container(
+                      width: 34,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 6),
+                      decoration: BoxDecoration(
+                        color: p.ink.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          current.kind == OverlayKind.textBox
+                              ? 'TEXT COVER'
+                              : current.kind == OverlayKind.logo
+                                  ? 'LOGO FRAME'
+                                  : current.introMs > 0
+                                      ? 'TEMPLATE'
+                                      : 'IMAGE',
+                          style: TextStyle(
+                            fontSize: 10,
+                            letterSpacing: 1.1,
+                            fontWeight: FontWeight.w800,
+                            color: p.muted,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => Navigator.of(sheet).pop(),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: p.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
                   if (current.kind == OverlayKind.textBox)
                     ..._textControls(current, p)
                   else if (current.kind == OverlayKind.logo)
                     ..._logoControls(current, p)
                   else
                     ..._imageControls(current, p),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   ..._commonControls(current, p),
                 ],
+              ),
+                ),
               );
             },
           );
@@ -768,6 +803,38 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       ),
       const SizedBox(height: 8),
       Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: <Widget>[
+          _quickChip(p, 'Dark', () => controller.updateSelected(
+                (OverlayItem current) => current.copyWith(
+                  template: OverlayTemplate.square,
+                  fillColor: 0xFF1E1E2E,
+                ),
+              )),
+          _quickChip(p, 'Light', () => controller.updateSelected(
+                (OverlayItem current) => current.copyWith(
+                  template: OverlayTemplate.rounded,
+                  fillColor: 0xFFF6F2FF,
+                ),
+              )),
+          _quickChip(p, 'Purple', () => controller.updateSelected(
+                (OverlayItem current) => current.copyWith(
+                  template: OverlayTemplate.rounded,
+                  fillColor: 0xFF5B21B6,
+                ),
+              )),
+          _quickChip(p, 'Gradient', () => controller.updateSelected(
+                (OverlayItem current) => current.copyWith(
+                  template: OverlayTemplate.gradient,
+                  gradientStart: 0xFF7C4DFF,
+                  gradientEnd: 0xFF00BFA5,
+                ),
+              )),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Wrap(
         spacing: 8,
         runSpacing: 8,
         children: <Widget>[
@@ -779,7 +846,12 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               onTap: () => controller.updateSelected(
                 (OverlayItem current) => current.copyWith(template: template),
               ),
-              child: _ShapePreview(template: template),
+              child: _ShapePreview(
+                template: template,
+                fill: item.fillColor,
+                gradientStart: item.gradientStart,
+                gradientEnd: item.gradientEnd,
+              ),
             ),
         ],
       ),
@@ -855,6 +927,34 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               ),
               child: _ShapePreview(mask: mask),
             ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 6,
+        children: <Widget>[
+          OutlinedButton.icon(
+            onPressed: () => controller.updateSelected(
+              (OverlayItem current) => current.copyWith(x: 0.5, y: 0.5),
+            ),
+            icon: const Icon(Icons.center_focus_strong_rounded, size: 14),
+            label: const Text('Center', style: TextStyle(fontSize: 10)),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => controller.updateSelected(
+              (OverlayItem current) => current.copyWith(
+                mask: OverlayMask.square,
+                rotation: 0,
+                zoom: 1,
+                flipH: false,
+                flipV: false,
+                borderWidth: 0,
+                opacity: 1,
+              ),
+            ),
+            icon: const Icon(Icons.restart_alt_rounded, size: 14),
+            label: const Text('Reset frame', style: TextStyle(fontSize: 10)),
+          ),
         ],
       ),
       const SizedBox(height: 6),
@@ -1121,6 +1221,18 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     );
   }
 
+  Widget _quickChip(NaraPalette p, String label, VoidCallback onTap) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 28),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        textStyle: const TextStyle(fontSize: 10),
+      ),
+      child: Text(label),
+    );
+  }
+
   Widget _designCard({
     required NaraPalette p,
     required String label,
@@ -1130,32 +1242,54 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        width: 84,
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 96,
+        padding: const EdgeInsets.fromLTRB(6, 7, 6, 6),
         decoration: BoxDecoration(
           color: selected ? p.goldSoft : p.card,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? p.gold : p.ink.withValues(alpha: 0.10),
-            width: selected ? 1.4 : 1,
+            color: selected ? p.teal : p.ink.withValues(alpha: 0.10),
+            width: selected ? 1.6 : 1,
           ),
+          boxShadow: selected
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: p.teal.withValues(alpha: 0.18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SizedBox(height: 34, child: Center(child: child)),
+            SizedBox(height: 42, child: Center(child: child)),
             const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 9,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? p.teal : p.muted,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? p.teal : p.muted,
+                    ),
+                  ),
+                ),
+                if (selected) ...<Widget>[
+                  const SizedBox(width: 3),
+                  Icon(Icons.check_circle_rounded, size: 11, color: p.teal),
+                ],
+              ],
             ),
           ],
         ),
@@ -1216,25 +1350,49 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
 
 /// Small visual preview for the template and logo cards.
 class _ShapePreview extends StatelessWidget {
-  const _ShapePreview({this.template, this.mask});
+  const _ShapePreview({
+    this.template,
+    this.mask,
+    this.fill,
+    this.gradientStart,
+    this.gradientEnd,
+  });
 
   final OverlayTemplate? template;
   final OverlayMask? mask;
+  final int? fill;
+  final int? gradientStart;
+  final int? gradientEnd;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      size: const Size(62, 32),
-      painter: _ShapePreviewPainter(template: template, mask: mask),
+      size: const Size(68, 40),
+      painter: _ShapePreviewPainter(
+        template: template,
+        mask: mask,
+        fill: fill,
+        gradientStart: gradientStart,
+        gradientEnd: gradientEnd,
+      ),
     );
   }
 }
 
 class _ShapePreviewPainter extends CustomPainter {
-  const _ShapePreviewPainter({this.template, this.mask});
+  const _ShapePreviewPainter({
+    this.template,
+    this.mask,
+    this.fill,
+    this.gradientStart,
+    this.gradientEnd,
+  });
 
   final OverlayTemplate? template;
   final OverlayMask? mask;
+  final int? fill;
+  final int? gradientStart;
+  final int? gradientEnd;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1254,10 +1412,13 @@ class _ShapePreviewPainter extends CustomPainter {
         ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
       final Paint fill = Paint();
       if (design == OverlayTemplate.gradient) {
-        fill.shader = const LinearGradient(
+        fill.shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFF7C4DFF), Color(0xFF00BFA5)],
+          colors: <Color>[
+            Color(gradientStart ?? 0xFF7C4DFF),
+            Color(gradientEnd ?? 0xFF00BFA5),
+          ],
         ).createShader(rect);
       } else if (design == OverlayTemplate.glass) {
         fill.color = Colors.white.withValues(alpha: 0.30);
@@ -1266,7 +1427,7 @@ class _ShapePreviewPainter extends CustomPainter {
       } else if (design == OverlayTemplate.neon) {
         fill.color = const Color(0xFF0B0B1A);
       } else {
-        fill.color = const Color(0xFF26263A);
+        fill.color = Color(this.fill ?? 0xFF26263A);
       }
       if (design != OverlayTemplate.outline) canvas.drawPath(path, fill);
       if (design == OverlayTemplate.neon) {
