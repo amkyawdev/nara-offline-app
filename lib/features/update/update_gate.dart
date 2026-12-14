@@ -104,32 +104,39 @@ class _UpdateScreen extends StatelessWidget {
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: <Color>[p.tealDeep, p.gold],
-                          ),
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        child: Icon(
-                          Icons.system_update_rounded,
-                          color: p.onTeal,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.asset(
+                          'assets/branding/favicon.png',
+                          width: 58,
+                          height: 58,
+                          fit: BoxFit.cover,
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
-                          'Update လိုအပ်ပါသည်',
-                          style: TextStyle(
-                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: p.tealDeep,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Zero Recap Offline App',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: p.tealDeep,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Update လိုအပ်ပါသည်',
+                              style: TextStyle(
+                                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: p.gold,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -153,6 +160,26 @@ class _UpdateScreen extends StatelessWidget {
                       color: p.muted,
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: p.goldSoft.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: p.gold.withValues(alpha: 0.35)),
+                    ),
+                    child: Text(
+                      'Update လုပ်မရပါက Old App အား uninstall လုပ်ပြီး '
+                      'New App ကို install ပါ။',
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12,
+                        height: 1.6,
+                        color: p.tealDeep,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
@@ -162,13 +189,15 @@ class _UpdateScreen extends StatelessWidget {
                       label: const Text('Update လုပ်မည်'),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => activation.openLink(update.url),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: const Text('Link ဖွင့်ရန်'),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Text(
+                      'Admin: Aung Myo Kyaw',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: p.muted,
+                      ),
                     ),
                   ),
                   ],
