@@ -1751,6 +1751,12 @@ async function handleTelegram(request, env, url) {
   if (query && typeof query.data === 'string') {
     const actorId = query.from?.id ?? query.message?.chat?.id;
     const data = query.data;
+    if (data === 'paymenu') {
+      const chatId = String(query.message?.chat?.id ?? actorId);
+      await answerCallback(env, query.id, 'ငွေချေရန်');
+      await startPayment(env, chatId, null);
+      return json({ ok: true });
+    }
     if (data.startsWith('payplan:')) {
       const chatId = String(query.message?.chat?.id ?? actorId);
       await handlePayPlanCallback(env, chatId, data.split(':')[1], query);
@@ -1849,7 +1855,14 @@ async function handleTelegram(request, env, url) {
       return json({ ok: true });
     }
     if (command === 'start' || command === 'help') {
-      await sendMessage(env, chatId, userHelpText(chatId));
+      await sendMessage(env, chatId, userHelpText(chatId), {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '💳 ငွေချေရန် (၁ လ / ၃ လ / ၆ လ)', callback_data: 'paymenu' }],
+            [{ text: '📞 Admin ဆက်သွယ်ရန်', url: 'https://t.me/amkyawdev' }],
+          ],
+        },
+      });
     } else {
       await sendMessage(
         env,
