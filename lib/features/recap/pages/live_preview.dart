@@ -68,6 +68,8 @@ class RecapLivePreview extends StatefulWidget {
     this.onOverlayLayerMenu,
     this.onOverlayLayout,
     this.onOverlayReset,
+    this.motionTouch = false,
+    this.onMotionGesture,
   });
 
   final String? videoPath;
@@ -116,6 +118,11 @@ class RecapLivePreview extends StatefulWidget {
   final bool overlayEditMode;
   final ValueChanged<OverlayItem>? onOverlayEdit;
   final ValueChanged<OverlayItem>? onOverlayLayerMenu;
+
+  /// Motion Editing: drag/pinch/rotate the live frame instead of overlays.
+  final bool motionTouch;
+  final void Function(double scale, double dx, double dy, double rotation)?
+      onMotionGesture;
 
   /// Moves/scales the selected overlay (normalised centre + size).
   final void Function(double cx, double cy, double w, double h)? onOverlayLayout;
@@ -402,6 +409,15 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     if (width <= 0 || height <= 0) return;
     final double dx = details.focalPoint.dx - _gestureStart.dx;
     final double dy = details.focalPoint.dy - _gestureStart.dy;
+    if (widget.motionTouch) {
+      widget.onMotionGesture?.call(
+        details.scale,
+        dx / width,
+        dy / height,
+        details.rotation * 180 / math.pi,
+      );
+      return;
+    }
     final double x = (_startX + dx / width).clamp(0.0, 1.0);
     final double y = (_startY + dy / height).clamp(0.0, 1.0);
     if (widget.layoutTarget == 'logo' || widget.layoutTarget == 'template') {

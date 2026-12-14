@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_waveforms/audio_waveforms.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +21,7 @@ import 'package:nara_tts/features/image_editor/controllers/image_editor_controll
 import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
 import 'package:nara_tts/features/image_editor/widgets/overlay_tools_panel.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
+import 'package:nara_tts/features/recap/pages/motion_editor.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/recap/services/recap_script_service.dart';
@@ -56,6 +58,7 @@ class _RecapPageState extends State<RecapPage> {
       GlobalKey<OverlayToolsPanelState>();
   final GlobalKey<RecapLivePreviewState> _previewKey =
       GlobalKey<RecapLivePreviewState>();
+  final PlayerController _wavePlayer = PlayerController();
 
   RecapController get c => widget.controller;
 
@@ -87,6 +90,7 @@ class _RecapPageState extends State<RecapPage> {
     _watermarkCtrl.dispose();
     _titleFocus.dispose();
     _watermarkFocus.dispose();
+    _wavePlayer.dispose();
     super.dispose();
   }
 
@@ -189,6 +193,10 @@ class _RecapPageState extends State<RecapPage> {
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: _srtCard(p, l),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                         child: tools,
                       ),
                       Expanded(
@@ -209,6 +217,8 @@ class _RecapPageState extends State<RecapPage> {
                       ],
                       const SizedBox(height: 10),
                       _videoCard(p, l),
+                      const SizedBox(height: 10),
+                      _srtCard(p, l),
                       const SizedBox(height: 10),
                       tools,
                       const SizedBox(height: 10),
@@ -296,7 +306,7 @@ class _RecapPageState extends State<RecapPage> {
     const List<(String, IconData, String)> tools = <(String, IconData, String)>[
       ('text', Icons.subtitles_rounded, 'Subtitles'),
       ('overlay', Icons.layers_outlined, 'Image'),
-      ('scenes', Icons.grid_view_rounded, 'Scenes'),
+      ('motion', Icons.animation_rounded, 'Motion'),
       ('voice', Icons.record_voice_over_outlined, 'Voice'),
       ('style', Icons.palette_outlined, 'Style'),
       ('ai', Icons.auto_awesome_outlined, 'Effects'),
@@ -400,10 +410,120 @@ class _RecapPageState extends State<RecapPage> {
             layoutTarget: c.layoutTarget,
           ),
         ];
-      case 'scenes':
-        return c.videoUri == null
-            ? <Widget>[_emptyHint(p, 'Upload a video to split scenes.')]
-            : <Widget>[_scenesCard(p, l)];
+      case 'motion':
+        return <Widget>[
+          _Card(
+            p: p,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(child: _title(l, 'Audio timeline')),
+                    FilledButton.tonalIcon(
+                      onPressed: c.busy
+                          ? null
+                          : () async {
+                              await c.pickAudioFile();
+                              final String? path = c.audioPath;
+                              if (path == null) return;
+                              try {
+                                await _wavePlayer.preparePlayer(path: path);
+                              } catch (_) {}
+                            },
+                      style: _compactFilled(),
+                      icon: const Icon(Icons.audio_file_rounded, size: 16),
+                      label: Text(
+                        c.audioName == null ? 'Upload audio' : 'Change audio',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+                if (c.audioName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '${c.audioName} · ${(c.audioSize / (1024 * 1024)).toStringAsFixed(1)} MB',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: p.muted),
+                    ),
+                  ),
+                if (c.audioPath != null)
+                  Row(
+                    children: <Widget>[
+                      Text(
+                        'Music volume',
+                        style: TextStyle(fontSize: 10.5, color: p.muted),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: c.musicVolume,
+                          min: 0,
+                          max: 1,
+                          onChanged: c.busy ? null : c.setMusicVolume,
+                        ),
+                      ),
+                      Text(
+                        '${(c.musicVolume * 100).round()}%',
+                        style: TextStyle(fontSize: 10.5, color: p.muted),
+                      ),
+                    ],
+                  ),
+                if (c.audioPath != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: SizedBox(
+                      height: 72,
+                      child: AudioFileWaveforms(
+                        size: const Size(double.infinity, 72),
+                        playerController: _wavePlayer,
+                        continuousWaveform: true,
+                        playerWaveStyle: PlayerWaveStyle(
+                          fixedWaveColor: p.muted.withValues(alpha: 0.45),
+                          liveWaveColor: p.teal,
+                          spacing: 4,
+                          showSeekLine: false,
+                          backgroundColor: p.cream,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          _Card(
+            p: p,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: c.motionTouchMode,
+              onChanged: c.busy ? null : c.setMotionTouchMode,
+              title: Text(
+                'Live view touch (drag · pinch · rotate)',
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                'ဖွင့်ထားရင် live view ကို တိုက်ရိုက် ဆွဲ/ချဲ့/လှည့် လုပ်နိုင်တယ်',
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 10,
+                  color: p.muted,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 430,
+            child: MotionHtmlEditor(controller: c),
+          ),
+        ];
       case 'voice':
         return c.videoUri == null
             ? <Widget>[_emptyHint(p, 'Upload a video to choose a voice.')]
@@ -421,8 +541,6 @@ class _RecapPageState extends State<RecapPage> {
       case 'text':
       default:
         return <Widget>[
-          _srtCard(p, l),
-          const SizedBox(height: 10),
           _recapScriptCard(p, l),
           const SizedBox(height: 10),
           _translateCard(p, l),
@@ -509,6 +627,15 @@ class _RecapPageState extends State<RecapPage> {
               });
             },
             onOverlayReset: widget.overlayEditor?.snapSelected,
+            motionTouch: c.motionTouchMode,
+            onMotionGesture:
+                (double scale, double dx, double dy, double rotation) =>
+                    c.applyMotionGesture(
+                      scale: scale,
+                      dx: dx,
+                      dy: dy,
+                      rotation: rotation,
+                    ),
             onPosition: c.setCurrentPosition,
             overlayEditor: widget.overlayEditor,
             overlayInteractive: false,
@@ -654,35 +781,80 @@ class _RecapPageState extends State<RecapPage> {
               ],
             ],
           ),
-          if (c.videoUri != null) ...<Widget>[
-            const SizedBox(height: 10),
-            Text(
-              'Recap Time',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: p.muted,
+          const SizedBox(height: 12),
+          Text(
+            'Recap Time',
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: p.muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              for (final int minutes in const <int>[2, 3, 4, 5])
+                ChoiceChip(
+                  label: Text('$minutes ${l.minuteUnit}'),
+                  selected: c.targetSeconds.round() == minutes * 60,
+                  onSelected: c.busy
+                      ? null
+                      : (bool _) => c.setTargetSeconds(minutes * 60.0),
+                  visualDensity: VisualDensity.compact,
+                  labelStyle: const TextStyle(fontSize: 11.5),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(
+                'System',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.muted,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                for (final int minutes in const <int>[2, 3, 4, 5])
-                  ChoiceChip(
-                    label: Text('$minutes ${l.minuteUnit}'),
-                    selected: c.targetSeconds.round() == minutes * 60,
-                    onSelected: c.busy
-                        ? null
-                        : (bool _) => c.setTargetSeconds(minutes * 60.0),
-                    visualDensity: VisualDensity.compact,
-                    labelStyle: const TextStyle(fontSize: 11.5),
+              ChoiceChip(
+                label: const Text('Offline', style: TextStyle(fontSize: 10.5)),
+                selected: c.systemMode == 'offline',
+                onSelected: c.busy ? null : (_) => c.setSystemMode('offline'),
+                visualDensity: VisualDensity.compact,
+              ),
+              ChoiceChip(
+                label: const Text('Online', style: TextStyle(fontSize: 10.5)),
+                selected: c.systemMode == 'online',
+                onSelected: c.busy ? null : (_) => c.setSystemMode('online'),
+                visualDensity: VisualDensity.compact,
+              ),
+              SizedBox(
+                height: 30,
+                child: FilledButton.icon(
+                  onPressed: c.autoRunning || c.busy ? null : c.runAutoPipeline,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 30),
+                    textStyle: const TextStyle(fontSize: 10.5),
                   ),
-              ],
-            ),
-          ],
+                  icon: c.autoRunning
+                      ? const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.play_arrow_rounded, size: 16),
+                  label: Text(c.autoRunning ? 'Running…' : 'Run'),
+                ),
+              ),
+            ],
+          ),
           if (c.videoUri != null) ...<Widget>[
             const SizedBox(height: 8),
             SizedBox(
@@ -727,27 +899,6 @@ class _RecapPageState extends State<RecapPage> {
               fontSize: 10.5,
               height: 1.5,
               color: p.muted,
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: c.autoRunning || c.busy ? null : c.runAutoPipeline,
-              style: _compactFilled(),
-              icon: c.autoRunning
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.auto_mode_rounded, size: 18),
-              label: Text(
-                c.autoRunning
-                    ? c.autoStage
-                    : 'Auto: Audio → SRT → Myanmar → TTS',
-                textAlign: TextAlign.center,
-              ),
             ),
           ),
           if (c.autoRunning) ...<Widget>[
@@ -814,119 +965,6 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ],
           const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Text(
-                'System',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: p.muted,
-                ),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('Offline', style: TextStyle(fontSize: 10)),
-                selected: c.systemMode == 'offline',
-                onSelected: c.busy ? null : (_) => c.setSystemMode('offline'),
-                visualDensity: VisualDensity.compact,
-              ),
-              const SizedBox(width: 6),
-              ChoiceChip(
-                label: const Text('Online', style: TextStyle(fontSize: 10)),
-                selected: c.systemMode == 'online',
-                onSelected: c.busy ? null : (_) => c.setSystemMode('online'),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _engineTile(
-                  p: p,
-                  icon: Icons.graphic_eq_rounded,
-                  title: 'Whisper',
-                  subtitle: 'offline',
-                  selected: c.asrEngine == 'whisper',
-                  onTap: c.busy ? null : () => c.setAsrEngine('whisper'),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: _engineTile(
-                  p: p,
-                  icon: Icons.speed_rounded,
-                  title: 'AI',
-                  subtitle: 'cloud',
-                  selected: c.asrEngine == 'groq' || c.asrEngine == 'cloud',
-                  onTap: c.busy ? null : () => c.setAsrEngine('groq'),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: _engineTile(
-                  p: p,
-                  icon: Icons.diamond_outlined,
-                  title: 'Gemini',
-                  subtitle: 'API key',
-                  selected: c.asrEngine == 'gemini',
-                  onTap: c.busy ? null : () => c.setAsrEngine('gemini'),
-                ),
-              ),
-            ],
-          ),
-          if (c.asrEngine == 'gemini') ...<Widget>[
-            const SizedBox(height: 4),
-            Text(
-              'Gemini key ကို Settings မှာ ထည့်ပါ · Cloudflare worker ကနေ Gemini API ကို ခေါ်ပါမယ်။',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 9.5,
-                height: 1.4,
-                color: p.muted,
-              ),
-            ),
-          ],
-          if (c.asrEngine == 'groq' || c.asrEngine == 'cloud') ...<Widget>[
-            const SizedBox(height: 4),
-            Text(
-              'AI Whisper ကို Cloudflare worker ကနေ ခေါ်ပါမယ် · key ကို server မှာ သိမ်းထားတယ်။',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 9.5,
-                height: 1.4,
-                color: p.muted,
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: c.busy || c.videoUri == null ? null : c.transcribeAudio,
-              icon: c.asrDownloading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.record_voice_over_rounded, size: 18),
-              style: _compactFilled(),
-              label: Text(
-                c.asrEngine == 'gemini'
-                    ? 'Transcribe (Gemini)'
-                    : c.asrEngine == 'groq' || c.asrEngine == 'cloud'
-                    ? 'Transcribe (AI)'
-                    : c.asrEngine == 'whisper'
-                        ? (c.whisperReady
-                            ? 'Transcribe (Whisper)'
-                            : 'Download Whisper & transcribe')
-                        : 'Transcribe (AI)',
-              ),
-            ),
-          ),
           if (c.asrDownloading || c.asrStage.isNotEmpty) ...<Widget>[
             const SizedBox(height: 6),
             ClipRRect(
@@ -961,8 +999,8 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _translateCard(NaraPalette p, L10n l) {
-    final bool groq = c.translateEngine == 'groq';
-    final bool paid = widget.activation.isPaymentApproved || widget.activation.isAdmin;
+    final bool paid =
+        widget.activation.isPaymentApproved || widget.activation.isAdmin;
     return _Card(
       p: p,
       child: Column(
@@ -973,8 +1011,6 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(child: _title(l, '၂။ Translate to Myanmar')),
               if (c.translating)
                 _miniChip(p, l.translatingCues, p.gold)
-              else if (c.translateEngine == 'gemini' && c.geminiKey.isNotEmpty)
-                _miniChip(p, 'Gemini ✓', p.teal)
               else if (c.translateEngine != 'offline')
                 _miniChip(p, 'AI ✓', p.teal),
             ],
@@ -991,62 +1027,6 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ),
           ],
-          const SizedBox(height: 6),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _engineTile(
-                  p: p,
-                  icon: Icons.auto_awesome_rounded,
-                  title: 'Auto Model',
-                  subtitle: 'AI',
-                  selected: c.translateEngine == 'auto',
-                  onTap: c.cues.isEmpty || c.translating
-                      ? null
-                      : () => c.setTranslateEngine('auto'),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: _engineTile(
-                  p: p,
-                  icon: Icons.speed_rounded,
-                  title: 'AI',
-                  subtitle: 'fallback',
-                  selected: groq,
-                  onTap: c.cues.isEmpty || c.translating
-                      ? null
-                      : () => c.setTranslateEngine('groq'),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: _engineTile(
-                  p: p,
-                  icon: Icons.diamond_outlined,
-                  title: 'Gemini',
-                  subtitle: 'API key',
-                  selected: c.translateEngine == 'gemini',
-                  onTap: c.cues.isEmpty || c.translating
-                      ? null
-                      : () => c.setTranslateEngine('gemini'),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: _engineTile(
-                  p: p,
-                  icon: Icons.offline_bolt_rounded,
-                  title: 'Offline',
-                  subtitle: c.translateReady ? 'NMT ✓' : 'NMT',
-                  selected: c.translateEngine == 'offline',
-                  onTap: c.cues.isEmpty || c.translating
-                      ? null
-                      : () => c.setTranslateEngine('offline'),
-                ),
-              ),
-            ],
-          ),
           if (c.translating || c.translateStage.isNotEmpty) ...<Widget>[
             const SizedBox(height: 6),
             ClipRRect(
@@ -1064,54 +1044,6 @@ class _RecapPageState extends State<RecapPage> {
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 10,
                 color: p.muted,
-              ),
-            ),
-          ],
-          if (c.translateEngine == 'auto') ...<Widget>[
-            const SizedBox(height: 6),
-            _dropdown(
-              p: p,
-              label: l.translateModel,
-              value: c.translateModel,
-              items: const <DropdownMenuItem<String>>[
-                DropdownMenuItem<String>(
-                    value: 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
-                    child: Text('DeepSeek V4.1 Flash')),
-                DropdownMenuItem<String>(
-                    value: 'Qwen/Qwen3.5-35B-A3B',
-                    child: Text('Qwen3.5 35B A3B')),
-                DropdownMenuItem<String>(
-                    value: 'deepseek-ai/DeepSeek-V4-Pro-0813',
-                    child: Text('DeepSeek V4 Pro')),
-              ],
-              onChanged: c.cues.isEmpty || c.busy || c.translating
-                  ? null
-                  : c.setTranslateModel,
-            ),
-          ],
-          if (c.translateEngine == 'gemini') ...<Widget>[
-            const SizedBox(height: 6),
-            Text(
-              c.geminiKey.isEmpty
-                  ? 'Gemini key မရှိပါ — Settings → Gemini API key'
-                  : 'Gemini key → Cloudflare worker → Gemini API',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10,
-                height: 1.4,
-                color: p.gold,
-              ),
-            ),
-          ],
-          if (groq) ...<Widget>[
-            const SizedBox(height: 6),
-            Text(
-              'AI fallback — Cloudflare worker',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10,
-                height: 1.4,
-                color: p.gold,
               ),
             ),
           ],
@@ -1147,26 +1079,6 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ],
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: c.busy || c.translating || c.cues.isEmpty || !paid
-                  ? null
-                  : c.translateCues,
-              style: _compactFilled(),
-              icon: c.translating
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.translate_rounded, size: 16),
-              label: Text(
-                c.translating ? l.translatingCues : l.translateToBurmese,
-              ),
-            ),
-          ),
         ],
       ),
     );

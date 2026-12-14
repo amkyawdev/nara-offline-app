@@ -850,6 +850,8 @@ class NaraEngine(private val context: Context) :
             watermark = args["watermark"] as? String ?: "",
             narrationPath = args["narrationPath"] as? String,
             narrationMs = (args["narrationMs"] as? Number)?.toLong() ?: 0L,
+            musicPath = args["musicPath"] as? String,
+            musicVolume = (args["musicVolume"] as? Number)?.toFloat() ?: 0.35f,
             fontAsset = args["fontAsset"] as? String,
             subtitlePosition = args["subtitlePosition"] as? String ?: "bottom",
             subtitleAlign = args["subtitleAlign"] as? String ?: "center",

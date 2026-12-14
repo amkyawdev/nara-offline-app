@@ -31,6 +31,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private var pendingFileResult: MethodChannel.Result? = null
     private var pendingWavResult: MethodChannel.Result? = null
     private var pendingVideoResult: MethodChannel.Result? = null
+    private var pendingAudioResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -105,6 +106,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             "pickTextFile" -> pickTextFile(result)
             "pickWavFile" -> pickWavFile(result)
             "pickVideoFile" -> pickVideoFile(result)
+            "pickAudioFile" -> pickAudioFile(result)
             "pickImages" -> pickImages(result)
             "quotaGet" -> {
                 val identity = call.argument<String>("identity") ?: ""
@@ -208,6 +210,24 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             activity.startActivityForResult(intent, WAV_REQUEST_CODE)
         } catch (error: Exception) {
             pendingWavResult = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
+    private fun pickAudioFile(result: MethodChannel.Result) {
+        if (pendingAudioResult != null) {
+            result.error("busy", "A file picker is already open", null)
+            return
+        }
+        pendingAudioResult = result
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "audio/*"
+            }
+            activity.startActivityForResult(intent, AUDIO_REQUEST_CODE)
+        } catch (error: Exception) {
+            pendingAudioResult = null
             result.error("picker_failed", error.message, null)
         }
     }
@@ -431,6 +451,57 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             }.start()
             return true
         }
+        if (requestCode == AUDIO_REQUEST_CODE) {
+            val result = pendingAudioResult ?: return true
+            pendingAudioResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return true
+            }
+            val uri = data.data!!
+            val name = displayName(uri) ?: "audio"
+            val main = Handler(Looper.getMainLooper())
+            Thread {
+                try {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    val dir = File(context.filesDir, "recap_audio").apply { mkdirs() }
+                    val extension = name.substringAfterLast('.', "m4a")
+                        .takeIf { it.length in 2..5 } ?: "m4a"
+                    val target = File(dir, "audio-${System.currentTimeMillis()}.$extension")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { output ->
+                            input.copyTo(output, 1 shl 20)
+                        }
+                    } ?: throw IllegalStateException("cannot open the audio")
+                    main.post {
+                        result.success(
+                            mapOf(
+                                "name" to name,
+                                "size" to target.length(),
+                                "uri" to uri.toString(),
+                                "path" to target.absolutePath,
+                            ),
+                        )
+                    }
+                } catch (error: Exception) {
+                    main.post {
+                        result.success(
+                            mapOf(
+                                "name" to name,
+                                "size" to sizeOf(uri),
+                                "uri" to uri.toString(),
+                            ),
+                        )
+                    }
+                }
+            }.start()
+            return true
+        }
         if (requestCode != FILE_REQUEST_CODE) return false
         val result = pendingFileResult ?: return true
         pendingFileResult = null
@@ -552,6 +623,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val FILE_REQUEST_CODE = 4402
         const val WAV_REQUEST_CODE = 4403
         const val VIDEO_REQUEST_CODE = 4404
+        const val AUDIO_REQUEST_CODE = 4406
         const val MAX_IMPORT_CHARS = 200_000
     }
 }

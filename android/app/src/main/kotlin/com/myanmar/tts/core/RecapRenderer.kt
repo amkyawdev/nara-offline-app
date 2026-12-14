@@ -87,6 +87,8 @@ class RecapRenderer(private val context: Context) {
         val watermark: String,
         val narrationPath: String?,
         val narrationMs: Long,
+        val musicPath: String? = null,
+        val musicVolume: Float = 0.35f,
         val fontAsset: String?,
         val subtitlePosition: String = "bottom",
         val subtitleAlign: String = "center",
@@ -153,7 +155,9 @@ class RecapRenderer(private val context: Context) {
                 .build()
             EditedMediaItem.Builder(mediaItem)
                 .setFrameRate(30)
-                .setRemoveAudio(request.narrationPath != null)
+                .setRemoveAudio(
+                    request.narrationPath != null || request.musicPath != null,
+                )
                 .setEffects(
                     Effects(
                         emptyList<AudioProcessor>(),
@@ -179,6 +183,29 @@ class RecapRenderer(private val context: Context) {
                 EditedMediaItemSequence.withAudioAndVideoFrom(videoItems)
             },
         )
+        if (request.musicPath != null) {
+            val music = EditedMediaItem.Builder(
+                MediaItem.Builder()
+                    .setUri(Uri.fromFile(File(request.musicPath)))
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setEndPositionMs(totalMs)
+                            .build(),
+                    )
+                    .build(),
+            )
+                .setRemoveVideo(true)
+                .setEffects(
+                    Effects(
+                        listOf(GainAudioProcessor(request.musicVolume)),
+                        emptyList(),
+                    ),
+                )
+                .build()
+            val musicSeq = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+            musicSeq.addItem(music)
+            sequences.add(musicSeq.build())
+        }
         if (request.narrationPath != null) {
             val narration = EditedMediaItem.Builder(
                 MediaItem.Builder()
@@ -1390,6 +1417,24 @@ class RecapRenderer(private val context: Context) {
      * interpolated per frame. The timestamp is the composition time, so the
      * clip-local time is the remainder of the motion duration.
      */
+    /** Scales PCM samples by a constant gain (background music level). */
+    private class GainAudioProcessor(
+        private val gain: Float,
+    ) : androidx.media3.common.audio.BaseAudioProcessor() {
+        override fun onConfigure(
+            inputAudioFormat: androidx.media3.common.audio.AudioProcessor.AudioFormat,
+        ): androidx.media3.common.audio.AudioProcessor.AudioFormat = inputAudioFormat
+
+        override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
+            val output = replaceOutputBuffer(inputBuffer.remaining())
+            while (inputBuffer.remaining() >= 2) {
+                val sample = inputBuffer.short.toInt()
+                output.putShort((sample * gain).toInt().coerceIn(-32768, 32767).toShort())
+            }
+            output.flip()
+        }
+    }
+
     private class KeyframeTransformation(
         private val keyframes: List<MotionKeyframe>,
         private val durationUs: Long,

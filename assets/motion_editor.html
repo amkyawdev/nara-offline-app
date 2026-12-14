@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Motion Editor</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:12px 12px 26px; font-family:-apple-system,Roboto,sans-serif; background:#0f0b1a; color:#f2edff; }
+  h2 { margin:0 0 2px; font-size:15px; }
+  h3 { margin:14px 0 6px; font-size:12px; color:#c9c0e6; letter-spacing:.5px; }
+  .hint { margin:0 0 8px; font-size:11px; color:#a79fc0; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .card { border:1px solid #2c2444; border-radius:12px; background:#171128; padding:8px 6px; text-align:center; font-size:11px; cursor:pointer; }
+  .card.on { border-color:#7c4dff; background:#241a45; }
+  .card .ico { font-size:18px; display:block; margin-bottom:3px; }
+  .row { margin-top:8px; }
+  label { font-size:11px; color:#a79fc0; display:flex; justify-content:space-between; }
+  input[type=range] { width:100%; accent-color:#7c4dff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .chip { border:1px solid #2c2444; border-radius:999px; padding:5px 10px; font-size:11px; background:#171128; cursor:pointer; }
+  .chip.on { border-color:#00bfa5; background:#10322f; color:#b9fff5; }
+  .fx.on { border-color:#ffb300; background:#33260a; color:#ffe2a8; }
+  .track { position:relative; height:44px; margin-top:8px; border-radius:10px; background:#171128; border:1px solid #2c2444; }
+  .kf { position:absolute; top:50%; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#7c4dff; border:2px solid #c9bfff; cursor:pointer; }
+  .kf.sel { background:#00bfa5; border-color:#b9fff5; box-shadow:0 0 0 3px #00bfa533; }
+  .btn { border:1px solid #2c2444; border-radius:10px; padding:7px 10px; background:#171128; color:#f2edff; font-size:11px; }
+  button.apply { margin-top:18px; width:100%; padding:12px; border:0; border-radius:12px; background:linear-gradient(90deg,#7c4dff,#00bfa5); color:#0b0714; font-weight:800; font-size:14px; }
+  .saved { margin-top:8px; font-size:11px; color:#00e5a0; text-align:center; min-height:14px; }
+</style>
+</head>
+<body>
+  <h2>Motion Editing</h2>
+  <p class="hint">Alight Motion လို timeline · keyframe · effect · text</p>
+
+  <h3>Camera presets</h3>
+  <div class="grid" id="presets"></div>
+
+  <div class="row"><label>Intensity <span id="intensityVal">70%</span></label>
+    <input id="intensity" type="range" min="20" max="100" value="70" /></div>
+  <div class="row"><label>Duration <span id="durationVal">2.0s</span></label>
+    <input id="duration" type="range" min="500" max="8000" step="100" value="2000" /></div>
+
+  <h3>Timeline keyframes</h3>
+  <div class="row"><label>Playhead <span id="phv">0%</span></label>
+    <input id="ph" type="range" min="0" max="100" value="0" /></div>
+  <div class="track" id="track"></div>
+  <div class="chips">
+    <button class="btn" onclick="addKf()">＋ Add keyframe</button>
+    <button class="btn" onclick="delKf()">🗑 Delete selected</button>
+    <button class="btn" onclick="resetKf()">↺ Reset</button>
+  </div>
+  <div id="kfBox">
+    <div class="row"><label>Scale <span id="kv">1.00</span></label>
+      <input id="ks" type="range" min="0.6" max="2" step="0.01" value="1" /></div>
+    <div class="row"><label>Rotation <span id="krv">0°</span></label>
+      <input id="kr" type="range" min="-180" max="180" step="1" value="0" /></div>
+    <div class="row"><label>Move X <span id="kxv">0.00</span></label>
+      <input id="kx" type="range" min="-0.4" max="0.4" step="0.01" value="0" /></div>
+    <div class="row"><label>Move Y <span id="kyv">0.00</span></label>
+      <input id="ky" type="range" min="-0.4" max="0.4" step="0.01" value="0" /></div>
+  </div>
+
+  <h3>Visual effects</h3>
+  <div class="chips" id="fx"></div>
+  <div class="row"><label>Effect strength <span id="fxv">70%</span></label>
+    <input id="fxIntensity" type="range" min="0" max="100" value="70" /></div>
+
+  <h3>Text animation</h3>
+  <div class="chips" id="anims"></div>
+
+  <button class="apply" onclick="apply()">Apply Motion</button>
+  <div class="saved" id="saved"></div>
+
+<script>
+  const presets = [
+    ['none','⛔','None'],['zoom_in','🔍','Zoom In'],['zoom_out','🔎','Zoom Out'],
+    ['pan_left','⬅️','Pan Left'],['pan_right','➡️','Pan Right'],
+    ['ken_burns','🎞️','Ken Burns'],['camera_shake','📳','Shake'],
+    ['rotate','🔄','Rotate'],['punch_in','💥','Punch In'],
+  ];
+  const anims = [
+    ['fade','Fade'],['slide_left','Slide'],['pop','Pop'],['blur_in','Blur'],
+    ['bounce','Bounce'],['rotate','Rotate'],['zoom_out','Zoom'],
+    ['typewriter','Typewriter'],['karaoke','Karaoke'],
+  ];
+  const effects = [
+    ['film_look','Film'],['cinematic_colours','Cinema'],['grade_slider','Grade'],
+    ['day_dial','Day'],['light_effects','Light'],['particle_effects','Particles'],
+    ['video_overlay','Overlay'],['playing_grid','Grid'],['scene_transitions','Transitions'],
+    ['kinetic_hook','Hook'],['giant_captions','Giant text'],['impact_frame','Impact'],
+    ['prompt_bar','Prompt'],['comment_cta','CTA'],['jiggle_delete','Jiggle'],
+  ];
+  let preset='zoom_in', anim='fade';
+  const chosenFx = new Set();
+  let frames = [
+    {t:0, scale:1, dx:0, dy:0, rotation:0},
+    {t:1, scale:1.2, dx:0, dy:0, rotation:0},
+  ];
+  let sel = 1;
+
+  const pEl=document.getElementById('presets');
+  presets.forEach(([id,ico,name])=>{
+    const d=document.createElement('div');
+    d.className='card'+(id===preset?' on':'');
+    d.innerHTML=`<span class="ico">${ico}</span>${name}`;
+    d.onclick=()=>{preset=id;[...pEl.children].forEach(c=>c.classList.remove('on'));d.classList.add('on');};
+    pEl.appendChild(d);
+  });
+
+  const aEl=document.getElementById('anims');
+  anims.forEach(([id,name])=>{
+    const d=document.createElement('div');
+    d.className='chip'+(id===anim?' on':'');
+    d.textContent=name;
+    d.onclick=()=>{anim=id;[...aEl.children].forEach(c=>c.classList.remove('on'));d.classList.add('on');};
+    aEl.appendChild(d);
+  });
+
+  const fEl=document.getElementById('fx');
+  effects.forEach(([id,name])=>{
+    const d=document.createElement('div');
+    d.className='chip fx'; d.textContent=name;
+    d.onclick=()=>{ if(chosenFx.has(id)){chosenFx.delete(id);d.classList.remove('on');} else {chosenFx.add(id);d.classList.add('on');} };
+    fEl.appendChild(d);
+  });
+
+  const bind=(id,out,fmt)=>{const el=document.getElementById(id),o=document.getElementById(out);const upd=()=>o.textContent=fmt(el.value);el.oninput=upd;upd();};
+  bind('intensity','intensityVal',v=>v+'%');
+  bind('duration','durationVal',v=>(v/1000).toFixed(1)+'s');
+  bind('ph','phv',v=>v+'%');
+  bind('fxIntensity','fxv',v=>v+'%');
+
+  function drawTrack(){
+    const tr=document.getElementById('track');
+    tr.innerHTML='';
+    frames.forEach((f,i)=>{
+      const d=document.createElement('div');
+      d.className='kf'+(i===sel?' sel':'');
+      d.style.left=(f.t*100)+'%';
+      d.onclick=()=>{sel=i;drawTrack();syncEditor();};
+      tr.appendChild(d);
+    });
+  }
+
+  function syncEditor(){
+    const f=frames[sel]||frames[0];
+    document.getElementById('ks').value=f.scale;
+    document.getElementById('kr').value=f.rotation;
+    document.getElementById('kx').value=f.dx;
+    document.getElementById('ky').value=f.dy;
+    document.getElementById('kv').textContent=Number(f.scale).toFixed(2);
+    document.getElementById('krv').textContent=f.rotation+'°';
+    document.getElementById('kxv').textContent=Number(f.dx).toFixed(2);
+    document.getElementById('kyv').textContent=Number(f.dy).toFixed(2);
+  }
+
+  ['ks','kr','kx','ky'].forEach((id)=>{
+    const el=document.getElementById(id);
+    el.oninput=()=>{
+      const f=frames[sel];
+      if(!f) return;
+      if(id==='ks') f.scale=Number(el.value);
+      if(id==='kr') f.rotation=Number(el.value);
+      if(id==='kx') f.dx=Number(el.value);
+      if(id==='ky') f.dy=Number(el.value);
+      syncEditor();
+    };
+  });
+
+  function addKf(){
+    const t=Number(document.getElementById('ph').value)/100;
+    const near=frames.findIndex(f=>Math.abs(f.t-t)<0.02);
+    if(near>=0){sel=near;drawTrack();syncEditor();return;}
+    frames.push({t, scale:1, dx:0, dy:0, rotation:0});
+    frames.sort((a,b)=>a.t-b.t);
+    sel=frames.findIndex(f=>f.t===t);
+    drawTrack(); syncEditor();
+  }
+
+  function delKf(){
+    if(frames.length<=2) return;
+    frames.splice(sel,1);
+    sel=Math.max(0,sel-1);
+    drawTrack(); syncEditor();
+  }
+
+  function resetKf(){
+    frames=[{t:0,scale:1,dx:0,dy:0,rotation:0},{t:1,scale:1.2,dx:0,dy:0,rotation:0}];
+    sel=1; drawTrack(); syncEditor();
+  }
+
+  drawTrack(); syncEditor();
+
+  function apply(){
+    const payload={
+      preset,
+      intensity:Number(document.getElementById('intensity').value)/100,
+      duration:Number(document.getElementById('duration').value),
+      animation:anim,
+      effects:[...chosenFx],
+      effectIntensity:Number(document.getElementById('fxIntensity').value)/100,
+      keyframes: frames.map(f=>({time:f.t, scale:f.scale, dx:f.dx, dy:f.dy, rotation:f.rotation})),
+    };
+    if(window.MotionBridge&&window.MotionBridge.postMessage){MotionBridge.postMessage(JSON.stringify(payload));}
+    document.getElementById('saved').textContent='Applied ✓';
+    setTimeout(()=>document.getElementById('saved').textContent='',1500);
+  }
+</script>
+</body>
+</html>

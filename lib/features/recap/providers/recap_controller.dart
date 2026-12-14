@@ -123,6 +123,10 @@ class RecapController extends ChangeNotifier {
   bool autoRunning = false;
   String autoStage = '';
   String? originalSrtPath;
+  String? audioPath;
+  String? audioName;
+  int audioSize = 0;
+  double musicVolume = 0.35;
   String translateModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   String translateEngine = 'auto';
   String asrEngine = 'whisper';
@@ -269,6 +273,15 @@ class RecapController extends ChangeNotifier {
       translateProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0;
       notifyListeners();
     }
+  }
+
+  Future<void> pickAudioFile() async {
+    final PickedVideoFile? file = await _bridge.pickAudioFile();
+    if (file == null) return;
+    audioPath = file.path ?? file.uri;
+    audioName = file.name;
+    audioSize = file.size;
+    notifyListeners();
   }
 
   Future<void> pickVideo() async {
@@ -784,11 +797,81 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Applies a motion preset and text animation chosen in the HTML editor.
+  /// When true, the live preview drag/pinch/rotate edits camera motion.
+  bool motionTouchMode = false;
+
+  void setMotionTouchMode(bool value) {
+    motionTouchMode = value;
+    notifyListeners();
+  }
+
+  /// Live-view gesture: one finger pans, pinch scales, twist rotates.
+  void applyMotionGesture({
+    required double scale,
+    required double dx,
+    required double dy,
+    required double rotation,
+  }) {
+    motionCustom = true;
+    selectedMotionId = 'custom';
+    motionKeyframes = <MotionKeyframe>[
+      const MotionKeyframe(time: 0, scale: 1, dx: 0, dy: 0, rotation: 0),
+      MotionKeyframe(
+        time: 1,
+        scale: scale.clamp(0.6, 2.0),
+        dx: dx.clamp(-0.4, 0.4),
+        dy: dy.clamp(-0.4, 0.4),
+        rotation: rotation.clamp(-180.0, 180.0),
+      ),
+    ];
+    notifyListeners();
+  }
+
+  void applyMotionEffect({
+    required String presetId,
+    required double intensity,
+    required int durationMs,
+    String animation = '',
+    List<MotionKeyframe>? keyframes,
+    List<String>? effects,
+    double? effectIntensity,
+  }) {
+    final MotionPreset preset = motionPresets.firstWhere(
+      (MotionPreset item) => item.id == presetId,
+      orElse: () => motionPresets.first,
+    );
+    motionIntensity = intensity.clamp(0.2, 1.0);
+    motionDurationMs = durationMs.clamp(500, 8000);
+    if (keyframes != null && keyframes.length >= 2) {
+      selectedMotionId = 'custom';
+      motionKeyframes = keyframes;
+      motionCustom = true;
+    } else {
+      selectedMotionId = preset.id;
+      motionKeyframes = _scaleMotion(preset.keyframes, motionIntensity);
+      motionCustom = false;
+    }
+    if (effects != null) selectedEffectIds = effects.toSet();
+    if (effectIntensity != null) {
+      this.effectIntensity = effectIntensity.clamp(0.0, 1.0);
+    }
+    if (animation.isNotEmpty) subtitleAnimation = animation;
+    notice = 'Motion: ${motionCustom ? 'Custom' : preset.name} · '
+        '${(motionIntensity * 100).round()}%';
+    notifyListeners();
+  }
+
   void setMotionIntensity(double value) {
     motionIntensity = value.clamp(0.0, 1.0);
     if (!motionCustom) {
       motionKeyframes = _scaleMotion(selectedMotion.keyframes, motionIntensity);
     }
+    notifyListeners();
+  }
+
+  void setMusicVolume(double value) {
+    musicVolume = value.clamp(0.0, 1.0);
     notifyListeners();
   }
 
@@ -1367,7 +1450,7 @@ class RecapController extends ChangeNotifier {
       // Narration needs a script, and the stream muxer cannot mix it in, so a
       // narrated export always takes the transcode path.
       final bool wantNarration = narrationEnabled && selectedCues.isNotEmpty;
-      final bool copy = streamCopy && !wantNarration;
+      final bool copy = streamCopy && !wantNarration && audioPath == null;
       var fallbackNotice = '';
       if (streamCopy && !copy) {
         fallbackNotice =
@@ -1774,6 +1857,8 @@ class RecapController extends ChangeNotifier {
       watermark: watermark,
       narrationPath: narrationPath,
       narrationMs: narrationMs,
+      musicPath: audioPath,
+      musicVolume: musicVolume,
       fontAsset: font.asset,
       subtitlePosition: subtitlePosition,
       subtitleAlign: subtitleAlign,

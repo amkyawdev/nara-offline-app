@@ -285,6 +285,24 @@ class PlatformBridge {
     }
   }
 
+  Future<PickedVideoFile?> pickAudioFile() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickAudioFile');
+      if (raw == null) return null;
+      return PickedVideoFile(
+        name: '${raw['name'] ?? 'audio'}',
+        size: (raw['size'] as num?)?.toInt() ?? 0,
+        uri: raw['uri'] as String?,
+        path: raw['path'] as String?,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Opens the system picker for PNG/JPG/WEBP.
   ///
   /// The status explains an empty result: `ok`, `canceled`, `busy`,
