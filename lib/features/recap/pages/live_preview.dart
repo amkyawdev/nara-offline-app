@@ -369,6 +369,21 @@ class RecapLivePreviewState extends State<RecapLivePreview>
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    if (_isOverlayTarget) {
+      final ImageEditorController? editor = widget.overlayEditor;
+      if (editor != null) {
+        final bool wantText = widget.layoutTarget == 'template';
+        bool matchesTarget(OverlayItem item) => wantText
+            ? (item.kind == OverlayKind.textBox || item.introMs > 0)
+            : (item.kind != OverlayKind.textBox && item.introMs == 0);
+        final OverlayItem? current = editor.selected;
+        if (current == null || !matchesTarget(current)) {
+          final List<OverlayItem> candidates =
+              editor.overlays.where(matchesTarget).toList(growable: false);
+          if (candidates.isNotEmpty) editor.select(candidates.last.id);
+        }
+      }
+    }
     _gestureStart = details.focalPoint;
     _startX = _effectiveX(widget.layoutTarget);
     _startY = _effectiveY(widget.layoutTarget);
@@ -661,8 +676,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
                                     OverlayCanvas(
                                   controller: widget.overlayEditor!,
                                   interactive: _canvasTakesGestures,
-                                  showHandles:
-                                      _canvasTakesGestures || _isOverlayTarget,
+                                  showHandles: _canvasTakesGestures,
                                   positionMs:
                                       (_canvasTakesGestures || _isOverlayTarget)
                                           ? -1

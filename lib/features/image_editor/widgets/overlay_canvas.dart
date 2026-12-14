@@ -146,7 +146,12 @@ class _OverlayCanvasState extends State<OverlayCanvas> {
   void _update(ScaleUpdateDetails details, Size size) {
     final OverlayItem? item = _gestureItem;
     if (item == null || item.locked) return;
-    final Offset delta = details.localFocalPoint - _startFocal;
+    // The item rect is normalised, so the finger delta must be normalised too;
+    // using raw pixels threw the item far outside the frame on the first move.
+    final Offset delta = Offset(
+      (details.localFocalPoint.dx - _startFocal.dx) / size.width,
+      (details.localFocalPoint.dy - _startFocal.dy) / size.height,
+    );
 
     if (details.pointerCount >= 2) {
       final double scale = details.scale.clamp(0.2, 5.0);
@@ -168,7 +173,7 @@ class _OverlayCanvasState extends State<OverlayCanvas> {
     }
 
     if (_resizeCorner >= 0) {
-      final Rect rect = _resize(_startRect, delta, size, item.aspectLock, _resizeCorner);
+      final Rect rect = _resize(_startRect, delta, item.aspectLock, _resizeCorner);
       _apply(item, rect, _startRotation, size);
       return;
     }
@@ -181,13 +186,13 @@ class _OverlayCanvasState extends State<OverlayCanvas> {
     );
   }
 
-  Rect _resize(Rect start, Offset delta, Size size, bool lock, int corner) {
+  Rect _resize(Rect start, Offset delta, bool lock, int corner) {
     double x = start.left;
     double y = start.top;
     double w = start.width;
     double h = start.height;
-    final double dx = delta.dx / size.width;
-    final double dy = delta.dy / size.height;
+    final double dx = delta.dx;
+    final double dy = delta.dy;
     switch (corner) {
       case 0:
         x = start.left + dx;

@@ -22,12 +22,16 @@ class OverlayToolsPanel extends StatefulWidget {
     super.key,
     required this.controller,
     this.onIntroAdded,
+    this.onTargetChanged,
   });
 
   final ImageEditorController controller;
 
   /// Called after a template is added so the preview can jump to its start.
   final VoidCallback? onIntroAdded;
+
+  /// Selects which element the live-view drag/pinch moves.
+  final ValueChanged<String>? onTargetChanged;
 
   @override
   State<OverlayToolsPanel> createState() => OverlayToolsPanelState();
@@ -117,7 +121,8 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                     ],
                   ),
                   Text(
-                    'Live view ပေါ်မှာ ထိပြီး ရွှေ့/ချဲ့/လှည့်ပါ · နှစ်ချက်နှိပ် edit',
+                    'ရွှေ့/ချဲ့ရန် — အပေါ်က target မှာ Text cover / Logo ရွေးပြီး '
+                    'ဗီဒီယိုပေါ် ဆွဲပါ (Title/Watermark လိုပဲ) · နှစ်ချက်နှိပ် edit',
                     style: TextStyle(
                       fontFamily: l.isMyanmar ? kMyanmarFont : null,
                       fontSize: 9.5,
@@ -163,10 +168,13 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
             kind: OverlayKind.image,
             template: true,
           );
+          widget.onTargetChanged?.call('template');
           widget.onIntroAdded?.call();
         }),
-        _tool(p, Icons.workspaces_outline, 'Logo',
-            () => controller.importImages(kind: OverlayKind.logo)),
+        _tool(p, Icons.workspaces_outline, 'Logo', () async {
+          await controller.importImages(kind: OverlayKind.logo);
+          widget.onTargetChanged?.call('logo');
+        }),
         _tool(p, Icons.title_rounded, 'Text cover',
             () => _pickTemplate(context, p)),
       ],

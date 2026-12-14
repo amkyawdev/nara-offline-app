@@ -79,7 +79,6 @@ class ImageEditorController extends ChangeNotifier {
     OverlayKind kind = OverlayKind.image,
     bool template = false,
   }) async {
-    if (importing) return;
     importing = true;
     error = null;
     notice = null;
@@ -91,7 +90,10 @@ class ImageEditorController extends ChangeNotifier {
             const Duration(seconds: 60),
             onTimeout: () => const <PickedImage>[],
           );
-      if (picked.isEmpty) return;
+      if (picked.isEmpty) {
+        notice = 'ပုံ မရွေးရပါ — ပြန်စမ်းပါ';
+        return;
+      }
       final int stamp = DateTime.now().millisecondsSinceEpoch;
       final List<OverlayAsset> added = <OverlayAsset>[];
       for (int i = 0; i < picked.length; i++) {

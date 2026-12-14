@@ -308,7 +308,17 @@ class _RecapPageState extends State<RecapPage> {
           final bool on = _tool == tool.$1;
           return Expanded(
             child: InkWell(
-              onTap: () => setState(() => _tool = tool.$1),
+              onTap: () {
+                setState(() => _tool = tool.$1);
+                if (tool.$1 == 'overlay') {
+                  final ImageEditorController? editor = widget.overlayEditor;
+                  if (editor != null && editor.overlays.isNotEmpty) {
+                    final bool hasText = editor.overlays
+                        .any((OverlayItem item) => item.kind == OverlayKind.textBox);
+                    _setLayoutTarget(hasText ? 'template' : 'logo');
+                  }
+                }
+              },
               borderRadius: BorderRadius.circular(14),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
@@ -346,6 +356,23 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
+  /// Chooses which element the live-view drag/pinch moves. Overlays use the
+  /// exact same path as Title / Subtitles / Watermark.
+  void _setLayoutTarget(String value) {
+    c.setLayoutTarget(value);
+    final ImageEditorController? editor = widget.overlayEditor;
+    if (editor == null || (value != 'logo' && value != 'template')) return;
+    final bool wantText = value == 'template';
+    bool matchesTarget(OverlayItem item) => wantText
+        ? (item.kind == OverlayKind.textBox || item.introMs > 0)
+        : (item.kind != OverlayKind.textBox && item.introMs == 0);
+    final OverlayItem? current = editor.selected;
+    if (current != null && matchesTarget(current)) return;
+    final List<OverlayItem> candidates =
+        editor.overlays.where(matchesTarget).toList(growable: false);
+    if (candidates.isNotEmpty) editor.select(candidates.last.id);
+  }
+
   List<Widget> _activePanel(NaraPalette p, L10n l) {
     switch (_tool) {
       case 'overlay':
@@ -358,6 +385,7 @@ class _RecapPageState extends State<RecapPage> {
             key: _overlayKey,
             controller: editor,
             onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+            onTargetChanged: _setLayoutTarget,
           ),
         ];
       case 'scenes':
@@ -453,26 +481,7 @@ class _RecapPageState extends State<RecapPage> {
             layoutTarget: c.layoutTarget,
             onLayout: (String element, double? x, double? y, double? scale) =>
                 c.setLayout(element, x: x, y: y, scale: scale),
-            onLayoutTarget: (String value) {
-              c.setLayoutTarget(value);
-              if (value == 'logo' || value == 'template') {
-                final ImageEditorController? editor = widget.overlayEditor;
-                if (editor == null) return;
-                final bool wantText = value == 'template';
-                final OverlayItem? current = editor.selected;
-                final bool matches =
-                    current != null && (current.kind == OverlayKind.textBox) == wantText;
-                if (!matches) {
-                  final List<OverlayItem> candidates = editor.overlays
-                      .where((OverlayItem item) =>
-                          (item.kind == OverlayKind.textBox) == wantText)
-                      .toList(growable: false);
-                  if (candidates.isNotEmpty) {
-                    editor.select(candidates.last.id);
-                  }
-                }
-              }
-            },
+            onLayoutTarget: _setLayoutTarget,
             onOverlayLayout: (double cx, double cy, double w, double h) {
               widget.overlayEditor?.updateSelected((OverlayItem item) {
                 final double width = w.clamp(0.05, 1.0);
@@ -488,7 +497,7 @@ class _RecapPageState extends State<RecapPage> {
             onOverlayReset: widget.overlayEditor?.snapSelected,
             onPosition: c.setCurrentPosition,
             overlayEditor: widget.overlayEditor,
-            overlayInteractive: _tool == 'overlay',
+            overlayInteractive: false,
             onOverlayEdit: (OverlayItem item) {
               widget.overlayEditor?.select(item.id);
               _overlayKey.currentState?.openEditor();
