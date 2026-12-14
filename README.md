@@ -44,6 +44,14 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Overlay targets match Title/Watermark (2.2.9)
+- Choosing **Logo** or **Text cover** in the live-view target dropdown now uses
+  the exact same system as Title / Subtitles / Watermark: drag anywhere on the
+  video to move it, pinch to resize, handles stay visible, and the Reset button
+  re-centres it.
+- Intro cards stay visible while they are the active target, so they no longer
+  vanish when you touch or move them.
+
 ### Google Sign-In (2.2.7)
 - `google_sign_in` 7 needs a **Web OAuth client ID** on Android. The app now
   tries the lightweight (no server ID) flow first and only falls back to the

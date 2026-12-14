@@ -88,7 +88,7 @@ class ImageEditorController extends ChangeNotifier {
       final List<PickedImage> picked = await _bridge
           .pickImages()
           .timeout(
-            const Duration(minutes: 3),
+            const Duration(seconds: 60),
             onTimeout: () => const <PickedImage>[],
           );
       if (picked.isEmpty) return;

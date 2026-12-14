@@ -301,6 +301,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     }
     _hideTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
+      if (widget.overlayInteractive) return;
       if (_controller?.value.isPlaying ?? false) {
         setState(() => _controlsVisible = false);
       }
@@ -406,48 +407,13 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     video.pause();
   }
 
-  void _togglePlay() {
-    final VideoPlayerController? video = _controller;
-    if (video == null || !video.value.isInitialized) return;
-    if (video.value.isPlaying) {
-      video.pause();
-    } else {
-      video.play();
-    }
-  }
+  bool get _isOverlayTarget =>
+      widget.layoutTarget == 'logo' || widget.layoutTarget == 'template';
 
-  /// Small play/pause badge so the video can run while overlays are edited.
-  Widget _playBadge(NaraPalette p) {
-    final VideoPlayerController? video = _controller;
-    if (video == null) return const SizedBox.shrink();
-    return ValueListenableBuilder<VideoPlayerValue>(
-      valueListenable: video,
-      builder: (BuildContext context, VideoPlayerValue value, Widget? _) {
-        return Positioned(
-          right: 8,
-          bottom: 8,
-          child: Material(
-            color: Colors.black.withValues(alpha: 0.55),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: _togglePlay,
-              child: Padding(
-                padding: const EdgeInsets.all(7),
-                child: Icon(
-                  value.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  size: 20,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  /// Direct item gestures are only used when the dropdown is not targeting an
+  /// overlay; otherwise the whole video behaves like Title/Watermark.
+  bool get _canvasTakesGestures => widget.overlayInteractive && !_isOverlayTarget;
+
 
   String _time(Duration value) {
     final int minutes = value.inMinutes;
@@ -659,12 +625,10 @@ class RecapLivePreviewState extends State<RecapLivePreview>
                       final double h = box.maxHeight;
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: widget.overlayInteractive
-                            ? null
-                            : _toggleControls,
+                        onTap: _canvasTakesGestures ? null : _toggleControls,
                         onScaleStart:
-                            widget.overlayInteractive ? null : _onScaleStart,
-                        onScaleUpdate: widget.overlayInteractive
+                            _canvasTakesGestures ? null : _onScaleStart,
+                        onScaleUpdate: _canvasTakesGestures
                             ? null
                             : (ScaleUpdateDetails details) =>
                                 _onScaleUpdate(details, w, h),
@@ -696,17 +660,19 @@ class RecapLivePreviewState extends State<RecapLivePreview>
                                 builder: (BuildContext context, Widget? _) =>
                                     OverlayCanvas(
                                   controller: widget.overlayEditor!,
-                                  interactive: widget.overlayInteractive,
-                                  showHandles: widget.overlayInteractive,
-                                  positionMs: widget.overlayInteractive
-                                      ? -1
-                                      : c.value.position.inMilliseconds,
+                                  interactive: _canvasTakesGestures,
+                                  showHandles:
+                                      _canvasTakesGestures || _isOverlayTarget,
+                                  positionMs:
+                                      (_canvasTakesGestures || _isOverlayTarget)
+                                          ? -1
+                                          : c.value.position.inMilliseconds,
                                   onEditRequested: widget.onOverlayEdit,
                                   onLayerMenu: widget.onOverlayLayerMenu,
                                 ),
                               ),
                             IgnorePointer(child: _overlay(p, l, w, h)),
-                            if (!widget.overlayInteractive) _controls(p, l),
+                            _controls(p, l),
                           ],
                         ),
                       );
@@ -714,7 +680,6 @@ class RecapLivePreviewState extends State<RecapLivePreview>
                   ),
                 ),
               ),
-            if (widget.overlayInteractive) _playBadge(p),
           ],
         ),
       ),

@@ -258,9 +258,9 @@ class _OverlayCanvasState extends State<OverlayCanvas> {
             items: widget.controller.overlays,
             images: _images,
             selectedId:
-                widget.interactive ? widget.controller.selectedId : null,
+                widget.showHandles ? widget.controller.selectedId : null,
             safeArea: widget.safeArea && widget.controller.safeArea,
-            showHandles: widget.interactive && widget.showHandles,
+            showHandles: widget.showHandles,
             positionMs: widget.positionMs,
           ),
         );
