@@ -36,6 +36,9 @@ allowance is:
 - **Embedded subtitles / on-device ASR:** 5 per day, payment-approved accounts only
 - **Payment-approved accounts:** unlimited TTS, Voice Clone and Recap usage
 
+The free trial lasts **1 month (30 days)** from activation. Registrations are
+approved automatically by the bot; the admin only handles payments.
+
 A new admin approval code issues a new license and resets the free allowance.
 
 - **App name:** Zero Recap Offline App
@@ -146,10 +149,11 @@ movie's live view (no extra menu tab):
 - ModelScope `DeepSeek-V4.1-Flash` writes the script (`enable_thinking: false`),
   Groq `gpt-oss-120b` is the fallback. Long transcripts are summarised in
   chunks before the final script so long movies still fit the context.
-- **Paid users and the admin only.** Daily limits follow the plan:
-  `1m` → 5, `3m` → 10, `6m` → 15 (Auto Script and Translate each). Admin has
-  no limit. The worker returns `403 payment_required` for unpaid or expired
-  accounts, and the app disables both cards with a lock hint.
+- **Paid users and the admin only.** Daily limits follow the approved payment
+  amount: 3,000 → 5, 5,000 → 10, 25,000 → 15 (Auto Script and Translate each).
+  Admin has no limit. The worker returns `403 payment_required` for unpaid or
+  expired accounts, and the app disables both cards with a lock hint.
+- Image editor and watermark are paid-only; paid users can use them freely.
 
 ### Groq Whisper + ModelScope translation (2.3)
 - ASR: **Burmese** (freococo, offline), **Whisper** (Tiny, offline),
@@ -269,8 +273,15 @@ stores `expiry_date` locally and refuses to open after it passes, even offline.
 The daily cron marks expired subscriptions, sends a Telegram warning three days
 before expiry, and the app also shows an in-app expiry dialog.
 
-Admin commands: `/payments`, `/payapprove USER_ID plan [amount]`,
-`/payreject USER_ID`, `/expiry USER_ID`.
+Admin commands: `/payments`, `/payapprove USER_ID plan AMOUNT` (the amount is
+required), `/payreject USER_ID`, `/expiry USER_ID`, `/free` (trial list) and
+`/paid` (payment list). The approved amount sets the daily Auto Script /
+Translate limit: **3,000 → 5 · 5,000 → 10 · 25,000 → 15** (custom amounts use
+the highest tier they reach). Admins are unlimited.
+
+`/free` lists trial users (No · Gmail · start · expiry · active/offline) and
+`/paid` lists payment users (No · Gmail · start · expiry · amount ·
+active/offline).
 
 ## Features
 
@@ -505,6 +516,8 @@ Action commands open a user list first. Select a user by typing `user 1`,
 |---|---|
 | `/start`, `/help` | Bot help and command list |
 | `/users [status]` | Recent users with `USER_ID` |
+| `/free` | Trial users: No · Gmail · start · expiry · active/offline |
+| `/paid` | Payment users: No · Gmail · start · expiry · amount · status |
 | `/pending` | Pending registrations |
 | `/approve` | Show user list → `user 1` → approve + code |
 | `/reject` | Show user list → `user 1` → reject |

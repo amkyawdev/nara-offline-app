@@ -379,6 +379,14 @@ class _RecapPageState extends State<RecapPage> {
   List<Widget> _activePanel(NaraPalette p, L10n l) {
     switch (_tool) {
       case 'overlay':
+        if (!(widget.activation.isPaymentApproved || widget.activation.isAdmin)) {
+          return <Widget>[
+            _emptyHint(
+              p,
+              'Image editor ကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည်။ Admin ကို ဆက်သွယ်ပါ။',
+            ),
+          ];
+        }
         final ImageEditorController? editor = widget.overlayEditor;
         if (editor == null) {
           return <Widget>[_emptyHint(p, 'Image editor မရနိုင်ပါ။')];

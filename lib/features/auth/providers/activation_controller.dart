@@ -151,7 +151,7 @@ class ActivationController extends ChangeNotifier {
         _paymentStatus = stored.paymentStatus;
         _trialExpired = true;
         _stage = ActivationStage.inactive;
-        _error = '၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ '
+        _error = '၁ လ အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ '
             'ဆက်လက်အသုံးပြုရန် Payment လုပ်ပါ။';
         unawaited(_checkRevoked(stored));
         notifyListeners();
@@ -219,7 +219,7 @@ class ActivationController extends ChangeNotifier {
       _stage = ActivationStage.inactive;
       _trialExpired = result.trialExpired;
       _error = result.trialExpired
-          ? '၃ ရက် အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ Payment လုပ်ပါ။'
+          ? '၁ လ အခမဲ့ အသုံးပြုခွင့် ကုန်ဆုံးပါပြီ။ Payment လုပ်ပါ။'
           : 'သက်တမ်း ကုန်ဆုံးပါပြီ။ Admin ကို ဆက်သွယ်ပြီး သက်တမ်း တိုးပါ။';
       notifyListeners();
       return;

@@ -39,7 +39,7 @@ const TRANSLATE_MODELS = new Set([
 const MAX_CODE_MINUTES = 24 * 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TRIAL_DAYS = 3;
+const TRIAL_DAYS = 30;
 const ADMIN_EMAILS = new Set(['aungthuyrainat449@gmail.com']);
 const EXPIRY_WARNING_DAYS = 3;
 
@@ -72,6 +72,8 @@ const ADMIN_COMMANDS = [
   ['stats', 'စာရင်း အနှစ်ချုပ်'],
   ['logs', 'နောက်ဆုံး logs'],
   ['payments', 'ငွေပေးချေမှု စောင့်ဆိုင်းနေသူများ'],
+  ['free', 'Free/Trial user စာရင်း (No · Gmail · start · expiry · active)'],
+  ['paid', 'Payment user စာရင်း (No · Gmail · start · expiry · amount)'],
   ['payapprove', 'ငွေပေးချေမှု Approve — /payapprove USER_ID plan [amount]'],
   ['payreject', 'ငွေပေးချေမှု Reject — /payreject USER_ID'],
   ['expiry', 'သက်တမ်း ကြည့်ရန် — /expiry USER_ID'],
@@ -1606,6 +1608,12 @@ async function handleTelegram(request, env, url) {
     case 'payments':
       await sendMessage(env, chatId, await paymentsText(env));
       return json({ ok: true });
+    case 'free':
+      await sendMessage(env, chatId, await freeUsersText(env));
+      return json({ ok: true });
+    case 'paid':
+      await sendMessage(env, chatId, await paidUsersText(env));
+      return json({ ok: true });
     case 'payapprove':
       return adminPayApprove(env, chatId, args[0], args[1], args[2]);
     case 'payreject':
@@ -2316,7 +2324,7 @@ async function adminPayRejectCallback(env, query, ident) {
 }
 
 async function adminPayApprove(env, chatId, ident, plan, amount) {
-  if (!ident || !plan) {
+  if (!ident || !plan || !amount) {
     await sendMessage(env, chatId, usageText('payapprove'));
     return json({ ok: true });
   }
@@ -2490,6 +2498,59 @@ async function paymentsText(env) {
     );
   });
   return ['💳 <b>ငွေပေးချေမှု စောင့်ဆိုင်းနေသူများ</b>', '', ...lines].join('\n');
+}
+
+async function freeUsersText(env) {
+  const rows = await dbOf(env).prepare(
+    `SELECT rowid AS user_id, email, created_at, used_at, trial_expires
+       FROM registrations
+      WHERE (payment_status IS NULL OR payment_status != 'approved')
+      ORDER BY created_at DESC
+      LIMIT 50`,
+  ).all();
+  const list = rows.results || [];
+  if (list.length === 0) return '🆓 Free/Trial user မရှိပါ။';
+  const now = Date.now();
+  const lines = list.map((row, index) => {
+    const start = Number(row.used_at || row.created_at || 0);
+    const expiry = row.trial_expires ? Number(row.trial_expires) : null;
+    const active = expiry === null || expiry > now;
+    return (
+      `${index + 1}. 📧 ${escapeHtml(row.email)}\n` +
+      `   start: ${start ? shortDate(start) : '—'} · ` +
+      `expiry: ${expiry ? shortDate(expiry) : '—'} · ` +
+      `${active ? '🟢 active' : '🔴 offline'}`
+    );
+  });
+  return [`🆓 <b>Free/Trial users</b> (${list.length})`, '', ...lines].join('\n');
+}
+
+async function paidUsersText(env) {
+  const rows = await dbOf(env).prepare(
+    `SELECT rowid AS user_id, email, plan, amount, start_date, expiry_date,
+            payment_status, subscription_status
+       FROM registrations
+      WHERE payment_status = 'approved'
+      ORDER BY expiry_date DESC
+      LIMIT 50`,
+  ).all();
+  const list = rows.results || [];
+  if (list.length === 0) return '💳 Payment user မရှိပါ။';
+  const now = Date.now();
+  const lines = list.map((row, index) => {
+    const start = row.start_date ? Number(row.start_date) : null;
+    const expiry = row.expiry_date ? Number(row.expiry_date) : null;
+    const active = expiry === null || expiry > now;
+    const amount = row.amount == null ? '—' : `${formatAmount(row.amount)} Ks`;
+    return (
+      `${index + 1}. 📧 ${escapeHtml(row.email)}` +
+      (isAdminEmail(row.email) ? ' 👑' : '') +
+      `\n   start: ${start ? shortDate(start) : '—'} · ` +
+      `expiry: ${expiry ? shortDate(expiry) : '—'} · 💰 ${amount} · ` +
+      `${active ? '🟢 active' : '🔴 offline'}`
+    );
+  });
+  return [`💳 <b>Payment users</b> (${list.length})`, '', ...lines].join('\n');
 }
 
 async function expireSubscriptions(env) {
@@ -2972,7 +3033,7 @@ function usageText(command) {
       block: '/block USER_ID',
       unblock: '/unblock USER_ID',
       reset: '/reset USER_ID',
-      payapprove: '/payapprove USER_ID plan [amount]',
+      payapprove: '/payapprove USER_ID plan AMOUNT  (ဥပမာ /payapprove 12 1m 3000)',
       payreject: '/payreject USER_ID',
       expiry: '/expiry USER_ID',
       delete: '/delete USER_ID (သို့) /delete email',
@@ -3268,8 +3329,20 @@ function isAdminEmail(email) {
   return ADMIN_EMAILS.has(normaliseEmail(email));
 }
 
-// Paid plans raise the daily Auto Script / Translate allowance.
-const PLAN_DAILY_LIMITS = { '1m': 5, '3m': 10, '6m': 15 };
+// The approved payment amount sets the daily Auto Script / Translate limit.
+const AMOUNT_DAILY_LIMITS = [
+  { min: 25000, limit: 15 },
+  { min: 5000, limit: 10 },
+  { min: 0, limit: 5 },
+];
+
+function dailyLimitForAmount(amount) {
+  const value = Number(amount) || 0;
+  for (const tier of AMOUNT_DAILY_LIMITS) {
+    if (value >= tier.min) return tier.limit;
+  }
+  return 5;
+}
 
 function paidAccess(row) {
   if (!row) return { ok: false, admin: false, limit: 0 };
@@ -3278,7 +3351,11 @@ function paidAccess(row) {
   const paid = String(row.payment_status || '') === 'approved';
   const expiry = row.expiry_date == null ? null : Number(row.expiry_date);
   const active = expiry == null || expiry > Date.now();
-  return { ok: paid && active, admin: false, limit: PLAN_DAILY_LIMITS[row.plan] || 5 };
+  return {
+    ok: paid && active,
+    admin: false,
+    limit: dailyLimitForAmount(row.amount),
+  };
 }
 
 function normaliseEmail(email) {

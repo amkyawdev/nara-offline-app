@@ -72,12 +72,14 @@ const ADMIN = '7471069920';
       geminiTranslated.length === 1 && geminiTranslated[0] === 'မင်္ဂလာပါ',
       JSON.stringify(geminiTranslated));
 
-    const paid1m = paidAccess({ email: 'user@example.com', plan: '1m', payment_status: 'approved', expiry_date: Date.now() + 86400000 });
-    const paid3m = paidAccess({ email: 'user@example.com', plan: '3m', payment_status: 'approved', expiry_date: Date.now() + 86400000 });
-    const paid6m = paidAccess({ email: 'user@example.com', plan: '6m', payment_status: 'approved', expiry_date: Date.now() + 86400000 });
-    check('paid plans raise the daily limit 5/10/15',
-      paid1m.ok && paid1m.limit === 5 && paid3m.limit === 10 && paid6m.limit === 15,
-      `${paid1m.limit}/${paid3m.limit}/${paid6m.limit}`);
+    const paid1m = paidAccess({ email: 'user@example.com', amount: 3000, payment_status: 'approved', expiry_date: Date.now() + 86400000 });
+    const paid3m = paidAccess({ email: 'user@example.com', amount: 5000, payment_status: 'approved', expiry_date: Date.now() + 86400000 });
+    const paid6m = paidAccess({ email: 'user@example.com', amount: 25000, payment_status: 'approved', expiry_date: Date.now() + 86400000 });
+    const paidCustom = paidAccess({ email: 'user@example.com', amount: 12000, payment_status: 'approved', expiry_date: Date.now() + 86400000 });
+    check('payment amount sets the daily limit 5/10/15',
+      paid1m.ok && paid1m.limit === 5 && paid3m.limit === 10 && paid6m.limit === 15 &&
+        paidCustom.limit === 10,
+      `${paid1m.limit}/${paid3m.limit}/${paid6m.limit}/${paidCustom.limit}`);
     const unpaid = paidAccess({ email: 'user@example.com', plan: '1m', payment_status: 'pending', expiry_date: null });
     check('unpaid users are blocked', unpaid.ok === false, JSON.stringify(unpaid));
     const expired = paidAccess({ email: 'user@example.com', plan: '1m', payment_status: 'approved', expiry_date: Date.now() - 1000 });
@@ -756,6 +758,14 @@ try {
     'SELECT payment_status, plan, expiry_date, start_date, subscription_status FROM registrations WHERE rowid = ?',
   ).bind(secondUserId).first();
   const expectedExpiry = Date.now() + 30 * 86400000;
+  reply = await adminCommand('/paid');
+  check('/paid lists approved payment users',
+    reply.includes('second.person.2026@outlook.com') && reply.includes('active'),
+    reply.slice(0, 140));
+  reply = await adminCommand('/free');
+  check('/free lists trial users',
+    reply.includes('Free/Trial'), reply.slice(0, 120));
+
   check('payment approve sets a 30-day expiry from approval',
     paymentRow?.payment_status === 'approved' &&
       paymentRow?.plan === '1m' &&
