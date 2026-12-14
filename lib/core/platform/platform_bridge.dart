@@ -73,6 +73,13 @@ class PickedImage {
   final int size;
 }
 
+class PickImagesResult {
+  const PickImagesResult({required this.images, required this.status});
+
+  final List<PickedImage> images;
+  final String status;
+}
+
 class PlatformBridge {
   const PlatformBridge();
 
@@ -278,13 +285,20 @@ class PlatformBridge {
     }
   }
 
-  /// Opens the system picker for PNG/JPG/WEBP; returns every chosen image.
-  Future<List<PickedImage>> pickImages() async {
+  /// Opens the system picker for PNG/JPG/WEBP.
+  ///
+  /// The status explains an empty result: `ok`, `canceled`, `busy`,
+  /// `copy_failed`, `no_picker`, `timeout` or `error:<message>`.
+  Future<PickImagesResult> pickImages() async {
     try {
-      final List<Object?>? raw =
-          await _channel.invokeListMethod<Object?>('pickImages');
-      if (raw == null) return const <PickedImage>[];
-      return raw
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickImages');
+      if (raw == null) {
+        return const PickImagesResult(images: <PickedImage>[], status: 'null');
+      }
+      final List<Object?> list =
+          (raw['images'] as List<Object?>?) ?? const <Object?>[];
+      final List<PickedImage> images = list
           .whereType<Map<Object?, Object?>>()
           .map((Map<Object?, Object?> map) => PickedImage(
                 name: '${map['name'] ?? 'image'}',
@@ -293,10 +307,20 @@ class PlatformBridge {
               ))
           .where((PickedImage image) => image.path.isNotEmpty)
           .toList(growable: false);
+      return PickImagesResult(
+        images: images,
+        status: '${raw['status'] ?? (images.isEmpty ? 'empty' : 'ok')}',
+      );
     } on PlatformException catch (error) {
-      throw StateError('image picker: ${error.message ?? error.code}');
+      return PickImagesResult(
+        images: const <PickedImage>[],
+        status: 'error:${error.message ?? error.code}',
+      );
     } on MissingPluginException {
-      throw StateError('image picker is not available in this build');
+      return const PickImagesResult(
+        images: <PickedImage>[],
+        status: 'missing_plugin',
+      );
     }
   }
 

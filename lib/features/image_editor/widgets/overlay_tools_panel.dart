@@ -617,8 +617,10 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                     current.kind == OverlayKind.textBox
                         ? 'TEXT COVER'
                         : current.kind == OverlayKind.logo
-                            ? 'LOGO EDITOR'
-                            : 'IMAGE EDITOR',
+                            ? 'LOGO FRAME'
+                            : current.introMs > 0
+                                ? 'TEMPLATE'
+                                : 'IMAGE',
                     style: TextStyle(
                       fontSize: 11,
                       letterSpacing: 1.2,
@@ -629,6 +631,8 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                   const SizedBox(height: 8),
                   if (current.kind == OverlayKind.textBox)
                     ..._textControls(current, p)
+                  else if (current.kind == OverlayKind.logo)
+                    ..._logoControls(current, p)
                   else
                     ..._imageControls(current, p),
                   const SizedBox(height: 10),
@@ -717,10 +721,10 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     ];
   }
 
-  List<Widget> _imageControls(OverlayItem item, NaraPalette p) {
+  List<Widget> _logoControls(OverlayItem item, NaraPalette p) {
     return <Widget>[
       Text(
-        'Logo Design',
+        'Logo Frame (${OverlayMask.values.length})',
         style: TextStyle(fontSize: 10, color: p.muted),
       ),
       const SizedBox(height: 6),
@@ -741,6 +745,25 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
         ],
       ),
       const SizedBox(height: 6),
+      ..._imageControls(item, p),
+    ];
+  }
+
+  List<Widget> _imageControls(OverlayItem item, NaraPalette p) {
+    return <Widget>[
+      if (item.introMs > 0) ...<Widget>[
+        _slider(
+          p,
+          'Intro (sec)',
+          item.introMs / 1000,
+          0,
+          6,
+          (double value) => controller.updateSelected(
+            (OverlayItem current) =>
+                current.copyWith(introMs: (value * 1000).round()),
+          ),
+        ),
+      ],
       Wrap(
         spacing: 6,
         children: <Widget>[

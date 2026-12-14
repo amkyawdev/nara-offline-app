@@ -97,14 +97,16 @@ class ImageEditorController extends ChangeNotifier {
     notice = null;
     notifyListeners();
     try {
-      final List<PickedImage> picked = await _bridge
-          .pickImages()
-          .timeout(
-            const Duration(seconds: 60),
-            onTimeout: () => const <PickedImage>[],
+      final PickImagesResult result = await _bridge.pickImages().timeout(
+            const Duration(minutes: 10),
+            onTimeout: () => const PickImagesResult(
+              images: <PickedImage>[],
+              status: 'timeout',
+            ),
           );
+      final List<PickedImage> picked = result.images;
       if (picked.isEmpty) {
-        notice = 'ပုံ မရွေးရပါ — ပြန်စမ်းပါ';
+        notice = 'ပုံ မရပါ (${result.status})';
         return false;
       }
       final int stamp = DateTime.now().millisecondsSinceEpoch;
@@ -380,8 +382,13 @@ class ImageEditorController extends ChangeNotifier {
   /// Replaces the selected image/logo with a new upload.
   Future<void> updateSelectedImage() async {
     if (selected == null) return;
-    final List<PickedImage> picked = await _bridge.pickImages();
-    if (picked.isEmpty) return;
+    final PickImagesResult result = await _bridge.pickImages();
+    final List<PickedImage> picked = result.images;
+    if (picked.isEmpty) {
+      notice = 'ပုံ မရပါ (${result.status})';
+      notifyListeners();
+      return;
+    }
     final String path = picked.first.path;
     updateSelected((OverlayItem item) => item.copyWith(path: path));
     library = <OverlayAsset>[
@@ -401,8 +408,13 @@ class ImageEditorController extends ChangeNotifier {
 
   /// Replaces a library file, updating every overlay that uses it.
   Future<void> replaceAsset(OverlayAsset asset) async {
-    final List<PickedImage> picked = await _bridge.pickImages();
-    if (picked.isEmpty) return;
+    final PickImagesResult result = await _bridge.pickImages();
+    final List<PickedImage> picked = result.images;
+    if (picked.isEmpty) {
+      notice = 'ပုံ မရပါ (${result.status})';
+      notifyListeners();
+      return;
+    }
     final String oldPath = asset.path;
     final String newPath = picked.first.path;
     library = library

@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
+import androidx.activity.result.ActivityResultLauncher
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
@@ -23,7 +24,10 @@ import java.io.FileOutputStream
  * a stable device id, the activation license, app preferences, the admin link
  * and the optional storage permission prompt.
  */
-class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallHandler {
+class PlatformBridge(
+    private val activity: Activity,
+    private val imagePicker: ActivityResultLauncher<String>? = null,
+) : MethodChannel.MethodCallHandler {
 
     private val context: Context = activity
     private val prefs = context.getSharedPreferences("nara_activation", Context.MODE_PRIVATE)
@@ -233,22 +237,82 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
 
     private fun pickImages(result: MethodChannel.Result) {
         if (pendingImagesResult != null) {
-            result.error("busy", "A file picker is already open", null)
+            result.success(pickResult("busy", emptyList()))
+            return
+        }
+        val launcher = imagePicker
+        if (launcher == null) {
+            result.success(pickResult("no_picker", emptyList()))
             return
         }
         pendingImagesResult = result
         try {
-            // GET_CONTENT is the most compatible picker across OEMs.
-            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "image/*"
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            }
-            activity.startActivityForResult(intent, IMAGE_REQUEST_CODE)
+            launcher.launch("image/*")
         } catch (error: Exception) {
             pendingImagesResult = null
-            result.error("picker_failed", error.message, null)
+            result.success(pickResult("error:${error.message}", emptyList()))
         }
+    }
+
+    private fun pickResult(
+        status: String,
+        images: List<Map<String, Any?>>,
+    ): Map<String, Any?> = mapOf("status" to status, "images" to images)
+
+    /** Called by the Activity Result API once the user has chosen images. */
+    fun onImagesPicked(uris: List<Uri>) {
+        val result = pendingImagesResult ?: return
+        pendingImagesResult = null
+        if (uris.isEmpty()) {
+            result.success(pickResult("canceled", emptyList()))
+            return
+        }
+        copyImages(uris, result)
+    }
+
+    private fun copyImages(uris: List<Uri>, result: MethodChannel.Result) {
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            val dir = File(context.filesDir, "overlay_editor/library").apply { mkdirs() }
+            val copied = mutableListOf<Map<String, Any?>>()
+            for (uri in uris) {
+                try {
+                    val name = displayName(uri) ?: "image"
+                    val extension = name.substringAfterLast('.', "")
+                        .takeIf { it.length in 2..5 }
+                        ?: when (context.contentResolver.getType(uri)) {
+                            "image/png" -> "png"
+                            "image/webp" -> "webp"
+                            else -> "jpg"
+                        }
+                    val target = File(
+                        dir,
+                        "img-${System.currentTimeMillis()}-${copied.size}.$extension",
+                    )
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { output ->
+                            input.copyTo(output, 1 shl 20)
+                        }
+                    } ?: continue
+                    copied.add(
+                        mapOf(
+                            "name" to name,
+                            "path" to target.absolutePath,
+                            "size" to target.length(),
+                        ),
+                    )
+                } catch (_: Exception) {
+                    // Skip an unreadable pick; the rest still import.
+                }
+            }
+            main.post {
+                if (copied.isEmpty()) {
+                    result.success(pickResult("copy_failed", emptyList()))
+                } else {
+                    result.success(pickResult("ok", copied))
+                }
+            }
+        }.start()
     }
 
     private fun quotaKey(identity: String): String =
@@ -296,75 +360,6 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 )
             } catch (error: Exception) {
                 result.error("read_failed", error.message, null)
-            }
-            return true
-        }
-        if (requestCode == IMAGE_REQUEST_CODE) {
-            val result = pendingImagesResult ?: return true
-            pendingImagesResult = null
-            if (resultCode != Activity.RESULT_OK) {
-                result.success(emptyList<Any>())
-                return true
-            }
-            val uris = mutableListOf<Uri>()
-            val clip = data?.clipData
-            val single = data?.data
-            if (clip != null) {
-                for (index in 0 until clip.itemCount) {
-                    clip.getItemAt(index)?.uri?.let { uris.add(it) }
-                }
-            } else if (single != null) {
-                uris.add(single)
-            }
-            if (uris.isEmpty()) {
-                result.success(emptyList<Any>())
-                return true
-            }
-            val main = Handler(Looper.getMainLooper())
-            Thread {
-                val dir = File(context.filesDir, "overlay_editor/library").apply { mkdirs() }
-                val copied = mutableListOf<Map<String, Any?>>()
-                for (uri in uris) {
-                    try {
-                        val name = displayName(uri) ?: "image"
-                        val extension = name.substringAfterLast('.', "")
-                            .takeIf { it.length in 2..5 }
-                            ?: when (context.contentResolver.getType(uri)) {
-                                "image/png" -> "png"
-                                "image/webp" -> "webp"
-                                else -> "jpg"
-                            }
-                        val target = File(
-                            dir,
-                            "img-${System.currentTimeMillis()}-${copied.size}.$extension",
-                        )
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(target).use { output ->
-                                input.copyTo(output, 1 shl 20)
-                            }
-                        } ?: continue
-                        copied.add(
-                            mapOf(
-                                "name" to name,
-                                "path" to target.absolutePath,
-                                "size" to target.length(),
-                            ),
-                        )
-                    } catch (_: Exception) {
-                        // Skip an unreadable pick; the rest still import.
-                    }
-                }
-                main.post {
-                    if (copied.isEmpty()) {
-                        result.error(
-                            "copy_failed",
-                            "Selected image could not be read",
-                            null,
-                        )
-                    } else {
-                        result.success(copied)
-                    }
-                }
             }
             return true
         }
@@ -546,7 +541,6 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val FILE_REQUEST_CODE = 4402
         const val WAV_REQUEST_CODE = 4403
         const val VIDEO_REQUEST_CODE = 4404
-        const val IMAGE_REQUEST_CODE = 4405
         const val MAX_IMPORT_CHARS = 200_000
     }
 }
