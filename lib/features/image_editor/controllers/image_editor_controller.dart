@@ -131,9 +131,13 @@ class ImageEditorController extends ChangeNotifier {
       case OverlayTemplate.rounded:
         return base.copyWith(corner: 0.18);
       case OverlayTemplate.square:
-        return base.copyWith(corner: 0);
+        return base.copyWith(corner: 0, fillColor: 0xF226263A);
       case OverlayTemplate.pill:
-        return base.copyWith(corner: 0.5, h: 0.12);
+        return base.copyWith(
+          corner: 0.5,
+          h: 0.12,
+          fillColor: 0xF20E3B3A,
+        );
       case OverlayTemplate.gradient:
         return base.copyWith(corner: 0.22);
       case OverlayTemplate.glass:
@@ -142,6 +146,20 @@ class ImageEditorController extends ChangeNotifier {
           fillColor: 0x40FFFFFF,
           borderColor: 0x80FFFFFF,
           borderWidth: 0.002,
+        );
+      case OverlayTemplate.outline:
+        return base.copyWith(
+          corner: 0.18,
+          fillColor: 0x00000000,
+          borderColor: 0xFFFFFFFF,
+          borderWidth: 0.007,
+        );
+      case OverlayTemplate.neon:
+        return base.copyWith(
+          corner: 0.22,
+          fillColor: 0xCC0B0B1A,
+          borderColor: 0xFF00E5FF,
+          borderWidth: 0.007,
         );
     }
   }

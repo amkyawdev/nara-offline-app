@@ -11,9 +11,9 @@ import 'package:flutter/foundation.dart';
 
 enum OverlayKind { textBox, image, logo }
 
-enum OverlayTemplate { rounded, square, pill, gradient, glass }
+enum OverlayTemplate { rounded, square, pill, gradient, glass, outline, neon }
 
-enum OverlayMask { circle, heart, rounded, square }
+enum OverlayMask { circle, heart, rounded, square, hexagon }
 
 /// The five text-cover designs from the spec.
 extension OverlayTemplateInfo on OverlayTemplate {
@@ -31,6 +31,10 @@ extension OverlayTemplateInfo on OverlayTemplate {
         return 'Gradient';
       case OverlayTemplate.glass:
         return 'Glass';
+      case OverlayTemplate.outline:
+        return 'Outline';
+      case OverlayTemplate.neon:
+        return 'Neon';
     }
   }
 
@@ -53,6 +57,8 @@ extension OverlayMaskInfo on OverlayMask {
         return 'Rounded';
       case OverlayMask.square:
         return 'Square';
+      case OverlayMask.hexagon:
+        return 'Hexagon';
     }
   }
 

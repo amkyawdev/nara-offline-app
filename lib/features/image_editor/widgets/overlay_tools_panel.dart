@@ -5,6 +5,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -73,6 +74,16 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                         icon: const Icon(Icons.redo_rounded, size: 18),
                       ),
                       IconButton(
+                        tooltip: 'Library',
+                        onPressed: () => _openLibrary(context, p),
+                        icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      ),
+                      IconButton(
+                        tooltip: 'Layers',
+                        onPressed: () => _openLayers(context, p, null),
+                        icon: const Icon(Icons.layers_outlined, size: 18),
+                      ),
+                      IconButton(
                         tooltip: 'Safe area',
                         onPressed: controller.toggleSafeArea,
                         icon: Icon(
@@ -127,22 +138,15 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       spacing: 6,
       runSpacing: 6,
       children: <Widget>[
-        _tool(p, Icons.title_rounded, '+ Text', () => _pickTemplate(context, p)),
-        _tool(p, Icons.image_outlined, '+ Image',
-            () => controller.importImages(kind: OverlayKind.image)),
-        _tool(p, Icons.dashboard_customize_outlined, '+ Template',
+        _tool(p, Icons.dashboard_customize_outlined, 'Template',
             () => controller.importImages(
                   kind: OverlayKind.image,
                   template: true,
                 )),
-        _tool(p, Icons.workspaces_outline, '+ Logo',
+        _tool(p, Icons.workspaces_outline, 'Logo',
             () => controller.importImages(kind: OverlayKind.logo)),
-        _tool(p, Icons.photo_library_outlined, 'Library',
-            () => _openLibrary(context, p)),
-        _tool(p, Icons.layers_outlined, 'Layers',
-            () => _openLayers(context, p, null)),
-        _tool(p, Icons.delete_outline_rounded, 'Delete',
-            controller.selected == null ? null : controller.deleteSelected),
+        _tool(p, Icons.title_rounded, 'Text cover',
+            () => _pickTemplate(context, p)),
       ],
     );
   }
@@ -1061,6 +1065,8 @@ class _ShapePreviewPainter extends CustomPainter {
         OverlayTemplate.rounded => 6,
         OverlayTemplate.gradient => 5,
         OverlayTemplate.glass => 5,
+        OverlayTemplate.outline => 6,
+        OverlayTemplate.neon => 6,
       };
       final Path path = Path()
         ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
@@ -1073,10 +1079,24 @@ class _ShapePreviewPainter extends CustomPainter {
         ).createShader(rect);
       } else if (design == OverlayTemplate.glass) {
         fill.color = Colors.white.withValues(alpha: 0.30);
+      } else if (design == OverlayTemplate.outline) {
+        fill.color = Colors.transparent;
+      } else if (design == OverlayTemplate.neon) {
+        fill.color = const Color(0xFF0B0B1A);
       } else {
         fill.color = const Color(0xFF26263A);
       }
-      canvas.drawPath(path, fill);
+      if (design != OverlayTemplate.outline) canvas.drawPath(path, fill);
+      if (design == OverlayTemplate.neon) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4
+            ..color = const Color(0xFF00E5FF).withValues(alpha: 0.45)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+        );
+      }
       canvas.drawPath(
         path,
         Paint()
@@ -1109,6 +1129,19 @@ class _ShapePreviewPainter extends CustomPainter {
           ..addRRect(RRect.fromRectAndRadius(r, const Radius.circular(6)));
       case OverlayMask.square:
         return Path()..addRect(r);
+      case OverlayMask.hexagon:
+        final Path path = Path();
+        for (int i = 0; i < 6; i++) {
+          final double angle = -math.pi / 2 + i * math.pi / 3;
+          final double x = r.center.dx + r.width / 2 * math.cos(angle);
+          final double y = r.center.dy + r.height / 2 * math.sin(angle);
+          if (i == 0) {
+            path.moveTo(x, y);
+          } else {
+            path.lineTo(x, y);
+          }
+        }
+        return path..close();
       case OverlayMask.heart:
         final double w = r.width;
         final double h = r.height;

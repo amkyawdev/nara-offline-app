@@ -51,6 +51,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -530,8 +531,11 @@ class RecapRenderer(private val context: Context) {
     ) {
         val path = boxPath(rect, raw)
         overlayShadow(canvas, path, raw, overlayW, overlayH)
+        val template = raw["template"] as? String
+        val outline = template == "outline"
+        val neon = template == "neon"
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        when (raw["template"] as? String) {
+        when (template) {
             "gradient" -> fill.shader = LinearGradient(
                 rect.left,
                 rect.top,
@@ -552,8 +556,32 @@ class RecapRenderer(private val context: Context) {
             )
             else -> fill.color = overlayColour(raw["fillColor"], 0xF21B1B1B.toInt())
         }
-        canvas.drawPath(path, fill)
-        overlayBorder(canvas, path, raw, overlayW)
+        if (!outline) canvas.drawPath(path, fill)
+        if (neon) {
+            canvas.drawPath(
+                path,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = overlayW * 0.014f
+                    color = overlayColour(raw["borderColor"], Color.WHITE)
+                    alpha = 220
+                    maskFilter = BlurMaskFilter(overlayW * 0.012f, BlurMaskFilter.Blur.NORMAL)
+                },
+            )
+        }
+        if (outline || neon) {
+            val width = max(overlayNum(raw["borderWidth"]) * overlayW, overlayW * 0.007f)
+            canvas.drawPath(
+                path,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = width
+                    color = overlayColour(raw["borderColor"], Color.WHITE)
+                },
+            )
+        } else {
+            overlayBorder(canvas, path, raw, overlayW)
+        }
 
         val text = raw["text"] as? String ?: ""
         if (text.isBlank()) return
@@ -658,6 +686,19 @@ class RecapRenderer(private val context: Context) {
                 path.close()
             }
             "square" -> path.addRect(rect, Path.Direction.CW)
+            "hexagon" -> {
+                val cx = rect.centerX()
+                val cy = rect.centerY()
+                val rx = rect.width() / 2f
+                val ry = rect.height() / 2f
+                for (index in 0 until 6) {
+                    val angle = (-Math.PI / 2 + index * Math.PI / 3).toFloat()
+                    val x = cx + rx * kotlin.math.cos(angle)
+                    val y = cy + ry * kotlin.math.sin(angle)
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+            }
             else -> {
                 val radius = overlayNum(raw["corner"]) * min(rect.width(), rect.height())
                 path.addRoundRect(rect, radius, radius, Path.Direction.CW)

@@ -121,7 +121,7 @@ class _OverlayCanvasState extends State<OverlayCanvas> {
     for (int i = 0; i < corners.length; i++) {
       final Offset corner =
           OverlayPainter.rotatePoint(corners[i], rect.center, item.rotation);
-      if ((corner - point).distance <= 24) return i;
+      if ((corner - point).distance <= 30) return i;
     }
     return -1;
   }
@@ -270,7 +270,16 @@ class _OverlayCanvasState extends State<OverlayCanvas> {
           onScaleStart: (ScaleStartDetails details) => _start(details, size),
           onScaleUpdate: (ScaleUpdateDetails details) => _update(details, size),
           onScaleEnd: _end,
-          onTap: () => widget.controller.select(null),
+          onTapDown: (TapDownDetails details) {
+            final OverlayItem? item = _hitTest(details.localPosition, size);
+            if (item != null) {
+              widget.controller.select(item.id);
+            }
+          },
+          onTap: () {
+            // A tap on empty space clears the selection; tapping an item
+            // keeps it selected so the handles stay visible.
+          },
           onDoubleTapDown: (TapDownDetails details) {
             final OverlayItem? item = _hitTest(details.localPosition, size);
             if (item != null) {

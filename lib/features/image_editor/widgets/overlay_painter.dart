@@ -65,6 +65,24 @@ class OverlayPainter extends CustomPainter {
           ));
       case OverlayMask.square:
         return Path()..addRect(rect);
+      case OverlayMask.hexagon:
+        final Path path = Path();
+        final double cx = rect.center.dx;
+        final double cy = rect.center.dy;
+        final double rx = rect.width / 2;
+        final double ry = rect.height / 2;
+        for (int i = 0; i < 6; i++) {
+          final double angle = -math.pi / 2 + i * math.pi / 3;
+          final double x = cx + rx * math.cos(angle);
+          final double y = cy + ry * math.sin(angle);
+          if (i == 0) {
+            path.moveTo(x, y);
+          } else {
+            path.lineTo(x, y);
+          }
+        }
+        path.close();
+        return path;
     }
   }
 
@@ -188,8 +206,12 @@ class OverlayPainter extends CustomPainter {
     final Path path = boxPath(item, rect);
     _shadow(canvas, size, path, item);
 
+    final bool outline = item.template == OverlayTemplate.outline;
+    final bool neon = item.template == OverlayTemplate.neon;
     final Paint fill = Paint()..style = PaintingStyle.fill;
-    if (item.template == OverlayTemplate.gradient) {
+    if (outline) {
+      // Outline cards keep the video visible inside the frame.
+    } else if (item.template == OverlayTemplate.gradient) {
       fill.shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -210,18 +232,29 @@ class OverlayPainter extends CustomPainter {
     } else {
       fill.color = Color(item.fillColor);
     }
-    canvas.drawPath(path, fill);
+    if (!outline) canvas.drawPath(path, fill);
 
-    if (item.borderWidth > 0) {
+    if (neon) {
       canvas.drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = item.borderWidth * size.width
+          ..strokeWidth = size.width * 0.014
+          ..color = Color(item.borderColor).withValues(alpha: 0.85)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, size.width * 0.012),
+      );
+    }
+    final double border =
+        (outline || neon) ? math.max(item.borderWidth, 0.007) : item.borderWidth;
+    if (border > 0) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = border * size.width
           ..color = Color(item.borderColor),
       );
     }
-
   }
 
   void _paintImage(Canvas canvas, Size size, OverlayItem item, Rect rect) {
@@ -287,7 +320,7 @@ class OverlayPainter extends CustomPainter {
     final Rect rect = rectOf(item, size);
     final Paint outline = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
+      ..strokeWidth = 2
       ..color = const Color(0xFF00BFA5);
     canvas.save();
     canvas.translate(rect.center.dx, rect.center.dy);
@@ -301,7 +334,7 @@ class OverlayPainter extends CustomPainter {
       rect.bottomLeft,
       rect.bottomRight,
     ]) {
-      canvas.drawCircle(corner, 6, handle);
+      canvas.drawCircle(corner, 9, handle);
     }
     canvas.restore();
   }

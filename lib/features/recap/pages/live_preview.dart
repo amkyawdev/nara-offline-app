@@ -65,6 +65,8 @@ class RecapLivePreview extends StatefulWidget {
     this.overlayInteractive = false,
     this.onOverlayEdit,
     this.onOverlayLayerMenu,
+    this.onOverlayLayout,
+    this.onOverlayReset,
   });
 
   final String? videoPath;
@@ -110,6 +112,10 @@ class RecapLivePreview extends StatefulWidget {
   final ValueChanged<OverlayItem>? onOverlayEdit;
   final ValueChanged<OverlayItem>? onOverlayLayerMenu;
 
+  /// Moves/scales the selected overlay (normalised centre + size).
+  final void Function(double cx, double cy, double w, double h)? onOverlayLayout;
+  final VoidCallback? onOverlayReset;
+
   @override
   State<RecapLivePreview> createState() => _RecapLivePreviewState();
 }
@@ -130,6 +136,8 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   double _startX = 0;
   double _startY = 0;
   double _startScale = 1;
+  double _startOverlayW = 0.2;
+  double _startOverlayH = 0.2;
 
   @override
   void initState() {
@@ -319,6 +327,10 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   }
 
   double _effectiveX(String element) {
+    if (element == 'logo' || element == 'template') {
+      final OverlayItem? item = widget.overlayEditor?.selected;
+      return item == null ? 0.5 : item.x + item.w / 2;
+    }
     if (element == 'title') return widget.titleX >= 0 ? widget.titleX : 0.5;
     if (element == 'watermark') {
       return widget.watermarkX >= 0 ? widget.watermarkX : 0.88;
@@ -332,6 +344,10 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   }
 
   double _effectiveY(String element) {
+    if (element == 'logo' || element == 'template') {
+      final OverlayItem? item = widget.overlayEditor?.selected;
+      return item == null ? 0.5 : item.y + item.h / 2;
+    }
     if (element == 'title') return widget.titleY >= 0 ? widget.titleY : 0.1;
     if (element == 'watermark') {
       return widget.watermarkY >= 0 ? widget.watermarkY : 0.07;
@@ -345,6 +361,7 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
   }
 
   double _effectiveScale(String element) {
+    if (element == 'logo' || element == 'template') return 1;
     if (element == 'title') return widget.titleScale;
     if (element == 'watermark') return widget.watermarkScale;
     return widget.subtitleScale;
@@ -355,6 +372,9 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     _startX = _effectiveX(widget.layoutTarget);
     _startY = _effectiveY(widget.layoutTarget);
     _startScale = _effectiveScale(widget.layoutTarget);
+    final OverlayItem? item = widget.overlayEditor?.selected;
+    _startOverlayW = item?.w ?? 0.2;
+    _startOverlayH = item?.h ?? 0.2;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details, double width, double height) {
@@ -363,12 +383,61 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     final double dy = details.focalPoint.dy - _gestureStart.dy;
     final double x = (_startX + dx / width).clamp(0.0, 1.0);
     final double y = (_startY + dy / height).clamp(0.0, 1.0);
+    if (widget.layoutTarget == 'logo' || widget.layoutTarget == 'template') {
+      final double w = (_startOverlayW * details.scale).clamp(0.05, 1.0);
+      final double h = (_startOverlayH * details.scale).clamp(0.03, 1.0);
+      widget.onOverlayLayout?.call(x, y, w, h);
+      return;
+    }
     final double scale = (_startScale * details.scale).clamp(0.5, 3.0);
     widget.onLayout(
       widget.layoutTarget,
       x,
       y,
       details.pointerCount >= 2 ? scale : null,
+    );
+  }
+
+  void _togglePlay() {
+    final VideoPlayerController? video = _controller;
+    if (video == null || !video.value.isInitialized) return;
+    if (video.value.isPlaying) {
+      video.pause();
+    } else {
+      video.play();
+    }
+  }
+
+  /// Small play/pause badge so the video can run while overlays are edited.
+  Widget _playBadge(NaraPalette p) {
+    final VideoPlayerController? video = _controller;
+    if (video == null) return const SizedBox.shrink();
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: video,
+      builder: (BuildContext context, VideoPlayerValue value, Widget? _) {
+        return Positioned(
+          right: 8,
+          bottom: 8,
+          child: Material(
+            color: Colors.black.withValues(alpha: 0.55),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _togglePlay,
+              child: Padding(
+                padding: const EdgeInsets.all(7),
+                child: Icon(
+                  value.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -477,6 +546,8 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                         value: 'title', child: Text(l.layoutTitle)),
                     DropdownMenuItem<String>(
                         value: 'watermark', child: Text(l.layoutWatermark)),
+                    DropdownMenuItem<String>(
+                        value: 'logo', child: Text('Logo')),
                   ],
                   onChanged: (String? value) {
                     if (value != null) widget.onLayoutTarget(value);
@@ -485,7 +556,14 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
               ),
             ),
             TextButton(
-              onPressed: () => widget.onLayout(widget.layoutTarget, -1, -1, 1),
+              onPressed: () {
+                if (widget.layoutTarget == 'logo' ||
+                    widget.layoutTarget == 'template') {
+                  widget.onOverlayReset?.call();
+                } else {
+                  widget.onLayout(widget.layoutTarget, -1, -1, 1);
+                }
+              },
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 minimumSize: const Size(0, 30),
@@ -579,29 +657,27 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                         ),
                       ),
                     ),
-                    if (widget.overlayEditor != null)
-                      AnimatedBuilder(
-                        animation: widget.overlayEditor!,
-                        builder: (BuildContext context, Widget? _) =>
-                            ValueListenableBuilder<VideoPlayerValue>(
-                          valueListenable: c,
-                          builder: (BuildContext context, VideoPlayerValue value,
-                                  Widget? _) =>
-                              OverlayCanvas(
-                            controller: widget.overlayEditor!,
-                            interactive: widget.overlayInteractive,
-                            showHandles: widget.overlayInteractive,
-                            positionMs: value.position.inMilliseconds,
-                            onEditRequested: widget.onOverlayEdit,
-                            onLayerMenu: widget.onOverlayLayerMenu,
-                          ),
-                        ),
-                      ),
                     IgnorePointer(child: _overlay(p, l, width, height)),
                     if (!widget.overlayInteractive) _controls(p, l),
                   ],
                 ),
               ),
+            // Always present so uploads show even before the video loads.
+            if (widget.overlayEditor != null)
+              AnimatedBuilder(
+                animation: widget.overlayEditor!,
+                builder: (BuildContext context, Widget? _) => OverlayCanvas(
+                  controller: widget.overlayEditor!,
+                  interactive: widget.overlayInteractive,
+                  showHandles: widget.overlayInteractive,
+                  positionMs: widget.overlayInteractive
+                      ? -1
+                      : (c?.value.position.inMilliseconds ?? -1),
+                  onEditRequested: widget.onOverlayEdit,
+                  onLayerMenu: widget.onOverlayLayerMenu,
+                ),
+              ),
+            if (widget.overlayInteractive) _playBadge(p),
           ],
         ),
       ),

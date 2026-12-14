@@ -44,6 +44,21 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API:** https://nara.amkyaw-dev.workers.dev
 - **Admin bot:** [@TTS_App_Accepbot](https://t.me/TTS_App_Accepbot)
 
+### Image editor fixes (2.2.3)
+- The Image tool now has exactly three buttons: **Template**, **Logo** and
+  **Text cover** (library, layers and safe area stay as icon actions).
+- **Logo** joins Title / Subtitles / Watermark in the live-view target
+  dropdown: choose it, then drag and pinch on the video to move and resize the
+  selected logo, same as the other elements.
+- Seven text-cover cards (Rounded, Square, Pill, Gradient, Glass, Outline,
+  Neon) and five logo frames (Circle, Heart, Rounded, Square, Hexagon).
+- Tapping an item no longer clears the selection; handles are larger, and
+  pinch / corner drag resize works in both the Image tool and the layout
+  dropdown.
+- Templates stay visible while editing and are timed to the first 2.5 s in the
+  export; uploads render even before the video loads.
+- A play/pause badge keeps the live view running while editing.
+
 ### Templates as intro cards (2.2.2)
 - Text covers and uploaded templates are **design cards**, not text fields:
   pick one and it is shown automatically for the first **2.5 s** of the video

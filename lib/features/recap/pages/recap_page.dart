@@ -447,7 +447,36 @@ class _RecapPageState extends State<RecapPage> {
             layoutTarget: c.layoutTarget,
             onLayout: (String element, double? x, double? y, double? scale) =>
                 c.setLayout(element, x: x, y: y, scale: scale),
-            onLayoutTarget: c.setLayoutTarget,
+            onLayoutTarget: (String value) {
+              c.setLayoutTarget(value);
+              if (value == 'logo' || value == 'template') {
+                final ImageEditorController? editor = widget.overlayEditor;
+                if (editor != null &&
+                    (editor.selected == null ||
+                        editor.selected!.kind == OverlayKind.textBox)) {
+                  final List<OverlayItem> candidates = editor.overlays
+                      .where((OverlayItem item) =>
+                          item.kind != OverlayKind.textBox)
+                      .toList(growable: false);
+                  if (candidates.isNotEmpty) {
+                    editor.select(candidates.last.id);
+                  }
+                }
+              }
+            },
+            onOverlayLayout: (double cx, double cy, double w, double h) {
+              widget.overlayEditor?.updateSelected((OverlayItem item) {
+                final double width = w.clamp(0.05, 1.0);
+                final double height = h.clamp(0.03, 1.0);
+                return item.copyWith(
+                  x: (cx - width / 2).clamp(0.0, 1.0 - width),
+                  y: (cy - height / 2).clamp(0.0, 1.0 - height),
+                  w: width,
+                  h: height,
+                );
+              });
+            },
+            onOverlayReset: widget.overlayEditor?.snapSelected,
             onPosition: c.setCurrentPosition,
             overlayEditor: widget.overlayEditor,
             overlayInteractive: _tool == 'overlay',
