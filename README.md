@@ -134,12 +134,29 @@ movie's live view (no extra menu tab):
 - A device that cannot mux the copy turns the Stream Copy switch off for the
   rest of the session instead of retrying on every render.
 
-### Simpler ASR and translation pickers (2.1.1)
+### Auto Script (2.3)
+- New **Auto Script (AI)** card: pick **2 / 3 / 5 minutes**, and the worker
+  studies the transcript and writes a Burmese recap script (hook, plot beats,
+  ending) sized to that speaking time.
+- The script comes back as timestamped scenes; **Narration အနေနဲ့ သုံး** replaces
+  the cues so the TTS narration and subtitles read the recap instead of the raw
+  translation.
+- The duration picker is gone from the Render card; length is chosen once in
+  Auto Script.
+- ModelScope `DeepSeek-V4.1-Flash` writes the script (`enable_thinking: false`),
+  Groq `gpt-oss-120b` is the fallback. Long transcripts are summarised in
+  chunks before the final script so long movies still fit the context.
+
+### Groq Whisper + ModelScope translation (2.3)
 - ASR: **Burmese** (freococo, offline), **Whisper** (Tiny, offline) and
-  **Gemini** (cloud, Gemini only) — the generic "Cloud" tile is gone.
-- Translation: **Auto Model** (ChatAnywhere behind the Cloudflare worker),
-  **Gemini** (your key) and **Offline** (bundled EN→MY NMT). The Google HTTP
-  engine is removed, and each engine now uses only its own back end.
+  **Groq** (cloud, `whisper-large-v3-turbo` behind the Cloudflare worker).
+- Translation: **Auto Model** (ModelScope `DeepSeek-V4.1-Flash` behind the
+  worker), **Groq** (`gpt-oss-120b` fallback) and **Offline** (bundled EN→MY
+  NMT). Gemini and ChatAnywhere are gone.
+- No API keys on the device: the worker holds `MODELSCOPE_API_KEY` and
+  `GROQ_API_KEY`, and `/api/health` only reports whether they are configured.
+- ModelScope requests send `enable_thinking: false` so subtitle translation
+  returns plain text instead of reasoning output.
 - Smaller engine tiles, compact buttons and fewer helper lines on both cards.
 
 ### Stream copy export (2.1)
@@ -159,9 +176,9 @@ movie's live view (no extra menu tab):
   Myanmar3, Masterpiece Uni Round, Cherry Unicode, Jasmine Unicode, Gantgaw,
   Myanmar Angoun, KT Unicode, MON3 Anonta and Akkhayar
 - Compact Video/SRT import buttons with 14 px icons
-- Translation engine picker: Auto Model (ChatAnywhere), Gemini, Google (HTTP)
-- ASR engine picker: On-device freococo or Whisper (cloud via the worker)
-- Worker `/api/asr` uses ChatAnywhere Whisper with a Gemini audio fallback
+- Translation engine picker: Auto Model (ModelScope), Groq, Offline
+- ASR engine picker: On-device freococo, Whisper (Tiny) or Groq (cloud)
+- Worker `/api/asr` uses Workers AI Whisper, then Groq Whisper as fallback
 
 ## What's new in 2.0
 
@@ -187,19 +204,17 @@ movie's live view (no extra menu tab):
 - Source video is not modified; everything runs offline after the voice is installed
 - **Watermark editing is unlocked only after the payment is approved**
 - Translate the SRT cues to Burmese through the worker with **Auto Model
-  (ChatAnywhere)**, **Gemini**, or a **Google (HTTP)** fallback (10 requests/day
+  (ModelScope)**, **Groq**, or a **Google (HTTP)** fallback (10 requests/day
   per license)
 
 ### Whisper ASR (cloud)
-- Select **Whisper (cloud)** in the Recap page
+- Select **Groq** in the Recap page
 - The video audio is decoded to a 16 kHz mono WAV on the phone and sent to
   the worker `/api/asr` endpoint (15 MB / ~8 minutes limit)
-- The worker uses ChatAnywhere `whisper-1` (`verbose_json` segments) with a
-  Gemini audio fallback, returning timestamped cues
-- Gemini keys are entered by the user in **Settings → Gemini API key** and sent
-  with each request; the worker never stores them
-- ChatAnywhere uses the worker secret `CHATANYWHERE_API_KEY`
-  (`https://api.chatanywhere.tech`, with `api.chatanywhere.org` fallback)
+- The worker uses Workers AI Whisper first, then Groq
+  `whisper-large-v3-turbo` (`verbose_json` segments), returning timestamped cues
+- Groq uses the worker secret `GROQ_API_KEY`; ModelScope translation uses
+  `MODELSCOPE_API_KEY`. Neither key is stored on the device.
 
 ### Offline Burmese ASR
 - `freococo` Myanmar ASR ONNX (about 78 MB) downloads once and runs on the phone

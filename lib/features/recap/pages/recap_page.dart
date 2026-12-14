@@ -22,6 +22,7 @@ import 'package:nara_tts/features/image_editor/widgets/overlay_tools_panel.dart'
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
+import 'package:nara_tts/features/recap/services/recap_script_service.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 
@@ -70,12 +71,6 @@ class _RecapPageState extends State<RecapPage> {
     c.addListener(_refresh);
     widget.activation.addListener(_refresh);
     c.init();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    c.geminiKey = context.appSettings.geminiKey;
   }
 
   @override
@@ -415,6 +410,8 @@ class _RecapPageState extends State<RecapPage> {
           _srtCard(p, l),
           const SizedBox(height: 10),
           _translateCard(p, l),
+          const SizedBox(height: 10),
+          _recapScriptCard(p, l),
           const SizedBox(height: 10),
           _Card(p: p, child: _cueEditor(p, l)),
           const SizedBox(height: 10),
@@ -801,20 +798,19 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(
                 child: _engineTile(
                   p: p,
-                  icon: Icons.diamond_outlined,
-                  title: 'Gemini',
+                  icon: Icons.speed_rounded,
+                  title: 'Groq',
                   subtitle: 'cloud',
-                  selected:
-                      c.asrEngine == 'gemini' || c.asrEngine == 'cloud',
-                  onTap: c.busy ? null : () => c.setAsrEngine('gemini'),
+                  selected: c.asrEngine == 'groq' || c.asrEngine == 'cloud',
+                  onTap: c.busy ? null : () => c.setAsrEngine('groq'),
                 ),
               ),
             ],
           ),
-          if (c.asrEngine == 'gemini' || c.asrEngine == 'cloud') ...<Widget>[
+          if (c.asrEngine == 'groq' || c.asrEngine == 'cloud') ...<Widget>[
             const SizedBox(height: 4),
             Text(
-              'Gemini key ကို Settings မှာ ထည့်ပါ · Cloudflare worker ကနေ Gemini API ကို ခေါ်ပါမယ်။',
+              'Groq Whisper ကို Cloudflare worker ကနေ ခေါ်ပါမယ် · key ကို server မှာ သိမ်းထားတယ်။',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 9.5,
@@ -837,8 +833,8 @@ class _RecapPageState extends State<RecapPage> {
                   : const Icon(Icons.record_voice_over_rounded, size: 18),
               style: _compactFilled(),
               label: Text(
-                c.asrEngine == 'gemini' || c.asrEngine == 'cloud'
-                    ? 'Transcribe (Gemini)'
+                c.asrEngine == 'groq' || c.asrEngine == 'cloud'
+                    ? 'Transcribe (Groq)'
                     : c.asrEngine == 'whisper'
                         ? (c.whisperReady
                             ? 'Transcribe (Whisper)'
@@ -884,7 +880,7 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _translateCard(NaraPalette p, L10n l) {
-    final bool gemini = c.translateEngine == 'gemini';
+    final bool groq = c.translateEngine == 'groq';
     return _Card(
       p: p,
       child: Column(
@@ -895,8 +891,8 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(child: _title(l, 'Translate to Myanmar')),
               if (c.translating)
                 _miniChip(p, l.translatingCues, p.gold)
-              else if (c.geminiKey.isNotEmpty)
-                _miniChip(p, 'Gemini ✓', p.teal),
+              else if (c.translateEngine != 'offline')
+                _miniChip(p, 'ModelScope ✓', p.teal),
             ],
           ),
           const SizedBox(height: 6),
@@ -907,7 +903,7 @@ class _RecapPageState extends State<RecapPage> {
                   p: p,
                   icon: Icons.auto_awesome_rounded,
                   title: 'Auto Model',
-                  subtitle: 'ChatAnywhere',
+                  subtitle: 'ModelScope',
                   selected: c.translateEngine == 'auto',
                   onTap: c.cues.isEmpty || c.translating
                       ? null
@@ -918,13 +914,13 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(
                 child: _engineTile(
                   p: p,
-                  icon: Icons.diamond_outlined,
-                  title: 'Gemini',
-                  subtitle: 'API key',
-                  selected: gemini,
+                  icon: Icons.speed_rounded,
+                  title: 'Groq',
+                  subtitle: 'fallback',
+                  selected: groq,
                   onTap: c.cues.isEmpty || c.translating
                       ? null
-                      : () => c.setTranslateEngine('gemini'),
+                      : () => c.setTranslateEngine('groq'),
                 ),
               ),
               const SizedBox(width: 5),
@@ -950,35 +946,24 @@ class _RecapPageState extends State<RecapPage> {
               value: c.translateModel,
               items: const <DropdownMenuItem<String>>[
                 DropdownMenuItem<String>(
-                    value: 'gpt-5.4-mini', child: Text('gpt-5.4-mini')),
+                    value: 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+                    child: Text('DeepSeek V4.1 Flash')),
                 DropdownMenuItem<String>(
-                    value: 'gpt-5-mini', child: Text('gpt-5-mini')),
+                    value: 'Qwen/Qwen3.5-35B-A3B',
+                    child: Text('Qwen3.5 35B A3B')),
                 DropdownMenuItem<String>(
-                    value: 'gpt-5.4-nano', child: Text('gpt-5.4-nano')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-5.4', child: Text('gpt-5.4')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-4.1-mini', child: Text('gpt-4.1-mini')),
-                DropdownMenuItem<String>(
-                    value: 'gpt-4o-mini', child: Text('gpt-4o-mini')),
-                DropdownMenuItem<String>(
-                    value: 'deepseek-v4.1-flash',
-                    child: Text('deepseek-v4.1-flash')),
-                DropdownMenuItem<String>(
-                    value: 'deepseek-v4-pro',
-                    child: Text('deepseek-v4-pro')),
+                    value: 'deepseek-ai/DeepSeek-V4-Pro-0813',
+                    child: Text('DeepSeek V4 Pro')),
               ],
               onChanged: c.cues.isEmpty || c.busy || c.translating
                   ? null
                   : c.setTranslateModel,
             ),
           ],
-          if (gemini) ...<Widget>[
+          if (groq) ...<Widget>[
             const SizedBox(height: 6),
             Text(
-              c.geminiKey.isEmpty
-                  ? 'Gemini key မရှိပါ — Settings → Gemini API key'
-                  : 'Gemini key → Cloudflare worker → Gemini API',
+              'Groq fallback — Cloudflare worker → Groq gpt-oss-120b',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
                 fontSize: 10,
@@ -1124,6 +1109,166 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _recapScriptCard(NaraPalette p, L10n l) {
+    final RecapScript? script = c.recapScript;
+    final String preview = script == null
+        ? ''
+        : (script.fullText.length > 700
+            ? '${script.fullText.substring(0, 700)}…'
+            : script.fullText);
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(child: _title(l, 'Auto Script (AI)')),
+              if (c.scriptGenerating)
+                _miniChip(p, c.scriptStage.isEmpty ? 'Writing…' : c.scriptStage, p.gold)
+              else if (script != null)
+                _miniChip(p, '${script.scenes.length} scenes', p.teal),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Movie ကို လေ့လာပြီး မြန်မာ recap narration ရေးပါမယ်။ '
+            'Whisper transcript သို့မဟုတ် SRT ကို အခြေခံတယ်။',
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 10.5,
+              height: 1.5,
+              color: p.muted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              for (final int minutes in const <int>[2, 3, 5])
+                ChoiceChip(
+                  label: Text('$minutes ${l.minuteUnit}'),
+                  selected: c.targetSeconds.round() == minutes * 60,
+                  onSelected: c.scriptGenerating || c.busy
+                      ? null
+                      : (bool _) => c.setTargetSeconds(minutes * 60.0),
+                  visualDensity: VisualDensity.compact,
+                  labelStyle: const TextStyle(fontSize: 11.5),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: c.scriptGenerating || c.busy || c.cues.isEmpty
+                      ? null
+                      : c.generateRecapScript,
+                  icon: c.scriptGenerating
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.auto_awesome_rounded, size: 18),
+                  style: _compactFilled(),
+                  label: Text(
+                    script == null ? 'Auto Script ရေးမည်' : 'ပြန်ရေးမည်',
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ),
+              ),
+              if (script != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: c.busy ? null : c.applyRecapScript,
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    style: _compactFilled(),
+                    label: Text(
+                      'Narration အနေနဲ့ သုံး',
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (c.scriptError != null) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              c.scriptError!,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10,
+                height: 1.4,
+                color: p.gold,
+              ),
+            ),
+          ],
+          if (script != null) ...<Widget>[
+            const SizedBox(height: 10),
+            if (script.title.isNotEmpty)
+              Text(
+                script.title,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+            if (script.logline.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  script.logline,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 10.5,
+                    height: 1.4,
+                    fontStyle: FontStyle.italic,
+                    color: p.muted,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: p.cream,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                preview,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 11,
+                  height: 1.6,
+                  color: p.ink,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${script.engine} · ${script.model}',
+              style: TextStyle(fontSize: 9.5, color: p.muted),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -2329,29 +2474,12 @@ class _RecapPageState extends State<RecapPage> {
           Text(
             '${l.recapTarget}: '
             '${recapDurationLabel(c.targetSeconds.round(), myanmar: l.isMyanmar)} · '
-            '${l.cuesSelected}: ${c.selectedCount}',
+            '${l.cuesSelected}: ${c.selectedCount} · Auto Script မှာ ရွေးပါ',
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 11,
               color: p.muted,
             ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: <Widget>[
-              for (final int minutes in const <int>[2, 3, 5])
-                ChoiceChip(
-                  label: Text('$minutes ${l.minuteUnit}'),
-                  selected: c.targetSeconds.round() == minutes * 60,
-                  onSelected: c.busy
-                      ? null
-                      : (bool _) => c.setTargetSeconds(minutes * 60.0),
-                  visualDensity: VisualDensity.compact,
-                  labelStyle: const TextStyle(fontSize: 11.5),
-                ),
-            ],
           ),
           if (c.script.isNotEmpty)
             Container(

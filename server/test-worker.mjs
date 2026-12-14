@@ -3,11 +3,12 @@
 import { Miniflare } from 'miniflare';
 
 import {
-  chatAnywhereBases,
-  transcribeWithChatAnywhere,
-  transcribeWithGemini,
+  parseRecapScript,
+  timestampLabel,
+  transcribeWithGroq,
   transcribeWithWorkersAi,
-  translateWithChatAnywhere,
+  translateWithGroq,
+  translateWithModelScope,
   versionFromUrl,
 } from './worker.js';
 
@@ -25,8 +26,8 @@ const MAIL_DOMAINS = new Map([
 const tgCalls = [];
 const ADMIN = '7471069920';
 
-// 0. Provider helpers: the ChatAnywhere base must come from env and the ASR
-// request must actually reach it (regression: env was not passed).
+// 0. Provider helpers: Groq Whisper and ModelScope/Groq translation must reach
+// their endpoints and parse segments/arrays.
 {
   const originalFetch = globalThis.fetch;
   const seen = [];
@@ -38,30 +39,35 @@ const ADMIN = '7471069920';
     );
   };
   try {
-    const bases = chatAnywhereBases({ CHATANYWHERE_BASE: 'https://mock.chatanywhere.test/' });
-    check('chatanywhere base honours CHATANYWHERE_BASE',
-      bases[0] === 'https://mock.chatanywhere.test', bases.join(','));
-
-    const asr = await transcribeWithChatAnywhere('AAAA', 'audio/wav', {
-      CHATANYWHERE_API_KEY: 'test',
-      CHATANYWHERE_BASE: 'https://mock.chatanywhere.test',
-    });
-    check('chatanywhere ASR reaches the configured host',
-      seen.some((url) => url.startsWith('https://mock.chatanywhere.test/v1/audio/transcriptions')),
+    const asr = await transcribeWithGroq('AAAA', 'audio/wav', { GROQ_API_KEY: 'test' });
+    check('groq ASR reaches the Groq endpoint',
+      seen.some((url) => url.startsWith('https://api.groq.com/openai/v1/audio/transcriptions')),
       seen.join(','));
-    check('chatanywhere ASR parses segments',
-      asr.segments.length === 1 && asr.segments[0].text === 'hi', JSON.stringify(asr));
+    check('groq ASR parses segments',
+      asr.segments.length === 1 && asr.segments[0].text === 'hi' && asr.engine === 'groq',
+      JSON.stringify(asr));
 
-    globalThis.fetch = async () => new Response(
-      JSON.stringify({
-        candidates: [{ content: { parts: [{ text: '{"segments":[{"start":0,"end":2,"text":"မင်္ဂလာပါ"}]}' }] } }],
-      }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
+    check('timestamp labels use mm:ss',
+      timestampLabel(65000) === '1:05' && timestampLabel(3723000) === '1:02:03',
+      timestampLabel(3723000));
+
+    const parsedScript = parseRecapScript(
+      '```json\n{"title":"T","logline":"L","scenes":[{"startMs":0,"endMs":2000,"narration":"မင်္ဂလာပါ"}]}\n```',
+      [{ startMs: 0, endMs: 2000, text: 'hi' }],
     );
-    const gemini = await transcribeWithGemini('AAAA', 'audio/wav', 'gkey');
-    check('gemini ASR parses segments',
-      gemini.segments.length === 1 && gemini.segments[0].text === 'မင်္ဂလာပါ',
-      JSON.stringify(gemini));
+    check('recap script parses model JSON',
+      parsedScript.title === 'T' && parsedScript.scenes.length === 1 &&
+        parsedScript.fullText === 'မင်္ဂလာပါ',
+      JSON.stringify(parsedScript));
+
+    const fallbackScript = parseRecapScript('not json', [
+      { startMs: 0, endMs: 1000, text: 'a' },
+      { startMs: 1000, endMs: 2000, text: 'b' },
+      { startMs: 2000, endMs: 3000, text: 'c' },
+    ]);
+    check('recap script falls back to cue groups',
+      fallbackScript.scenes.length > 0 && fallbackScript.fullText.includes('a'),
+      JSON.stringify(fallbackScript));
 
     check('update version is read from the release URL',
       versionFromUrl('https://github.com/x/y/releases/download/v2.0.6-recap-update/app.apk') === '2.0.6',
@@ -105,16 +111,28 @@ const ADMIN = '7471069920';
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     };
-    const translated = await translateWithChatAnywhere(
+    const translated = await translateWithModelScope(
       ['Hello'],
-      { CHATANYWHERE_API_KEY: 'test', CHATANYWHERE_BASE: 'https://mock.chatanywhere.test' },
-      'gpt-5.4-mini',
+      { MODELSCOPE_API_KEY: 'test' },
+      'deepseek-ai/DeepSeek-V4.1-Flash-1017',
     );
-    check('chatanywhere translate reaches the configured host',
-      seen.some((url) => url.startsWith('https://mock.chatanywhere.test/v1/chat/completions')),
+    check('modelscope translate reaches the ModelScope endpoint',
+      seen.some((url) => url.startsWith('https://api-inference.modelscope.ai/v1/chat/completions')),
       seen.join(','));
-    check('chatanywhere translate parses the array',
+    check('modelscope translate parses the array',
       translated.length === 1 && translated[0] === 'မင်္ဂလာပါ', JSON.stringify(translated));
+
+    const groqTranslated = await translateWithGroq(
+      ['Hello'],
+      { GROQ_API_KEY: 'test' },
+      'openai/gpt-oss-120b',
+    );
+    check('groq translate reaches the Groq endpoint',
+      seen.some((url) => url.startsWith('https://api.groq.com/openai/v1/chat/completions')),
+      seen.join(','));
+    check('groq translate parses the array',
+      groqTranslated.length === 1 && groqTranslated[0] === 'မင်္ဂလာပါ',
+      JSON.stringify(groqTranslated));
   } finally {
     globalThis.fetch = originalFetch;
   }

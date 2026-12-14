@@ -1,7 +1,7 @@
 /// Calls the Nara worker's ASR endpoint.
 ///
-/// The app never talks to Gemini directly: a user-supplied Gemini key is sent
-/// to the Cloudflare worker, which calls the Gemini API on the app's behalf.
+/// The app never talks to Groq directly: the Cloudflare worker holds the Groq
+/// key and calls Whisper on the app's behalf.
 library;
 
 import 'dart:async';
@@ -37,7 +37,6 @@ class AsrService {
     required String license,
     required String wavPath,
     String engine = 'auto',
-    String geminiKey = '',
   }) async {
     final File file = File(wavPath);
     if (!await file.exists()) {
@@ -63,7 +62,6 @@ class AsrService {
         'audio': base64Encode(bytes),
         'mime': 'audio/wav',
         'engine': engine,
-        if (geminiKey.isNotEmpty) 'geminiKey': geminiKey,
       }));
       final HttpClientResponse response = await request.close();
       final String payload = await response.transform(utf8.decoder).join();

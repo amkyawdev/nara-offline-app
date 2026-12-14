@@ -19,6 +19,7 @@ import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/recap/models/recap_scene.dart';
 import 'package:nara_tts/features/recap/services/asr_service.dart';
+import 'package:nara_tts/features/recap/services/recap_script_service.dart';
 import 'package:nara_tts/features/recap/services/translation_service.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
@@ -122,10 +123,16 @@ class RecapController extends ChangeNotifier {
   bool autoRunning = false;
   String autoStage = '';
   String? originalSrtPath;
-  String translateModel = 'gpt-5.4-mini';
+  String translateModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   String translateEngine = 'auto';
   String asrEngine = 'ondevice';
-  String geminiKey = '';
+
+  /// AI-written recap script (movie study -> Burmese narration).
+  RecapScript? recapScript;
+  bool scriptGenerating = false;
+  String scriptStage = '';
+  String? scriptError;
+  final RecapScriptService _scriptService = RecapScriptService();
   final TranslationService _translation = TranslationService();
   final AsrService _asr = AsrService();
   bool asrReady = false;
@@ -395,11 +402,6 @@ class RecapController extends ChangeNotifier {
       return;
     }
     if (translating || busy) return;
-    if (translateEngine == 'gemini' && geminiKey.isEmpty) {
-      error = 'Gemini အတွက် Settings မှာ API key ထည့်ပါ။';
-      notifyListeners();
-      return;
-    }
     if (translateEngine == 'offline' && !translateReady) {
       error = 'Offline NMT မော်ဒယ် မရှိသေးပါ — Download နှိပ်ပါ။';
       notifyListeners();
@@ -421,7 +423,6 @@ class RecapController extends ChangeNotifier {
           texts: batch.map((SrtCue cue) => cue.text).toList(growable: false),
           model: translateModel,
           engine: translateEngine,
-          geminiKey: geminiKey,
         );
         if (part.length != batch.length) {
           throw StateError('ဘာသာပြန် တုံ့ပြန်မှု မမှန်ပါ။');
@@ -473,6 +474,79 @@ class RecapController extends ChangeNotifier {
     }
   }
 
+  /// Study the cues and write a Burmese recap script with the worker.
+  Future<void> generateRecapScript() async {
+    final String? email = activation.email;
+    final String? license = activation.license;
+    if (email == null || email.isEmpty || license == null || license.isEmpty) {
+      error = 'Recap script ရေးရန် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
+      notifyListeners();
+      return;
+    }
+    if (cues.isEmpty) {
+      error = 'Recap script ရေးရန် စာတန်းထိုး အရင်တင်ပါ။';
+      notifyListeners();
+      return;
+    }
+    if (scriptGenerating || busy) return;
+    scriptGenerating = true;
+    scriptError = null;
+    error = null;
+    notice = null;
+    scriptStage = 'Studying the story';
+    notifyListeners();
+    try {
+      final RecapScript script = await _scriptService.generate(
+        email: email,
+        license: license,
+        targetSeconds: targetSeconds.round(),
+        cues: cues
+            .map((SrtCue cue) => RecapCueInput(
+                  startMs: cue.startMs,
+                  endMs: cue.endMs,
+                  text: cue.text,
+                ))
+            .toList(growable: false),
+      );
+      recapScript = script;
+      scriptStage = '';
+      notice =
+          'Recap script: ${script.scenes.length} scenes (${script.engine})';
+    } on Object catch (exception) {
+      scriptError = '$exception';
+    } finally {
+      scriptGenerating = false;
+      notifyListeners();
+    }
+  }
+
+  /// Replace the cues with the recap scenes so narration and subtitles use it.
+  void applyRecapScript() {
+    final RecapScript? script = recapScript;
+    if (script == null || script.scenes.isEmpty) return;
+    cues = script.scenes
+        .asMap()
+        .entries
+        .map((entry) => SrtCue(
+              index: entry.key + 1,
+              startMs: entry.value.startMs,
+              endMs: entry.value.endMs,
+              text: entry.value.narration,
+            ))
+        .toList(growable: false);
+    _selectCues();
+    srtName = 'Recap script';
+    notice = 'Recap script applied — ${cues.length} scenes';
+    notifyListeners();
+  }
+
+  void clearRecapScript() {
+    recapScript = null;
+    scriptError = null;
+    scriptStage = '';
+    notifyListeners();
+  }
+
   Future<void> transcribeAudio() async {
     final String? uri = videoUri;
     if (uri == null) {
@@ -500,12 +574,12 @@ class RecapController extends ChangeNotifier {
     asrStage = 'Preparing';
     notifyListeners();
     try {
-      if (asrEngine == 'gemini' || asrEngine == 'cloud') {
+      if (asrEngine == 'groq' || asrEngine == 'cloud') {
         final String? email = activation.email;
         final String? license = activation.license;
         if (email == null || email.isEmpty || license == null || license.isEmpty) {
           await quota.refund(QuotaFeature.subtitleExtract);
-          error = 'Gemini ASR အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
+          error = 'Groq Whisper အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
           return;
         }
         final Directory work =
@@ -515,14 +589,13 @@ class RecapController extends ChangeNotifier {
           asrStage = 'Extracting audio';
           notifyListeners();
           await engine.extractAudio(uri, wavPath);
-          asrStage = 'Transcribing with Gemini';
+          asrStage = 'Transcribing with Groq';
           notifyListeners();
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
             license: license,
             wavPath: wavPath,
-            engine: 'gemini',
-            geminiKey: geminiKey,
+            engine: 'groq',
           );
           if (segments.isEmpty) {
             await quota.refund(QuotaFeature.subtitleExtract);
@@ -542,7 +615,7 @@ class RecapController extends ChangeNotifier {
               .toList(growable: false);
           srtName = 'Whisper transcription';
           _selectCues();
-          notice = '${cues.length} cues transcribed with Gemini';
+          notice = '${cues.length} cues transcribed with Groq Whisper';
           return;
         } finally {
           try {

@@ -1,7 +1,7 @@
 /// Calls the Nara worker's subtitle translation endpoint.
 ///
-/// The Gemini engine is proxied by the Cloudflare worker as well: the key is
-/// forwarded to the worker, never used against the Gemini API from the app.
+/// Translation runs on ModelScope (DeepSeek) behind the Cloudflare worker, with
+/// Groq as the fallback. Keys stay on the worker, never in the app.
 library;
 
 import 'dart:async';
@@ -19,11 +19,11 @@ class TranslationRoute {
   /// The bundled English → Myanmar ONNX model.
   final bool offline;
 
-  /// The Nara worker (ChatAnywhere / Gemini).
+  /// The Nara worker (ModelScope / Groq).
   final bool cloud;
 
-  /// `auto` is the ChatAnywhere model behind the Cloudflare worker, `gemini`
-  /// is Gemini only, and `offline` is the bundled NMT model only.
+  /// `auto` and `modelscope` use ModelScope behind the Cloudflare worker,
+  /// `groq` uses the Groq fallback, and `offline` is the bundled NMT model.
   static TranslationRoute of(String engine) => switch (engine) {
         'offline' => const TranslationRoute(offline: true, cloud: false),
         _ => const TranslationRoute(offline: false, cloud: true),
@@ -44,7 +44,6 @@ class TranslationService {
     required List<String> texts,
     String? model,
     String engine = 'auto',
-    String geminiKey = '',
   }) async {
     final TranslationRoute route = TranslationRoute.of(engine);
     if (route.offline) {
@@ -66,7 +65,6 @@ class TranslationService {
         'texts': texts,
         if (model != null && model.isNotEmpty) 'model': model,
         if (engine.isNotEmpty) 'engine': engine,
-        if (geminiKey.isNotEmpty) 'geminiKey': geminiKey,
       }));
       final HttpClientResponse response = await request.close();
       final String payload = await response.transform(utf8.decoder).join();

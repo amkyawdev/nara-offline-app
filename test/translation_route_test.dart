@@ -2,16 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nara_tts/features/recap/services/translation_service.dart';
 
 void main() {
-  test('auto model uses the ChatAnywhere worker only', () {
+  test('auto model uses the ModelScope worker only', () {
     final TranslationRoute route = TranslationRoute.of('auto');
     expect(route.cloud, isTrue);
     expect(route.offline, isFalse);
   });
 
-  test('gemini stays on Gemini and skips the offline model', () {
-    final TranslationRoute route = TranslationRoute.of('gemini');
-    expect(route.cloud, isTrue);
-    expect(route.offline, isFalse);
+  test('modelscope and groq stay on the cloud worker', () {
+    for (final String engine in <String>['modelscope', 'groq']) {
+      final TranslationRoute route = TranslationRoute.of(engine);
+      expect(route.cloud, isTrue);
+      expect(route.offline, isFalse);
+    }
   });
 
   test('offline never calls the cloud', () {

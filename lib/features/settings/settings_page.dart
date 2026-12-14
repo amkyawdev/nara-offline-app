@@ -33,8 +33,6 @@ class _SettingsPageState extends State<SettingsPage> {
   static const String adminUrl = 'https://www.tiktok.com/@amkyaw.dev.1';
 
   final PlatformBridge _bridge = const PlatformBridge();
-  final TextEditingController _geminiCtrl = TextEditingController();
-  bool _obscureGemini = true;
   bool? _storageGranted;
 
   @override
@@ -47,25 +45,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_geminiCtrl.text.isEmpty) {
-      _geminiCtrl.text = context.appSettings.geminiKey;
-    }
-  }
-
-  Future<void> _saveGeminiKey() async {
-    await context.appSettings.setGeminiKey(_geminiCtrl.text);
-    if (!mounted) return;
-    setState(() => _obscureGemini = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Gemini API key saved on this device.')),
-    );
-  }
-
-  @override
   void dispose() {
-    _geminiCtrl.dispose();
     widget.activation.removeListener(_sync);
     widget.studio.removeListener(_sync);
     widget.quota.removeListener(_sync);
@@ -363,45 +343,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 14),
                 _SectionCard(
-                  icon: Icons.key_outlined,
-                  title: 'Gemini API key',
+                  icon: Icons.cloud_done_outlined,
+                  title: 'Cloud AI (server-managed)',
                   children: <Widget>[
-                    TextField(
-                      controller: _geminiCtrl,
-                      obscureText: _obscureGemini,
-                      decoration: InputDecoration(
-                        labelText: 'Gemini API key',
-                        hintText: 'AIza…',
-                        isDense: true,
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(
-                            () => _obscureGemini = !_obscureGemini,
-                          ),
-                          icon: Icon(
-                            _obscureGemini
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                          ),
-                        ),
+                    Text(
+                      'Whisper (Groq) နှင့် ဘာသာပြန် (ModelScope) ကို '
+                      'Cloudflare worker ကနေ ခေါ်ပါတယ်။ Key များကို server မှာ '
+                      'သိမ်းထားလို့ ဒီ device မှာ ထည့်ရန် မလိုပါ။',
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12,
+                        height: 1.5,
+                        color: p.muted,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        FilledButton.tonalIcon(
-                          onPressed: _saveGeminiKey,
-                          icon: const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('Save key'),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Used for Gemini translation and cloud ASR fallback. '
-                            'Stored on this device.',
-                            style: TextStyle(fontSize: 11.5, color: p.muted),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),

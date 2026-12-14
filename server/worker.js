@@ -30,16 +30,11 @@ const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT = 5;
 const DEFAULT_CODE_MINUTES = 30;
 
-// Free ChatAnywhere text models that may be selected for subtitle translation.
+// ModelScope (DeepSeek/Qwen) models selectable for subtitle translation.
 const TRANSLATE_MODELS = new Set([
-  'gpt-5.4-mini',
-  'gpt-5-mini',
-  'gpt-5.4-nano',
-  'gpt-5.4',
-  'gpt-4.1-mini',
-  'gpt-4o-mini',
-  'deepseek-v4.1-flash',
-  'deepseek-v4-pro',
+  'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+  'Qwen/Qwen3.5-35B-A3B',
+  'deepseek-ai/DeepSeek-V4-Pro-0813',
 ]);
 const MAX_CODE_MINUTES = 24 * 60;
 
@@ -223,8 +218,8 @@ export default {
             telegramBotToken: Boolean(env.TELEGRAM_BOT_TOKEN),
             adminChatId: Boolean(env.ADMIN_CHAT_ID),
             webhookSecret: Boolean(env.TG_WEBHOOK_SECRET),
-            chatanywhere: Boolean(env.CHATANYWHERE_API_KEY),
-            gemini: Boolean(env.GEMINI_API_KEY),
+            modelscope: Boolean(env.MODELSCOPE_API_KEY),
+            groq: Boolean(env.GROQ_API_KEY),
             workersAi: Boolean(env.AI),
           },
           database: Boolean(env.NARA_DB || env.DB),
@@ -237,6 +232,7 @@ export default {
       if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
       if (url.pathname === '/api/translate') return await handleTranslate(request, env);
       if (url.pathname === '/api/asr') return await handleAsr(request, env);
+      if (url.pathname === '/api/recap-script') return await handleRecapScript(request, env);
       if (url.pathname === '/api/update') return await handleAppUpdate(env);
       if (url.pathname === '/tg' || url.pathname.startsWith('/tg/')) {
         return await handleTelegram(request, env, url);
@@ -253,32 +249,6 @@ export default {
 };
 
 /* ------------------------------------------------------------------ routes */
-
-function chatAnywhereBases(env = {}) {
-  const configured = String(env.CHATANYWHERE_BASE || '').trim();
-  const bases = [
-    configured || 'https://api.chatanywhere.tech',
-    'https://api.chatanywhere.org',
-  ];
-  return [...new Set(bases.map((base) => base.replace(/\/$/, '')))];
-}
-
-async function chatAnywhereRequest(path, options, env) {
-  let lastError = null;
-  for (const base of chatAnywhereBases(env)) {
-    try {
-      const response = await fetch(`${base}${path}`, options);
-      if (response.status >= 500) {
-        lastError = new Error(`${base}: HTTP ${response.status}`);
-        continue;
-      }
-      return response;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError || new Error('ChatAnywhere unreachable');
-}
 
 async function handleTranslate(request, env) {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -311,11 +281,9 @@ async function handleTranslate(request, env) {
   const requestedModel = String(body.model || '').trim();
   const model = TRANSLATE_MODELS.has(requestedModel)
     ? requestedModel
-    : (env.CHATANYWHERE_MODEL || 'gpt-5.4-mini');
-  const geminiKey =
-    String(body.geminiKey || '').trim() || String(env.GEMINI_API_KEY || '').trim();
+    : (env.MODELSCOPE_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017');
   const requestedEngine = String(body.engine || 'auto').trim().toLowerCase();
-  const engine = ['auto', 'chatanywhere', 'gemini', 'google'].includes(requestedEngine)
+  const engine = ['auto', 'modelscope', 'groq', 'google'].includes(requestedEngine)
     ? requestedEngine
     : 'auto';
 
@@ -340,34 +308,30 @@ async function handleTranslate(request, env) {
     } catch (error) {
       errors.push(`google: ${error}`);
     }
-  } else if (engine === 'gemini') {
+  } else if (engine === 'groq') {
     try {
-      translations = await translateWithGemini(texts, geminiKey);
-      usedEngine = 'gemini';
+      translations = await translateWithGroq(texts, env, model);
+      usedEngine = 'groq';
     } catch (error) {
-      errors.push(`gemini: ${error}`);
+      errors.push(`groq: ${error}`);
     }
   } else {
-    if (env.CHATANYWHERE_API_KEY) {
+    if (env.MODELSCOPE_API_KEY) {
       try {
-        translations = await translateWithChatAnywhere(texts, env, model);
-        usedEngine = 'chatanywhere';
+        translations = await translateWithModelScope(texts, env, model);
+        usedEngine = 'modelscope';
       } catch (error) {
-        errors.push(`chatanywhere: ${error}`);
+        errors.push(`modelscope: ${error}`);
       }
     } else {
-      errors.push('chatanywhere: not configured');
+      errors.push('modelscope: not configured');
     }
-    if (
-      translations.length !== texts.length &&
-      engine === 'auto' &&
-      (geminiKey || env.GEMINI_API_KEY)
-    ) {
+    if (translations.length !== texts.length && engine === 'auto' && env.GROQ_API_KEY) {
       try {
-        translations = await translateWithGemini(texts, geminiKey || env.GEMINI_API_KEY);
-        usedEngine = 'gemini';
+        translations = await translateWithGroq(texts, env, model);
+        usedEngine = 'groq';
       } catch (error) {
-        errors.push(`gemini: ${error}`);
+        errors.push(`groq: ${error}`);
       }
     }
     if (translations.length !== texts.length && engine === 'auto') {
@@ -394,58 +358,98 @@ async function handleTranslate(request, env) {
   return json({ ok: true, translations, model, engine: usedEngine, count: count + 1, limit: 10 });
 }
 
-async function translateWithChatAnywhere(texts, env, model) {
-  const response = await chatAnywhereRequest(
-    '/v1/chat/completions',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-    body: JSON.stringify({
-      model,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.',
-        },
-        { role: 'user', content: JSON.stringify(texts) },
-      ],
-      max_tokens: Math.min(4000, 200 + texts.length * 120),
-      temperature: 0.2,
-    }),
+async function modelScopeChat(env, messages, options = {}) {
+  const apiKey = String(env.MODELSCOPE_API_KEY || '').trim();
+  if (!apiKey) throw new Error('not configured');
+  const response = await fetch('https://api-inference.modelscope.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
     },
-    env,
-  );
+    body: JSON.stringify({
+      model: options.model || env.MODELSCOPE_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+      messages,
+      max_tokens: options.maxTokens || 1500,
+      temperature: options.temperature ?? 0,
+      // DeepSeek/Qwen on ModelScope think by default; we want plain output.
+      enable_thinking: false,
+    }),
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content || '';
+  return String(data?.choices?.[0]?.message?.content || '');
+}
+
+async function groqChat(env, messages, options = {}) {
+  const apiKey = String(env.GROQ_API_KEY || '').trim();
+  if (!apiKey) throw new Error('not configured');
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: options.model || env.GROQ_TRANSLATE_MODEL || 'openai/gpt-oss-120b',
+      messages,
+      max_tokens: options.maxTokens || 1500,
+      temperature: options.temperature ?? 0,
+    }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  return String(data?.choices?.[0]?.message?.content || '');
+}
+
+async function chatWithFallback(env, messages, options = {}) {
+  const errors = [];
+  if (env.MODELSCOPE_API_KEY) {
+    try {
+      return { text: await modelScopeChat(env, messages, options), engine: 'modelscope' };
+    } catch (error) {
+      errors.push(`modelscope: ${error}`);
+    }
+  }
+  if (env.GROQ_API_KEY) {
+    try {
+      return { text: await groqChat(env, messages, options), engine: 'groq' };
+    } catch (error) {
+      errors.push(`groq: ${error}`);
+    }
+  }
+  throw new Error(errors.join('; ') || 'no provider configured');
+}
+
+async function translateWithModelScope(texts, env, model) {
+  const content = await modelScopeChat(
+    env,
+    [
+      {
+        role: 'system',
+        content:
+          'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.',
+      },
+      { role: 'user', content: JSON.stringify(texts) },
+    ],
+    { model, maxTokens: Math.min(4000, 200 + texts.length * 120) },
+  );
   return parseTranslationArray(content, texts.length);
 }
 
-async function translateWithGemini(texts, apiKey) {
-  if (!apiKey) throw new Error('Gemini key missing');
-  const prompt =
-    'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.\n\n' +
-    JSON.stringify(texts);
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
-      }),
-    },
+async function translateWithGroq(texts, env, model) {
+  const content = await groqChat(
+    env,
+    [
+      {
+        role: 'system',
+        content:
+          'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.',
+      },
+      { role: 'user', content: JSON.stringify(texts) },
+    ],
+    { model, maxTokens: Math.min(4000, 200 + texts.length * 120) },
   );
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const data = await response.json();
-  const content = (data?.candidates?.[0]?.content?.parts || [])
-    .map((part) => part?.text || '')
-    .join('');
   return parseTranslationArray(content, texts.length);
 }
 
@@ -486,8 +490,6 @@ async function handleAsr(request, env) {
   const license = String(body.license || '').trim();
   const audio = String(body.audio || '');
   const mime = String(body.mime || 'audio/wav');
-  const geminiKey =
-    String(body.geminiKey || '').trim() || String(env.GEMINI_API_KEY || '').trim();
   if (!email || !license) {
     return json({ error: 'auth_required', message: 'Active license required.' }, 403);
   }
@@ -518,11 +520,11 @@ async function handleAsr(request, env) {
   const wantAi =
     engine === 'auto' ||
     engine === 'cloud' ||
+    engine === 'whisper' ||
     engine === 'workersai' ||
     engine === 'workers-ai' ||
     engine === 'ai';
-  const wantChat = engine === 'auto' || engine === 'chatanywhere';
-  const wantGemini = engine === 'auto' || engine === 'gemini' || engine === 'google';
+  const wantGroq = engine === 'auto' || engine === 'groq';
   const errors = [];
   let result = null;
   if (wantAi && env.AI) {
@@ -534,21 +536,14 @@ async function handleAsr(request, env) {
   } else if (wantAi) {
     errors.push('workers-ai: not configured');
   }
-  if (!result && wantChat && env.CHATANYWHERE_API_KEY) {
+  if (!result && wantGroq && env.GROQ_API_KEY) {
     try {
-      result = await transcribeWithChatAnywhere(audio, mime, env);
+      result = await transcribeWithGroq(audio, mime, env);
     } catch (error) {
-      errors.push(`chatanywhere: ${error}`);
+      errors.push(`groq: ${error}`);
     }
-  } else if (wantChat) {
-    errors.push('chatanywhere: not configured');
-  }
-  if (!result && wantGemini && (geminiKey || env.GEMINI_API_KEY)) {
-    try {
-      result = await transcribeWithGemini(audio, mime, geminiKey || env.GEMINI_API_KEY);
-    } catch (error) {
-      errors.push(`gemini: ${error}`);
-    }
+  } else if (!result && wantGroq) {
+    errors.push('groq: not configured');
   }
   if (!result) {
     return json(
@@ -626,22 +621,20 @@ function segmentsFromVtt(vtt) {
   return out;
 }
 
-async function transcribeWithChatAnywhere(audio, mime, env) {
-  if (!env.CHATANYWHERE_API_KEY) throw new Error('not configured');
+async function transcribeWithGroq(audio, mime, env) {
+  const apiKey = String(env.GROQ_API_KEY || '').trim();
+  if (!apiKey) throw new Error('not configured');
   const bytes = base64ToBytes(audio);
   const form = new FormData();
   form.append('file', new Blob([bytes], { type: mime }), 'audio.wav');
-  form.append('model', 'whisper-1');
+  form.append('model', env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo');
   form.append('response_format', 'verbose_json');
-  const response = await chatAnywhereRequest(
-    '/v1/audio/transcriptions',
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.CHATANYWHERE_API_KEY}` },
-      body: form,
-    },
-    env,
-  );
+  form.append('temperature', '0');
+  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
   const segments = Array.isArray(data.segments)
@@ -653,54 +646,204 @@ async function transcribeWithChatAnywhere(audio, mime, env) {
         }))
         .filter((segment) => segment.text)
     : [];
-  return { text: String(data.text || ''), segments, engine: 'chatanywhere' };
+  return { text: String(data.text || ''), segments, engine: 'groq' };
 }
 
-async function transcribeWithGemini(audio, mime, apiKey) {
-  if (!apiKey) throw new Error('Gemini key missing');
-  const prompt =
-    'Transcribe this audio. Return only JSON of the form ' +
-    '{"segments":[{"start":0.0,"end":2.5,"text":"..."}]} with one segment per ' +
-    'spoken phrase, timestamps in seconds. No commentary.';
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
+const RECAP_SYSTEM_PROMPT = [
+  'You are a professional Burmese movie-recap writer.',
+  'Study the transcript of a video and write a recap script in natural spoken Burmese.',
+  'Rules:',
+  '- Cover the beginning, the middle and the ending; a recap may spoil the story.',
+  '- Keep character names, places, numbers and product names accurate.',
+  '- Never invent events that the transcript does not support.',
+  '- Open with a short hook that makes the viewer want to keep watching.',
+  '- Use short spoken sentences that sound natural when read by TTS.',
+].join('\n');
+
+function timestampLabel(ms) {
+  const total = Math.max(0, Math.round(Number(ms) || 0));
+  const seconds = Math.floor(total / 1000) % 60;
+  const minutes = Math.floor(total / 60000) % 60;
+  const hours = Math.floor(total / 3600000);
+  const pad = (value) => String(value).padStart(2, '0');
+  return hours > 0
+    ? `${hours}:${pad(minutes)}:${pad(seconds)}`
+    : `${minutes}:${pad(seconds)}`;
+}
+
+function chunkLines(lines, maxChars) {
+  const chunks = [];
+  let current = [];
+  let size = 0;
+  for (const line of lines) {
+    if (current.length && size + line.length + 1 > maxChars) {
+      chunks.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(line);
+    size += line.length + 1;
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
+function parseRecapScript(content, cues) {
+  let parsed = null;
+  try {
+    const match = String(content || '').match(/\{[\s\S]*\}/);
+    parsed = JSON.parse(match ? match[0] : String(content || ''));
+  } catch (_) {
+    parsed = null;
+  }
+  const scenes = [];
+  if (parsed && Array.isArray(parsed.scenes)) {
+    for (const scene of parsed.scenes) {
+      const narration = String(scene?.narration || '').replace(/\s+/g, ' ').trim();
+      if (!narration) continue;
+      scenes.push({
+        startMs: Math.max(0, Math.round(Number(scene?.startMs) || 0)),
+        endMs: Math.max(0, Math.round(Number(scene?.endMs) || 0)),
+        narration,
+      });
+    }
+  }
+  if (scenes.length === 0) {
+    // Fallback: group the cues so the user still gets a usable script.
+    const groupSize = Math.max(1, Math.ceil(cues.length / 8));
+    for (let index = 0; index < cues.length; index += groupSize) {
+      const group = cues.slice(index, index + groupSize);
+      const narration = group
+        .map((cue) => String(cue.text || '').trim())
+        .filter(Boolean)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!narration) continue;
+      scenes.push({
+        startMs: Math.max(0, Math.round(Number(group[0]?.startMs) || 0)),
+        endMs: Math.max(0, Math.round(Number(group[group.length - 1]?.endMs) || 0)),
+        narration,
+      });
+    }
+  }
+  scenes.sort((a, b) => a.startMs - b.startMs);
+  const title = String(parsed?.title || '').trim() || 'Recap';
+  const logline = String(parsed?.logline || '').trim();
+  const fullText = scenes.map((scene) => scene.narration).join('\n\n');
+  return { title, logline, scenes, fullText };
+}
+
+async function handleRecapScript(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const body = await readJson(request);
+  const email = String(body.email || '').trim().toLowerCase();
+  const license = String(body.license || '').trim();
+  if (!email || !license) {
+    return json({ error: 'auth_required', message: 'Active license required.' }, 403);
+  }
+  const targetSeconds = Math.min(900, Math.max(60, Math.round(Number(body.targetSeconds) || 120)));
+  const targetWords = Math.max(120, Math.round(targetSeconds * 2.4));
+  const sceneTarget = Math.min(14, Math.max(4, Math.round(targetSeconds / 20)));
+  const rawCues = Array.isArray(body.cues) ? body.cues.slice(0, 3000) : [];
+  const cues = rawCues
+    .map((cue) => ({
+      startMs: Math.max(0, Math.round(Number(cue?.startMs) || 0)),
+      endMs: Math.max(0, Math.round(Number(cue?.endMs) || 0)),
+      text: String(cue?.text || '').replace(/\s+/g, ' ').trim(),
+    }))
+    .filter((cue) => cue.text);
+  if (cues.length < 3) {
+    return json(
+      { error: 'invalid_cues', message: 'Recap script အတွက် စာတန်း အနည်းဆုံး ၃ ကြောင်း လိုပါသည်။' },
+      400,
+    );
+  }
+
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    "SELECT rowid AS user_id, status, license FROM registrations WHERE email_norm = ? AND license = ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(normaliseEmail(email), license).first();
+  if (!row || row.status !== 'used' || !row.license) {
+    return json({ error: 'not_authorized', message: 'Active license required.' }, 403);
+  }
+
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `script:${row.user_id}:${day}`;
+  const count = Number(await env.NARA_KV.get(key)) || 0;
+  if (count >= 5) {
+    return json(
+      { error: 'rate_limited', message: 'ယနေ့ Recap Script အသုံးပြုခွင့် ၅ ကြိမ် ပြည့်ပါပြီ။' },
+      429,
+    );
+  }
+
+  const lines = cues.map((cue) => `[${timestampLabel(cue.startMs)}] ${cue.text}`);
+  const transcript = lines.join('\n').slice(0, 60000);
+  let study = transcript;
+  if (transcript.length > 9000) {
+    const parts = [];
+    for (const chunk of chunkLines(lines, 6000)) {
+      const summary = await chatWithFallback(
+        env,
+        [
           {
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: mime, data: audio } },
-            ],
+            role: 'system',
+            content:
+              'You are a film analyst. Summarize the plot beats in Burmese, keeping the [mm:ss] timestamps. Output bullet lines only, no preamble.',
           },
+          { role: 'user', content: chunk.join('\n') },
         ],
-        generationConfig: { temperature: 0.0, maxOutputTokens: 4096 },
-      }),
-    },
-  );
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const data = await response.json();
-  const content = (data?.candidates?.[0]?.content?.parts || [])
-    .map((part) => part?.text || '')
-    .join('');
-  const match = content.match(/\{[\s\S]*\}/);
-  const parsed = JSON.parse(match ? match[0] : content);
-  const segments = Array.isArray(parsed.segments)
-    ? parsed.segments
-        .map((segment) => ({
-          startMs: Math.max(0, Math.round(Number(segment.start || 0) * 1000)),
-          endMs: Math.max(0, Math.round(Number(segment.end || 0) * 1000)),
-          text: String(segment.text || '').trim(),
-        }))
-        .filter((segment) => segment.text)
-    : [];
-  return {
-    text: segments.map((segment) => segment.text).join(' '),
-    segments,
-    engine: 'gemini',
-  };
+        { maxTokens: 700, temperature: 0.2 },
+      );
+      parts.push(summary.text.trim());
+    }
+    study = parts.join('\n');
+  }
+
+  const prompt = `${RECAP_SYSTEM_PROMPT}
+
+Return only JSON with this shape:
+{"title":"...","logline":"...","scenes":[{"startMs":0,"endMs":12000,"narration":"..."}]}
+Use about ${sceneTarget} scenes in chronological order. startMs/endMs are milliseconds taken from the transcript timestamps.
+The whole narration must read aloud in about ${targetSeconds} seconds at normal speaking speed, roughly ${targetWords} Burmese words in total. Do not exceed that budget.
+
+TRANSCRIPT:
+${study}`;
+
+  let reply;
+  try {
+    reply = await chatWithFallback(
+      env,
+      [
+        { role: 'system', content: RECAP_SYSTEM_PROMPT },
+        { role: 'user', content: prompt },
+      ],
+      { maxTokens: Math.min(4000, targetWords * 3 + 600), temperature: 0.5 },
+    );
+  } catch (error) {
+    return json(
+      { error: 'upstream', message: `Recap script မရပါ။ (${error})` },
+      502,
+    );
+  }
+
+  const script = parseRecapScript(reply.text, cues);
+  if (script.scenes.length === 0) {
+    return json({ error: 'empty_script', message: 'Recap script ဗလာ ဖြစ်နေပါသည်။' }, 502);
+  }
+
+  await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
+  return json({
+    ok: true,
+    script,
+    engine: reply.engine,
+    model: env.MODELSCOPE_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+    targetSeconds,
+    count: count + 1,
+    limit: 5,
+  });
 }
 
 function base64ToBytes(value) {
@@ -3048,10 +3191,11 @@ function json(body, status = 200) {
 
 // Exported for the Node test harness; not part of the Worker entrypoint.
 export {
-  chatAnywhereBases,
-  transcribeWithChatAnywhere,
-  transcribeWithGemini,
+  parseRecapScript,
+  timestampLabel,
+  transcribeWithGroq,
   transcribeWithWorkersAi,
-  translateWithChatAnywhere,
+  translateWithGroq,
+  translateWithModelScope,
   versionFromUrl,
 };
