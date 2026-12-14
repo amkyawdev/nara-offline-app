@@ -603,34 +603,28 @@ class RecapController extends ChangeNotifier {
         }
         final Directory work =
             await Directory.systemTemp.createTemp('nara-asr-');
-        final String wavPath = '${work.path}/audio.wav';
         try {
-          // 1) Extract: demux the encoded audio track — no decode.
-          asrStage = 'Extracting audio (no decode)';
+          // Extract only: demux the encoded audio track. No decode, no PCM.
+          asrStage = 'Extracting audio (demux)';
           notifyListeners();
-          String audioPath = wavPath;
-          String audioMime = 'audio/wav';
+          String audioPath;
+          String audioMime;
           try {
             final Map<Object?, Object?> fast = await engine.extractAudioStream(
               uri,
               '${work.path}/audio.m4a',
             );
-            final String path = '${fast['path'] ?? ''}';
-            if (path.isNotEmpty) {
-              audioPath = path;
-              audioMime = '${fast['mime'] ?? 'audio/mp4'}';
+            audioPath = '${fast['path'] ?? ''}';
+            audioMime = '${fast['mime'] ?? 'audio/mp4'}';
+            if (audioPath.isEmpty) {
+              throw StateError('empty audio stream');
             }
-          } on Object {
-            audioPath = wavPath;
-          }
-          // 2) Convert is only needed when demux cannot copy the codec (or for
-          // the on-device model): decode to 16 kHz mono PCM WAV.
-          if (audioPath == wavPath) {
-            asrStage = 'Converting to 16 kHz mono';
+          } on Object catch (exception) {
+            await quota.refund(QuotaFeature.subtitleExtract);
+            error = 'အသံ stream ထုတ်၍ မရပါ — $exception';
             notifyListeners();
-            await engine.extractAudio(uri, wavPath);
+            return;
           }
-          // 3) Whisper speech recognition through the worker.
           asrStage =
               asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with AI';
           notifyListeners();
