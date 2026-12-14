@@ -370,7 +370,9 @@ class _RecapPageState extends State<RecapPage> {
     if (current != null && matchesTarget(current)) return;
     final List<OverlayItem> candidates =
         editor.overlays.where(matchesTarget).toList(growable: false);
-    if (candidates.isNotEmpty) editor.select(candidates.last.id);
+    // With no matching item the old selection must not stay active, otherwise
+    // dragging "Logo" would silently move the text cover instead.
+    editor.select(candidates.isEmpty ? null : candidates.last.id);
   }
 
   List<Widget> _activePanel(NaraPalette p, L10n l) {

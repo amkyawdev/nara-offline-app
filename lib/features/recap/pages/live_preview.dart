@@ -380,7 +380,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
         if (current == null || !matchesTarget(current)) {
           final List<OverlayItem> candidates =
               editor.overlays.where(matchesTarget).toList(growable: false);
-          if (candidates.isNotEmpty) editor.select(candidates.last.id);
+          editor.select(candidates.isEmpty ? null : candidates.last.id);
         }
       }
     }
