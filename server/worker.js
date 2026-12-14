@@ -793,7 +793,7 @@ const RECAP_SYSTEM_PROMPT = [
   'Your goal: keep the viewer watching from the first second to the last.',
   '',
   'Writing style:',
-  '- Write in the SAME language as the transcript (natural, conversational), because the app translates it to Burmese afterwards.',
+  '- Write in the SAME language as the transcript (natural, conversational). If the transcript is Burmese, write Burmese; never translate or switch languages.',
   '- Open with a strong hook: a shocking moment, a question, or a bold claim (1-2 sentences).',
   '- Use short, punchy sentences and vivid verbs; avoid long formal paragraphs.',
   '- Build curiosity: foreshadow, ask rhetorical questions, and end each scene with a small cliffhanger that pulls the viewer forward.',
@@ -805,6 +805,8 @@ const RECAP_SYSTEM_PROMPT = [
   '- Keep character names, places, numbers and product names exactly as in the transcript.',
   '- Never invent events, characters or dialogue that the transcript does not support.',
   '- If something is unclear, describe it generally instead of guessing.',
+  '- Use only timestamps that appear in the transcript. Do not invent times.',
+  '- If the transcript is too sparse to describe a scene, skip that scene instead of making one up.',
   '',
   'Format: return only JSON, no markdown fences and no commentary.',
 ].join('\n');
@@ -906,6 +908,17 @@ async function handleRecapScript(request, env) {
     return json(
       { error: 'invalid_cues', message: 'Recap script အတွက် စာတန်း အနည်းဆုံး ၃ ကြောင်း လိုပါသည်။' },
       400,
+    );
+  }
+  const transcriptChars = cues.reduce((sum, cue) => sum + cue.text.length, 0);
+  if (transcriptChars < 120 || cues.length < 5) {
+    return json(
+      {
+        error: 'transcript_too_short',
+        message:
+          'Whisper ရလဒ် စာသား နည်းလွန်းပါသည်။ အသံထုတ်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။',
+      },
+      422,
     );
   }
 
