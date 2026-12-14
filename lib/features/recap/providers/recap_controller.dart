@@ -605,26 +605,31 @@ class RecapController extends ChangeNotifier {
             await Directory.systemTemp.createTemp('nara-asr-');
         final String wavPath = '${work.path}/audio.wav';
         try {
-          // 1) Extract: demux the encoded audio track (no decode) when possible.
-          asrStage = 'Extracting audio';
+          // 1) Extract: demux the encoded audio track — no decode.
+          asrStage = 'Extracting audio (no decode)';
           notifyListeners();
-          String source = uri;
-          if (asrEngine != 'gemini') {
-            try {
-              final Map<Object?, Object?> fast = await engine.extractAudioStream(
-                uri,
-                '${work.path}/audio.m4a',
-              );
-              final String path = '${fast['path'] ?? ''}';
-              if (path.isNotEmpty) source = path;
-            } on Object {
-              source = uri;
+          String audioPath = wavPath;
+          String audioMime = 'audio/wav';
+          try {
+            final Map<Object?, Object?> fast = await engine.extractAudioStream(
+              uri,
+              '${work.path}/audio.m4a',
+            );
+            final String path = '${fast['path'] ?? ''}';
+            if (path.isNotEmpty) {
+              audioPath = path;
+              audioMime = '${fast['mime'] ?? 'audio/mp4'}';
             }
+          } on Object {
+            audioPath = wavPath;
           }
-          // 2) Convert: decode to 16 kHz mono PCM WAV for Whisper.
-          asrStage = 'Converting to 16 kHz mono';
-          notifyListeners();
-          await engine.extractAudio(source, wavPath);
+          // 2) Convert is only needed when demux cannot copy the codec (or for
+          // the on-device model): decode to 16 kHz mono PCM WAV.
+          if (audioPath == wavPath) {
+            asrStage = 'Converting to 16 kHz mono';
+            notifyListeners();
+            await engine.extractAudio(uri, wavPath);
+          }
           // 3) Whisper speech recognition through the worker.
           asrStage =
               asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with AI';
@@ -632,8 +637,8 @@ class RecapController extends ChangeNotifier {
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
             license: license,
-            wavPath: wavPath,
-            mime: 'audio/wav',
+            wavPath: audioPath,
+            mime: audioMime,
             engine: asrEngine == 'gemini' ? 'gemini' : 'groq',
             geminiKey: geminiKey,
           );
@@ -1644,7 +1649,7 @@ class RecapController extends ChangeNotifier {
     autoRunning = true;
     error = null;
     notice = null;
-    autoStage = '1/5 Extract → Convert → Whisper';
+    autoStage = '1/5 Extract → Whisper';
     notifyListeners();
     try {
       await transcribeAudio();
