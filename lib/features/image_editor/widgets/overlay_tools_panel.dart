@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
@@ -53,14 +54,26 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(
-                          'Image & Logo',
-                          style: TextStyle(
-                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: p.ink,
-                          ),
+                        child: Row(
+                          children: <Widget>[
+                            Text(
+                              'Image & Logo',
+                              style: TextStyle(
+                                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: p.ink,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'v$kAppVersion',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: p.muted,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       IconButton(
