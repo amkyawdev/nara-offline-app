@@ -11,7 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
-import androidx.activity.result.ActivityResultLauncher
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
@@ -24,10 +23,7 @@ import java.io.FileOutputStream
  * a stable device id, the activation license, app preferences, the admin link
  * and the optional storage permission prompt.
  */
-class PlatformBridge(
-    private val activity: Activity,
-    private val imagePicker: ActivityResultLauncher<String>? = null,
-) : MethodChannel.MethodCallHandler {
+class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallHandler {
 
     private val context: Context = activity
     private val prefs = context.getSharedPreferences("nara_activation", Context.MODE_PRIVATE)
@@ -35,7 +31,6 @@ class PlatformBridge(
     private var pendingFileResult: MethodChannel.Result? = null
     private var pendingWavResult: MethodChannel.Result? = null
     private var pendingVideoResult: MethodChannel.Result? = null
-    private var pendingImagesResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -240,14 +235,14 @@ class PlatformBridge(
             result.success(pickResult("busy", emptyList()))
             return
         }
-        val launcher = imagePicker
-        if (launcher == null) {
-            result.success(pickResult("no_picker", emptyList()))
-            return
-        }
         pendingImagesResult = result
         try {
-            launcher.launch("image/*")
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            activity.startActivityForResult(intent, IMAGE_REQUEST_CODE)
         } catch (error: Exception) {
             pendingImagesResult = null
             result.success(pickResult("error:${error.message}", emptyList()))
@@ -258,17 +253,6 @@ class PlatformBridge(
         status: String,
         images: List<Map<String, Any?>>,
     ): Map<String, Any?> = mapOf("status" to status, "images" to images)
-
-    /** Called by the Activity Result API once the user has chosen images. */
-    fun onImagesPicked(uris: List<Uri>) {
-        val result = pendingImagesResult ?: return
-        pendingImagesResult = null
-        if (uris.isEmpty()) {
-            result.success(pickResult("canceled", emptyList()))
-            return
-        }
-        copyImages(uris, result)
-    }
 
     private fun copyImages(uris: List<Uri>, result: MethodChannel.Result) {
         val main = Handler(Looper.getMainLooper())
@@ -336,6 +320,30 @@ class PlatformBridge(
 
     /** Returns true when the result belongs to one of the app's pickers. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == IMAGE_REQUEST_CODE) {
+            val result = pendingImagesResult ?: return true
+            pendingImagesResult = null
+            if (resultCode != Activity.RESULT_OK) {
+                result.success(pickResult("canceled", emptyList()))
+                return true
+            }
+            val uris = mutableListOf<Uri>()
+            val clip = data?.clipData
+            val single = data?.data
+            if (clip != null) {
+                for (index in 0 until clip.itemCount) {
+                    clip.getItemAt(index)?.uri?.let { uris.add(it) }
+                }
+            } else if (single != null) {
+                uris.add(single)
+            }
+            if (uris.isEmpty()) {
+                result.success(pickResult("no_data", emptyList()))
+                return true
+            }
+            copyImages(uris, result)
+            return true
+        }
         if (requestCode == WAV_REQUEST_CODE) {
             val result = pendingWavResult ?: return true
             pendingWavResult = null
@@ -527,6 +535,9 @@ class PlatformBridge(
         Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
 
     private companion object {
+        @Volatile
+        var pendingImagesResult: MethodChannel.Result? = null
+        const val IMAGE_REQUEST_CODE = 4405
         const val KEY_LICENSE = "license"
         const val KEY_EMAIL = "email"
         const val KEY_APPROVED = "approved"
