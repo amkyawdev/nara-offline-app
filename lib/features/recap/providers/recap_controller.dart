@@ -126,6 +126,7 @@ class RecapController extends ChangeNotifier {
   String translateModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   String translateEngine = 'auto';
   String asrEngine = 'ondevice';
+  String geminiKey = '';
 
   /// AI-written recap script (movie study -> Burmese narration).
   RecapScript? recapScript;
@@ -402,6 +403,11 @@ class RecapController extends ChangeNotifier {
       return;
     }
     if (translating || busy) return;
+    if (translateEngine == 'gemini' && geminiKey.isEmpty) {
+      error = 'Gemini အတွက် Settings မှာ API key ထည့်ပါ။';
+      notifyListeners();
+      return;
+    }
     if (translateEngine == 'offline' && !translateReady) {
       error = 'Offline NMT မော်ဒယ် မရှိသေးပါ — Download နှိပ်ပါ။';
       notifyListeners();
@@ -423,6 +429,7 @@ class RecapController extends ChangeNotifier {
           texts: batch.map((SrtCue cue) => cue.text).toList(growable: false),
           model: translateModel,
           engine: translateEngine,
+          geminiKey: geminiKey,
         );
         if (part.length != batch.length) {
           throw StateError('ဘာသာပြန် တုံ့ပြန်မှု မမှန်ပါ။');
@@ -574,12 +581,14 @@ class RecapController extends ChangeNotifier {
     asrStage = 'Preparing';
     notifyListeners();
     try {
-      if (asrEngine == 'groq' || asrEngine == 'cloud') {
+      if (asrEngine == 'gemini' ||
+          asrEngine == 'groq' ||
+          asrEngine == 'cloud') {
         final String? email = activation.email;
         final String? license = activation.license;
         if (email == null || email.isEmpty || license == null || license.isEmpty) {
           await quota.refund(QuotaFeature.subtitleExtract);
-          error = 'Groq Whisper အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
+          error = 'Cloud ASR အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
           return;
         }
         final Directory work =
@@ -589,13 +598,15 @@ class RecapController extends ChangeNotifier {
           asrStage = 'Extracting audio';
           notifyListeners();
           await engine.extractAudio(uri, wavPath);
-          asrStage = 'Transcribing with Groq';
+          asrStage =
+              asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with Groq';
           notifyListeners();
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
             license: license,
             wavPath: wavPath,
-            engine: 'groq',
+            engine: asrEngine == 'gemini' ? 'gemini' : 'groq',
+            geminiKey: geminiKey,
           );
           if (segments.isEmpty) {
             await quota.refund(QuotaFeature.subtitleExtract);
@@ -615,7 +626,8 @@ class RecapController extends ChangeNotifier {
               .toList(growable: false);
           srtName = 'Whisper transcription';
           _selectCues();
-          notice = '${cues.length} cues transcribed with Groq Whisper';
+          notice = '${cues.length} cues transcribed with '
+              '${asrEngine == 'gemini' ? 'Gemini' : 'Groq Whisper'}';
           return;
         } finally {
           try {

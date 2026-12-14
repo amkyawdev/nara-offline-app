@@ -148,11 +148,13 @@ movie's live view (no extra menu tab):
   chunks before the final script so long movies still fit the context.
 
 ### Groq Whisper + ModelScope translation (2.3)
-- ASR: **Burmese** (freococo, offline), **Whisper** (Tiny, offline) and
-  **Groq** (cloud, `whisper-large-v3-turbo` behind the Cloudflare worker).
+- ASR: **Burmese** (freococo, offline), **Whisper** (Tiny, offline),
+  **Groq** (cloud, `whisper-large-v3-turbo`) and **Gemini** (optional, user key).
 - Translation: **Auto Model** (ModelScope `DeepSeek-V4.1-Flash` behind the
-  worker), **Groq** (`gpt-oss-120b` fallback) and **Offline** (bundled EN→MY
-  NMT). Gemini and ChatAnywhere are gone.
+  worker), **Groq** (`gpt-oss-120b` fallback), **Gemini** (optional, user key)
+  and **Offline** (bundled EN→MY NMT). ChatAnywhere is gone.
+- Gemini keys are entered in **Settings → Gemini API key (optional)** and sent
+  with each request; the worker calls the Gemini endpoint, the app never does.
 - No API keys on the device: the worker holds `MODELSCOPE_API_KEY` and
   `GROQ_API_KEY`, and `/api/health` only reports whether they are configured.
 - ModelScope requests send `enable_thinking: false` so subtitle translation
@@ -176,8 +178,8 @@ movie's live view (no extra menu tab):
   Myanmar3, Masterpiece Uni Round, Cherry Unicode, Jasmine Unicode, Gantgaw,
   Myanmar Angoun, KT Unicode, MON3 Anonta and Akkhayar
 - Compact Video/SRT import buttons with 14 px icons
-- Translation engine picker: Auto Model (ModelScope), Groq, Offline
-- ASR engine picker: On-device freococo, Whisper (Tiny) or Groq (cloud)
+- Translation engine picker: Auto Model (ModelScope), Groq, Gemini, Offline
+- ASR engine picker: On-device freococo, Whisper (Tiny), Groq or Gemini
 - Worker `/api/asr` uses Workers AI Whisper, then Groq Whisper as fallback
 
 ## What's new in 2.0

@@ -74,6 +74,12 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    c.geminiKey = context.appSettings.geminiKey;
+  }
+
+  @override
   void dispose() {
     c.removeListener(_refresh);
     widget.activation.removeListener(_refresh);
@@ -805,8 +811,31 @@ class _RecapPageState extends State<RecapPage> {
                   onTap: c.busy ? null : () => c.setAsrEngine('groq'),
                 ),
               ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.diamond_outlined,
+                  title: 'Gemini',
+                  subtitle: 'API key',
+                  selected: c.asrEngine == 'gemini',
+                  onTap: c.busy ? null : () => c.setAsrEngine('gemini'),
+                ),
+              ),
             ],
           ),
+          if (c.asrEngine == 'gemini') ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'Gemini key ကို Settings မှာ ထည့်ပါ · Cloudflare worker ကနေ Gemini API ကို ခေါ်ပါမယ်။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 9.5,
+                height: 1.4,
+                color: p.muted,
+              ),
+            ),
+          ],
           if (c.asrEngine == 'groq' || c.asrEngine == 'cloud') ...<Widget>[
             const SizedBox(height: 4),
             Text(
@@ -833,7 +862,9 @@ class _RecapPageState extends State<RecapPage> {
                   : const Icon(Icons.record_voice_over_rounded, size: 18),
               style: _compactFilled(),
               label: Text(
-                c.asrEngine == 'groq' || c.asrEngine == 'cloud'
+                c.asrEngine == 'gemini'
+                    ? 'Transcribe (Gemini)'
+                    : c.asrEngine == 'groq' || c.asrEngine == 'cloud'
                     ? 'Transcribe (Groq)'
                     : c.asrEngine == 'whisper'
                         ? (c.whisperReady
@@ -891,6 +922,8 @@ class _RecapPageState extends State<RecapPage> {
               Expanded(child: _title(l, 'Translate to Myanmar')),
               if (c.translating)
                 _miniChip(p, l.translatingCues, p.gold)
+              else if (c.translateEngine == 'gemini' && c.geminiKey.isNotEmpty)
+                _miniChip(p, 'Gemini ✓', p.teal)
               else if (c.translateEngine != 'offline')
                 _miniChip(p, 'ModelScope ✓', p.teal),
             ],
@@ -921,6 +954,19 @@ class _RecapPageState extends State<RecapPage> {
                   onTap: c.cues.isEmpty || c.translating
                       ? null
                       : () => c.setTranslateEngine('groq'),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: _engineTile(
+                  p: p,
+                  icon: Icons.diamond_outlined,
+                  title: 'Gemini',
+                  subtitle: 'API key',
+                  selected: c.translateEngine == 'gemini',
+                  onTap: c.cues.isEmpty || c.translating
+                      ? null
+                      : () => c.setTranslateEngine('gemini'),
                 ),
               ),
               const SizedBox(width: 5),
@@ -958,6 +1004,20 @@ class _RecapPageState extends State<RecapPage> {
               onChanged: c.cues.isEmpty || c.busy || c.translating
                   ? null
                   : c.setTranslateModel,
+            ),
+          ],
+          if (c.translateEngine == 'gemini') ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              c.geminiKey.isEmpty
+                  ? 'Gemini key မရှိပါ — Settings → Gemini API key'
+                  : 'Gemini key → Cloudflare worker → Gemini API',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10,
+                height: 1.4,
+                color: p.gold,
+              ),
             ),
           ],
           if (groq) ...<Widget>[

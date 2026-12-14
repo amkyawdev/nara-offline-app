@@ -5,8 +5,10 @@ import { Miniflare } from 'miniflare';
 import {
   parseRecapScript,
   timestampLabel,
+  transcribeWithGemini,
   transcribeWithGroq,
   transcribeWithWorkersAi,
+  translateWithGemini,
   translateWithGroq,
   translateWithModelScope,
   versionFromUrl,
@@ -46,6 +48,28 @@ const ADMIN = '7471069920';
     check('groq ASR parses segments',
       asr.segments.length === 1 && asr.segments[0].text === 'hi' && asr.engine === 'groq',
       JSON.stringify(asr));
+
+    globalThis.fetch = async () => new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: '{"segments":[{"start":0,"end":2,"text":"မင်္ဂလာပါ"}]}' }] } }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+    const geminiAsr = await transcribeWithGemini('AAAA', 'audio/wav', 'gkey');
+    check('gemini ASR parses segments',
+      geminiAsr.segments.length === 1 && geminiAsr.segments[0].text === 'မင်္ဂလာပါ',
+      JSON.stringify(geminiAsr));
+
+    globalThis.fetch = async () => new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: '["မင်္ဂလာပါ"]' }] } }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+    const geminiTranslated = await translateWithGemini(['Hello'], 'gkey');
+    check('gemini translate parses the array',
+      geminiTranslated.length === 1 && geminiTranslated[0] === 'မင်္ဂလာပါ',
+      JSON.stringify(geminiTranslated));
 
     check('timestamp labels use mm:ss',
       timestampLabel(65000) === '1:05' && timestampLabel(3723000) === '1:02:03',

@@ -37,6 +37,7 @@ class AsrService {
     required String license,
     required String wavPath,
     String engine = 'auto',
+    String geminiKey = '',
   }) async {
     final File file = File(wavPath);
     if (!await file.exists()) {
@@ -62,6 +63,7 @@ class AsrService {
         'audio': base64Encode(bytes),
         'mime': 'audio/wav',
         'engine': engine,
+        if (geminiKey.isNotEmpty) 'geminiKey': geminiKey,
       }));
       final HttpClientResponse response = await request.close();
       final String payload = await response.transform(utf8.decoder).join();

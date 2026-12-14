@@ -220,6 +220,7 @@ export default {
             webhookSecret: Boolean(env.TG_WEBHOOK_SECRET),
             modelscope: Boolean(env.MODELSCOPE_API_KEY),
             groq: Boolean(env.GROQ_API_KEY),
+            gemini: Boolean(env.GEMINI_API_KEY),
             workersAi: Boolean(env.AI),
           },
           database: Boolean(env.NARA_DB || env.DB),
@@ -282,8 +283,10 @@ async function handleTranslate(request, env) {
   const model = TRANSLATE_MODELS.has(requestedModel)
     ? requestedModel
     : (env.MODELSCOPE_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017');
+  const geminiKey =
+    String(body.geminiKey || '').trim() || String(env.GEMINI_API_KEY || '').trim();
   const requestedEngine = String(body.engine || 'auto').trim().toLowerCase();
-  const engine = ['auto', 'modelscope', 'groq', 'google'].includes(requestedEngine)
+  const engine = ['auto', 'modelscope', 'groq', 'gemini', 'google'].includes(requestedEngine)
     ? requestedEngine
     : 'auto';
 
@@ -307,6 +310,13 @@ async function handleTranslate(request, env) {
       usedEngine = 'google';
     } catch (error) {
       errors.push(`google: ${error}`);
+    }
+  } else if (engine === 'gemini') {
+    try {
+      translations = await translateWithGemini(texts, geminiKey);
+      usedEngine = 'gemini';
+    } catch (error) {
+      errors.push(`gemini: ${error}`);
     }
   } else if (engine === 'groq') {
     try {
@@ -453,6 +463,30 @@ async function translateWithGroq(texts, env, model) {
   return parseTranslationArray(content, texts.length);
 }
 
+async function translateWithGemini(texts, apiKey) {
+  if (!apiKey) throw new Error('Gemini key missing');
+  const prompt =
+    'Translate each English subtitle line to Burmese. Return only a JSON array of strings with the same length and order. No explanations.\n\n' +
+    JSON.stringify(texts);
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  const content = (data?.candidates?.[0]?.content?.parts || [])
+    .map((part) => part?.text || '')
+    .join('');
+  return parseTranslationArray(content, texts.length);
+}
+
 async function translateWithGoogle(texts) {
   const output = [];
   for (const text of texts) {
@@ -490,6 +524,8 @@ async function handleAsr(request, env) {
   const license = String(body.license || '').trim();
   const audio = String(body.audio || '');
   const mime = String(body.mime || 'audio/wav');
+  const geminiKey =
+    String(body.geminiKey || '').trim() || String(env.GEMINI_API_KEY || '').trim();
   if (!email || !license) {
     return json({ error: 'auth_required', message: 'Active license required.' }, 403);
   }
@@ -525,6 +561,7 @@ async function handleAsr(request, env) {
     engine === 'workers-ai' ||
     engine === 'ai';
   const wantGroq = engine === 'auto' || engine === 'groq';
+  const wantGemini = engine === 'gemini' || engine === 'google';
   const errors = [];
   let result = null;
   if (wantAi && env.AI) {
@@ -544,6 +581,15 @@ async function handleAsr(request, env) {
     }
   } else if (!result && wantGroq) {
     errors.push('groq: not configured');
+  }
+  if (!result && wantGemini && geminiKey) {
+    try {
+      result = await transcribeWithGemini(audio, mime, geminiKey);
+    } catch (error) {
+      errors.push(`gemini: ${error}`);
+    }
+  } else if (!result && wantGemini) {
+    errors.push('gemini: no API key');
   }
   if (!result) {
     return json(
@@ -647,6 +693,53 @@ async function transcribeWithGroq(audio, mime, env) {
         .filter((segment) => segment.text)
     : [];
   return { text: String(data.text || ''), segments, engine: 'groq' };
+}
+
+async function transcribeWithGemini(audio, mime, apiKey) {
+  if (!apiKey) throw new Error('Gemini key missing');
+  const prompt =
+    'Transcribe this audio. Return only JSON of the form ' +
+    '{"segments":[{"start":0.0,"end":2.5,"text":"..."}]} with one segment per ' +
+    'spoken phrase, timestamps in seconds. No commentary.';
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mime, data: audio } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.0, maxOutputTokens: 4096 },
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  const content = (data?.candidates?.[0]?.content?.parts || [])
+    .map((part) => part?.text || '')
+    .join('');
+  const match = content.match(/\{[\s\S]*\}/);
+  const parsed = JSON.parse(match ? match[0] : content);
+  const segments = Array.isArray(parsed.segments)
+    ? parsed.segments
+        .map((segment) => ({
+          startMs: Math.max(0, Math.round(Number(segment.start || 0) * 1000)),
+          endMs: Math.max(0, Math.round(Number(segment.end || 0) * 1000)),
+          text: String(segment.text || '').trim(),
+        }))
+        .filter((segment) => segment.text)
+    : [];
+  return {
+    text: segments.map((segment) => segment.text).join(' '),
+    segments,
+    engine: 'gemini',
+  };
 }
 
 const RECAP_SYSTEM_PROMPT = [
@@ -3193,8 +3286,10 @@ function json(body, status = 200) {
 export {
   parseRecapScript,
   timestampLabel,
+  transcribeWithGemini,
   transcribeWithGroq,
   transcribeWithWorkersAi,
+  translateWithGemini,
   translateWithGroq,
   translateWithModelScope,
   versionFromUrl,
