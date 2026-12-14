@@ -423,9 +423,9 @@ class _RecapPageState extends State<RecapPage> {
         return <Widget>[
           _srtCard(p, l),
           const SizedBox(height: 10),
-          _translateCard(p, l),
-          const SizedBox(height: 10),
           _recapScriptCard(p, l),
+          const SizedBox(height: 10),
+          _translateCard(p, l),
           const SizedBox(height: 10),
           _Card(p: p, child: _cueEditor(p, l)),
           const SizedBox(height: 10),
@@ -928,7 +928,7 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(child: _title(l, 'Translate to Myanmar')),
+              Expanded(child: _title(l, '၂။ Translate to Myanmar')),
               if (c.translating)
                 _miniChip(p, l.translatingCues, p.gold)
               else if (c.translateEngine == 'gemini' && c.geminiKey.isNotEmpty)
@@ -1209,7 +1209,7 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(child: _title(l, 'Auto Script (AI)')),
+              Expanded(child: _title(l, '၁။ Auto Script (AI)')),
               if (c.scriptGenerating)
                 _miniChip(p, c.scriptStage.isEmpty ? 'Writing…' : c.scriptStage, p.gold)
               else if (script != null)
@@ -1218,8 +1218,9 @@ class _RecapPageState extends State<RecapPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Movie ကို လေ့လာပြီး မြန်မာ recap narration ရေးပါမယ်။ '
-            'Whisper transcript သို့မဟုတ် SRT ကို အခြေခံတယ်။',
+            'Movie ကို လေ့လာပြီး recap narration ရေးပါမယ်။ '
+            'Whisper transcript သို့မဟုတ် SRT ကို အခြေခံတယ်။ '
+            'Translate မလုပ်ခင် ဒါကို အရင် လုပ်ပါ။',
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
               fontSize: 10.5,

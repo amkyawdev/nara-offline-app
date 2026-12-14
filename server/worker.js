@@ -782,7 +782,7 @@ const RECAP_SYSTEM_PROMPT = [
   'Your goal: keep the viewer watching from the first second to the last.',
   '',
   'Writing style:',
-  '- Speak natural, conversational Burmese as if telling a friend a gripping story.',
+  '- Write in the SAME language as the transcript (natural, conversational), because the app translates it to Burmese afterwards.',
   '- Open with a strong hook: a shocking moment, a question, or a bold claim (1-2 sentences).',
   '- Use short, punchy sentences and vivid verbs; avoid long formal paragraphs.',
   '- Build curiosity: foreshadow, ask rhetorical questions, and end each scene with a small cliffhanger that pulls the viewer forward.',
@@ -961,7 +961,7 @@ async function handleRecapScript(request, env) {
 Return only JSON with this shape:
 {"title":"...","logline":"...","scenes":[{"startMs":0,"endMs":12000,"narration":"..."}]}
 Use about ${sceneTarget} scenes in chronological order. startMs/endMs are milliseconds taken from the transcript timestamps.
-The whole narration must read aloud in about ${targetSeconds} seconds at normal speaking speed, roughly ${targetWords} Burmese words in total. Do not exceed that budget.
+The whole narration must read aloud in about ${targetSeconds} seconds at normal speaking speed, roughly ${targetWords} words in total. Do not exceed that budget. Keep the narration in the transcript language; the app translates it to Burmese next.
 Make the title catchy, the logline one sentence, and every scene's narration 2-4 spoken sentences that end with a hook.
 
 TRANSCRIPT:
