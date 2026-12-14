@@ -23,6 +23,7 @@ class OverlayToolsPanel extends StatefulWidget {
     required this.controller,
     this.onIntroAdded,
     this.onTargetChanged,
+    this.layoutTarget = 'subtitle',
   });
 
   final ImageEditorController controller;
@@ -32,6 +33,9 @@ class OverlayToolsPanel extends StatefulWidget {
 
   /// Selects which element the live-view drag/pinch moves.
   final ValueChanged<String>? onTargetChanged;
+
+  /// The live-view target; the editor follows it so "Logo" edits the logo.
+  final String layoutTarget;
 
   @override
   State<OverlayToolsPanel> createState() => OverlayToolsPanelState();
@@ -54,6 +58,14 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     return AnimatedBuilder(
       animation: controller,
       builder: (BuildContext context, Widget? _) {
+        final OverlayItem? wanted = _targetItem();
+        if (wanted != null && wanted.id != controller.selectedId) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (controller.selectedId != wanted.id) {
+              controller.select(wanted.id);
+            }
+          });
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -131,6 +143,40 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                   ),
                   const SizedBox(height: 8),
                   _toolbar(context, p),
+                  const SizedBox(height: 6),
+                  Builder(
+                    builder: (BuildContext context) {
+                      final int templates = controller.overlays
+                          .where((OverlayItem item) =>
+                              item.kind == OverlayKind.textBox ||
+                              item.introMs > 0)
+                          .length;
+                      final int logos = controller.overlays
+                          .where((OverlayItem item) =>
+                              item.kind != OverlayKind.textBox &&
+                              item.introMs == 0)
+                          .length;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Template: $templates · Logo: $logos · '
+                            'Total: ${controller.overlays.length}',
+                            style: TextStyle(fontSize: 9.5, color: p.muted),
+                          ),
+                          if (logos == 0)
+                            Text(
+                              'Logo မရှိသေးပါ — "Logo" နှိပ်ပြီး ပုံတင်ပါ။ '
+                              'မတင်ရင် ဒီနေရာမှာ status ပြပါမယ်။',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                color: p.gold,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                   if (controller.error != null)
                     _banner(controller.error!, true, p),
                   if (controller.notice != null && controller.error == null)
@@ -210,8 +256,75 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     );
   }
 
+  /// The item the current live-view target refers to.
+  OverlayItem? _targetItem() {
+    final String target = widget.layoutTarget;
+    if (target == 'logo') {
+      for (final OverlayItem item in controller.overlays.reversed) {
+        if (item.kind != OverlayKind.textBox && item.introMs == 0) return item;
+      }
+      return null;
+    }
+    if (target == 'template') {
+      for (final OverlayItem item in controller.overlays.reversed) {
+        if (item.kind == OverlayKind.textBox || item.introMs > 0) return item;
+      }
+      return null;
+    }
+    return controller.selected;
+  }
+
   Widget _selectedCard(BuildContext context, NaraPalette p, L10n l) {
-    final OverlayItem? item = controller.selected;
+    final OverlayItem? item = _targetItem();
+    if (item == null && (widget.layoutTarget == 'logo' ||
+        widget.layoutTarget == 'template')) {
+      final bool logo = widget.layoutTarget == 'logo';
+      return _card(
+        p,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              logo ? 'Logo မရှိသေးပါ' : 'Template မရှိသေးပါ',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: p.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              logo
+                  ? 'အပေါ်က "Logo" နှိပ်ပြီး ပုံတင်ပါ။ တင်ပြီးရင် ဒီနေရာမှာ '
+                      'frame ၅ မျိုး ရွေးလို့ရမယ်။'
+                  : 'အပေါ်က "Template" နှိပ်ပြီး ပုံတင်ပါ။',
+              style: TextStyle(fontSize: 10, height: 1.5, color: p.muted),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  final bool added = await controller.importImages(
+                    kind: logo ? OverlayKind.logo : OverlayKind.image,
+                    template: !logo,
+                  );
+                  if (!added) return;
+                  widget.onTargetChanged?.call(logo ? 'logo' : 'template');
+                  if (!logo) widget.onIntroAdded?.call();
+                },
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(32),
+                  textStyle: const TextStyle(fontSize: 11),
+                ),
+                icon: const Icon(Icons.add_photo_alternate_outlined, size: 15),
+                label: Text(logo ? 'Logo တင်မည်' : 'Template တင်မည်'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (item == null) {
       return Text(
         'Object မရွေးရသေးပါ — live view မှာ ထိလိုက်ပါ။',
@@ -379,8 +492,8 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       ),
       builder: (BuildContext sheet) => DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.55,
-        maxChildSize: 0.9,
+        initialChildSize: 0.45,
+        maxChildSize: 0.85,
         builder: (BuildContext context, ScrollController scroll) {
           return AnimatedBuilder(
             animation: controller,
@@ -388,7 +501,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               final List<OverlayAsset> assets = controller.library;
               return ListView(
                 controller: scroll,
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
                 children: <Widget>[
                   Row(
                     children: <Widget>[
@@ -596,8 +709,8 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       ),
       builder: (BuildContext sheet) => DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.68,
-        maxChildSize: 0.92,
+        initialChildSize: 0.40,
+        maxChildSize: 0.85,
         builder: (BuildContext context, ScrollController scroll) {
           return AnimatedBuilder(
             animation: controller,
@@ -607,10 +720,10 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               return ListView(
                 controller: scroll,
                 padding: EdgeInsets.fromLTRB(
-                  16,
-                  14,
-                  16,
-                  24 + MediaQuery.of(context).viewInsets.bottom,
+                  12,
+                  10,
+                  12,
+                  16 + MediaQuery.of(context).viewInsets.bottom,
                 ),
                 children: <Widget>[
                   Text(
@@ -930,31 +1043,44 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     double max,
     ValueChanged<double> onChanged,
   ) {
-    return Row(
-      children: <Widget>[
-        SizedBox(
-          width: 92,
-          child: Text(label, style: TextStyle(fontSize: 10.5, color: p.muted)),
-        ),
-        Expanded(
-          child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            onChangeStart: (_) => controller.beginGesture(),
-            onChanged: onChanged,
-            onChangeEnd: (_) => controller.endGesture(),
+    return SizedBox(
+      height: 34,
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 86,
+            child:
+                Text(label, style: TextStyle(fontSize: 10, color: p.muted)),
           ),
-        ),
-        SizedBox(
-          width: 40,
-          child: Text(
-            value.toStringAsFixed(2),
-            textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 9.5, color: p.muted),
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 2,
+                thumbShape:
+                    const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape:
+                    const RoundSliderOverlayShape(overlayRadius: 12),
+              ),
+              child: Slider(
+                value: value.clamp(min, max),
+                min: min,
+                max: max,
+                onChangeStart: (_) => controller.beginGesture(),
+                onChanged: onChanged,
+                onChangeEnd: (_) => controller.endGesture(),
+              ),
+            ),
           ),
-        ),
-      ],
+          SizedBox(
+            width: 34,
+            child: Text(
+              value.toStringAsFixed(2),
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 9, color: p.muted),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

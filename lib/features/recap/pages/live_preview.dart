@@ -63,6 +63,7 @@ class RecapLivePreview extends StatefulWidget {
     this.onPosition,
     this.overlayEditor,
     this.overlayInteractive = false,
+    this.overlayEditMode = false,
     this.onOverlayEdit,
     this.onOverlayLayerMenu,
     this.onOverlayLayout,
@@ -109,6 +110,10 @@ class RecapLivePreview extends StatefulWidget {
   final ValueChanged<int>? onPosition;
   final ImageEditorController? overlayEditor;
   final bool overlayInteractive;
+
+  /// The Image tool keeps every overlay visible while editing, independent of
+  /// the playhead, so templates can always be seen and moved.
+  final bool overlayEditMode;
   final ValueChanged<OverlayItem>? onOverlayEdit;
   final ValueChanged<OverlayItem>? onOverlayLayerMenu;
 
@@ -678,7 +683,9 @@ class RecapLivePreviewState extends State<RecapLivePreview>
                                   interactive: _canvasTakesGestures,
                                   showHandles: _canvasTakesGestures,
                                   positionMs:
-                                      (_canvasTakesGestures || _isOverlayTarget)
+                                      (_canvasTakesGestures ||
+                                              _isOverlayTarget ||
+                                              widget.overlayEditMode)
                                           ? -1
                                           : c.value.position.inMilliseconds,
                                   onEditRequested: widget.onOverlayEdit,

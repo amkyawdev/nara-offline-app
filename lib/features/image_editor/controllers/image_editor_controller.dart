@@ -124,7 +124,7 @@ class ImageEditorController extends ChangeNotifier {
       await _store.saveLibrary(library);
       if (added.isNotEmpty) addAsset(added.first, intro: template);
       notice = template
-          ? 'Template ${added.length} ခု တင်ပြီး — ဗီဒီယို အစမှာ ပြပါမယ်'
+          ? 'Template ${added.length} ခု တင်ပြီး — အစကနေ ပေါ်နေပါမယ်'
           : kind == OverlayKind.logo
               ? 'Logo ${added.length} ခု တင်ပြီးပါပြီ'
               : 'Image ${added.length} ခု တင်ပြီးပါပြီ';
@@ -149,7 +149,7 @@ class ImageEditorController extends ChangeNotifier {
       y: 0.34,
       w: 0.80,
       h: 0.32,
-      introMs: 2500,
+      introMs: 0,
     );
     switch (template) {
       case OverlayTemplate.rounded:
@@ -212,7 +212,7 @@ class ImageEditorController extends ChangeNotifier {
       corner: logo ? 0.5 : 0.08,
       shadowBlur: logo ? 0.008 : 0,
       shadowDy: 0.006,
-      introMs: intro ? 2500 : 0,
+      introMs: 0,
     );
     overlays = <OverlayItem>[...overlays, item];
     selectedId = item.id;

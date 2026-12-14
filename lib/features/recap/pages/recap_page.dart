@@ -388,6 +388,7 @@ class _RecapPageState extends State<RecapPage> {
             controller: editor,
             onIntroAdded: () => _previewKey.currentState?.seekToStart(),
             onTargetChanged: _setLayoutTarget,
+            layoutTarget: c.layoutTarget,
           ),
         ];
       case 'scenes':
@@ -500,6 +501,7 @@ class _RecapPageState extends State<RecapPage> {
             onPosition: c.setCurrentPosition,
             overlayEditor: widget.overlayEditor,
             overlayInteractive: false,
+            overlayEditMode: _tool == 'overlay',
             onOverlayEdit: (OverlayItem item) {
               widget.overlayEditor?.select(item.id);
               _overlayKey.currentState?.openEditor();
