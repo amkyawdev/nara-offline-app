@@ -117,10 +117,10 @@ class RecapLivePreview extends StatefulWidget {
   final VoidCallback? onOverlayReset;
 
   @override
-  State<RecapLivePreview> createState() => _RecapLivePreviewState();
+  State<RecapLivePreview> createState() => RecapLivePreviewState();
 }
 
-class _RecapLivePreviewState extends State<RecapLivePreview>
+class RecapLivePreviewState extends State<RecapLivePreview>
     with TickerProviderStateMixin {
   VideoPlayerController? _controller;
   String? _error;
@@ -398,6 +398,14 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
     );
   }
 
+  /// Jumps to the first frame so intro cards can be seen and edited.
+  void seekToStart() {
+    final VideoPlayerController? video = _controller;
+    if (video == null || !video.value.isInitialized) return;
+    video.seekTo(Duration.zero);
+    video.pause();
+  }
+
   void _togglePlay() {
     final VideoPlayerController? video = _controller;
     if (video == null || !video.value.isInitialized) return;
@@ -621,60 +629,85 @@ class _RecapLivePreviewState extends State<RecapLivePreview>
                 ),
               )
             else if (c == null || !c.value.isInitialized)
-              const Center(child: CircularProgressIndicator())
-            else
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.overlayInteractive ? null : _toggleControls,
-                onScaleStart:
-                    widget.overlayInteractive ? null : _onScaleStart,
-                onScaleUpdate: widget.overlayInteractive
-                    ? null
-                    : (ScaleUpdateDetails details) =>
-                        _onScaleUpdate(details, width, height),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    Center(
-                      child: AnimatedBuilder(
-                        animation: _wave,
-                        builder: (BuildContext context, Widget? child) {
-                          final MotionKeyframe frame =
-                              _motionFrame(_wave.value);
-                          final Matrix4 matrix = Matrix4.identity()
-                            ..translate(frame.dx * width, frame.dy * height)
-                            ..rotateZ(frame.rotation * math.pi / 180)
-                            ..scale(frame.scale);
-                          return Transform(
-                            alignment: Alignment.center,
-                            transform: matrix,
-                            child: _grade(child!),
-                          );
-                        },
-                        child: AspectRatio(
-                          aspectRatio: c.value.aspectRatio,
-                          child: VideoPlayer(c),
-                        ),
+              Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  const Center(child: CircularProgressIndicator()),
+                  if (widget.overlayEditor != null)
+                    AnimatedBuilder(
+                      animation: widget.overlayEditor!,
+                      builder: (BuildContext context, Widget? _) => OverlayCanvas(
+                        controller: widget.overlayEditor!,
+                        interactive: widget.overlayInteractive,
+                        showHandles: widget.overlayInteractive,
+                        positionMs: -1,
+                        onEditRequested: widget.onOverlayEdit,
+                        onLayerMenu: widget.onOverlayLayerMenu,
                       ),
                     ),
-                    IgnorePointer(child: _overlay(p, l, width, height)),
-                    if (!widget.overlayInteractive) _controls(p, l),
-                  ],
-                ),
-              ),
-            // Always present so uploads show even before the video loads.
-            if (widget.overlayEditor != null)
-              AnimatedBuilder(
-                animation: widget.overlayEditor!,
-                builder: (BuildContext context, Widget? _) => OverlayCanvas(
-                  controller: widget.overlayEditor!,
-                  interactive: widget.overlayInteractive,
-                  showHandles: widget.overlayInteractive,
-                  positionMs: widget.overlayInteractive
-                      ? -1
-                      : (c?.value.position.inMilliseconds ?? -1),
-                  onEditRequested: widget.onOverlayEdit,
-                  onLayerMenu: widget.onOverlayLayerMenu,
+                ],
+              )
+            else
+              Center(
+                child: AspectRatio(
+                  aspectRatio: c.value.aspectRatio,
+                  child: LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints box) {
+                      final double w = box.maxWidth;
+                      final double h = box.maxHeight;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.overlayInteractive
+                            ? null
+                            : _toggleControls,
+                        onScaleStart:
+                            widget.overlayInteractive ? null : _onScaleStart,
+                        onScaleUpdate: widget.overlayInteractive
+                            ? null
+                            : (ScaleUpdateDetails details) =>
+                                _onScaleUpdate(details, w, h),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            AnimatedBuilder(
+                              animation: _wave,
+                              builder: (BuildContext context, Widget? child) {
+                                final MotionKeyframe frame =
+                                    _motionFrame(_wave.value);
+                                final Matrix4 matrix = Matrix4.identity()
+                                  ..translate(frame.dx * w, frame.dy * h)
+                                  ..rotateZ(frame.rotation * math.pi / 180)
+                                  ..scale(frame.scale);
+                                return Transform(
+                                  alignment: Alignment.center,
+                                  transform: matrix,
+                                  child: _grade(child!),
+                                );
+                              },
+                              child: VideoPlayer(c),
+                            ),
+                            // Same frame, same order as the export: images and
+                            // templates under the burned subtitles.
+                            if (widget.overlayEditor != null)
+                              AnimatedBuilder(
+                                animation: widget.overlayEditor!,
+                                builder: (BuildContext context, Widget? _) =>
+                                    OverlayCanvas(
+                                  controller: widget.overlayEditor!,
+                                  interactive: widget.overlayInteractive,
+                                  showHandles: widget.overlayInteractive,
+                                  positionMs: c.value.position.inMilliseconds,
+                                  onEditRequested: widget.onOverlayEdit,
+                                  onLayerMenu: widget.onOverlayLayerMenu,
+                                ),
+                              ),
+                            IgnorePointer(child: _overlay(p, l, w, h)),
+                            if (!widget.overlayInteractive) _controls(p, l),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             if (widget.overlayInteractive) _playBadge(p),

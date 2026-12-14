@@ -293,10 +293,10 @@ class PlatformBridge {
               ))
           .where((PickedImage image) => image.path.isNotEmpty)
           .toList(growable: false);
-    } on PlatformException {
-      return const <PickedImage>[];
+    } on PlatformException catch (error) {
+      throw StateError('image picker: ${error.message ?? error.code}');
     } on MissingPluginException {
-      return const <PickedImage>[];
+      throw StateError('image picker is not available in this build');
     }
   }
 

@@ -53,6 +53,8 @@ class _RecapPageState extends State<RecapPage> {
   String _tool = 'text';
   final GlobalKey<OverlayToolsPanelState> _overlayKey =
       GlobalKey<OverlayToolsPanelState>();
+  final GlobalKey<RecapLivePreviewState> _previewKey =
+      GlobalKey<RecapLivePreviewState>();
 
   RecapController get c => widget.controller;
 
@@ -352,7 +354,11 @@ class _RecapPageState extends State<RecapPage> {
           return <Widget>[_emptyHint(p, 'Image editor မရနိုင်ပါ။')];
         }
         return <Widget>[
-          OverlayToolsPanel(key: _overlayKey, controller: editor),
+          OverlayToolsPanel(
+            key: _overlayKey,
+            controller: editor,
+            onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+          ),
         ];
       case 'scenes':
         return c.videoUri == null
@@ -412,7 +418,7 @@ class _RecapPageState extends State<RecapPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           RecapLivePreview(
-            key: ValueKey<String>('live-${c.videoUri ?? ''}'),
+            key: _previewKey,
             videoPath: c.videoPath,
             contentUri: c.videoUri,
             sourceWidth: c.videoWidth,

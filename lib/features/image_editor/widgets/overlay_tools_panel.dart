@@ -18,9 +18,16 @@ import 'package:nara_tts/features/image_editor/controllers/image_editor_controll
 import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
 
 class OverlayToolsPanel extends StatefulWidget {
-  const OverlayToolsPanel({super.key, required this.controller});
+  const OverlayToolsPanel({
+    super.key,
+    required this.controller,
+    this.onIntroAdded,
+  });
 
   final ImageEditorController controller;
+
+  /// Called after a template is added so the preview can jump to its start.
+  final VoidCallback? onIntroAdded;
 
   @override
   State<OverlayToolsPanel> createState() => OverlayToolsPanelState();
@@ -151,11 +158,13 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
       spacing: 6,
       runSpacing: 6,
       children: <Widget>[
-        _tool(p, Icons.dashboard_customize_outlined, 'Template',
-            () => controller.importImages(
-                  kind: OverlayKind.image,
-                  template: true,
-                )),
+        _tool(p, Icons.dashboard_customize_outlined, 'Template', () async {
+          await controller.importImages(
+            kind: OverlayKind.image,
+            template: true,
+          );
+          widget.onIntroAdded?.call();
+        }),
         _tool(p, Icons.workspaces_outline, 'Logo',
             () => controller.importImages(kind: OverlayKind.logo)),
         _tool(p, Icons.title_rounded, 'Text cover',
