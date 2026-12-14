@@ -141,6 +141,15 @@ class ActivationApi {
         'deviceId': deviceId,
       });
 
+  Future<ApiResult> requestPasswordReset({
+    required String email,
+    required String newPassword,
+  }) =>
+      _post('/api/reset-request', <String, Object?>{
+        'email': email,
+        'newPassword': newPassword,
+      });
+
   Future<ApiResult> login({
     required String email,
     required String password,

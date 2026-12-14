@@ -180,6 +180,10 @@ class _RegisterPageState extends State<RegisterPage> {
                                 : 'အကောင့်ရှိပြီးသားလား? ဝင်မည်',
                           ),
                         ),
+                        TextButton(
+                          onPressed: controller.busy ? null : _forgotPassword,
+                          child: const Text('Password မေ့ပြီလား?'),
+                        ),
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: controller.busy ? null : _googleRegister,
@@ -297,6 +301,48 @@ class _RegisterPageState extends State<RegisterPage> {
   void _login() {
     FocusScope.of(context).unfocus();
     widget.controller.login(_email.text, _password.text);
+  }
+
+  Future<void> _forgotPassword() async {
+    final TextEditingController next = TextEditingController();
+    final String? value = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Password မေ့ပြီလား?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'အပေါ်က Gmail ဖြင့် တောင်းဆိုပါမည်။ Password အသစ် ရိုက်ပါ။ '
+              'Admin အတည်ပြုပြီးမှ အသုံးဝင်ပါမည်။',
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: next,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password အသစ်',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('မလုပ်တော့'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, next.text),
+            child: const Text('တောင်းဆိုမည်'),
+          ),
+        ],
+      ),
+    );
+    next.dispose();
+    if (value == null) return;
+    widget.controller.requestPasswordReset(_email.text, value);
   }
 
   Future<void> _googleRegister() async {

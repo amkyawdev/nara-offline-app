@@ -383,6 +383,38 @@ class ActivationController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Asks the admin to approve a new password for this Gmail.
+  Future<void> requestPasswordReset(String email, String newPassword) async {
+    if (_busy) return;
+    final String trimmed = email.trim();
+    if (!_looksLikeEmail(trimmed)) {
+      _error = 'အီးမေးလ် လိပ်စာ မှန်ကန်စွာ ထည့်ပါ။';
+      notifyListeners();
+      return;
+    }
+    if (newPassword.length < 6) {
+      _error = 'Password သည် အနည်းဆုံး ၆ လုံး ဖြစ်ရမည်။';
+      notifyListeners();
+      return;
+    }
+    _busy = true;
+    _error = null;
+    _notice = null;
+    notifyListeners();
+    final ApiResult result = await _api.requestPasswordReset(
+      email: trimmed,
+      newPassword: newPassword,
+    );
+    _busy = false;
+    if (result.ok) {
+      _notice = result.message ??
+          'Admin အတည်ပြုပြီးမှ Password အသစ် အသုံးဝင်ပါမည်။';
+    } else {
+      _error = result.message ?? 'Reset တောင်းဆိုမှု မအောင်မြင်ပါ။';
+    }
+    notifyListeners();
+  }
+
   Future<void> verify(String code) async {
     if (_busy) return;
     final String trimmed = code.trim();

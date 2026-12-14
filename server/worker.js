@@ -170,7 +170,9 @@ const SCHEMA = [
      subscription_status TEXT NOT NULL DEFAULT 'none',
      notified_expiry INTEGER NOT NULL DEFAULT 0,
      telegram_chat_id TEXT,
-     password_hash TEXT
+     password_hash TEXT,
+     pending_password_hash TEXT,
+     pending_password_at INTEGER
    )`,
   `CREATE INDEX IF NOT EXISTS idx_reg_email ON registrations (email_norm, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_reg_ip ON registrations (ip_hash, created_at)`,
@@ -233,6 +235,9 @@ export default {
       }
       if (url.pathname === '/api/register') return await handleRegister(request, env);
       if (url.pathname === '/api/login') return await handleLogin(request, env);
+      if (url.pathname === '/api/reset-request') {
+        return await handlePasswordResetRequest(request, env);
+      }
       if (url.pathname === '/api/verify') return await handleVerify(request, env);
       if (url.pathname === '/api/status') return await handleStatus(request, env);
       if (url.pathname === '/api/device') return await handleDeviceStatus(request, env);
@@ -1298,6 +1303,122 @@ function loginPayload(row) {
   };
 }
 
+async function handlePasswordResetRequest(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const body = await readJson(request);
+  const email = String(body.email || '').trim().toLowerCase();
+  const newPassword = String(body.newPassword || '');
+  if (!EMAIL_RE.test(email)) {
+    return json({ error: 'invalid_email', message: 'အီးမေးလ် ပုံစံ မမှန်ပါ' }, 400);
+  }
+  if (newPassword.length < 6 || newPassword.length > 72) {
+    return json(
+      { error: 'invalid_password', message: 'Password သည် အနည်းဆုံး ၆ လုံး ဖြစ်ရမည်။' },
+      400,
+    );
+  }
+  await ensureSchema(env);
+  const db = dbOf(env);
+  const row = await db.prepare(
+    'SELECT rowid AS user_id, id, email, status, password_hash FROM registrations WHERE email_norm = ? ORDER BY created_at DESC LIMIT 1',
+  ).bind(normaliseEmail(email)).first();
+  if (!row) {
+    return json(
+      { error: 'not_registered', message: 'ဤ Gmail ဖြင့် မှတ်ပုံတင်ထားတာ မတွေ့ပါ။' },
+      404,
+    );
+  }
+  if (!row.password_hash) {
+    return json(
+      {
+        error: 'password_not_set',
+        message: 'ဤအကောင့်တွင် Password မရှိသေးပါ။ Gmail + Password ဖြင့် ပြန်မှတ်ပုံတင်ပါ။',
+      },
+      409,
+    );
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `pwreset:${row.user_id}:${day}`;
+  const count = Number(await env.NARA_KV.get(key)) || 0;
+  if (count >= 3) {
+    return json(
+      { error: 'rate_limited', message: 'ယနေ့ Password reset တောင်းဆိုခွင့် ၃ ကြိမ် ပြည့်ပါပြီ။' },
+      429,
+    );
+  }
+  const hash = await hashPassword(newPassword);
+  await db.prepare(
+    'UPDATE registrations SET pending_password_hash = ?, pending_password_at = ?, updated_at = ? WHERE id = ?',
+  ).bind(hash, Date.now(), Date.now(), row.id).run();
+  await env.NARA_KV.put(key, String(count + 1), { expirationTtl: 172800 });
+
+  const admin = String(env.ADMIN_CHAT_ID || '');
+  if (admin) {
+    await sendMessage(
+      env,
+      admin,
+      [
+        '🔑 <b>Password Reset တောင်းဆိုမှု</b>',
+        `📧 <code>${escapeHtml(row.email)}</code>`,
+        `👤 USER_ID: <code>${row.user_id}</code>`,
+        `🕒 ${formatDate(Date.now())} (MMT)`,
+        '',
+        'အတည်ပြုရင် user ရဲ့ Password အသစ် အသုံးဝင်လာပါမည်။',
+      ].join('\n'),
+      {
+        reply_markup: {
+          inline_keyboard: [[
+            { text: '✅ Approve', callback_data: `pwreset:${row.user_id}` },
+            { text: '❌ Reject', callback_data: `pwresetno:${row.user_id}` },
+          ]],
+        },
+      },
+    );
+  }
+  return json({
+    ok: true,
+    status: 'pending',
+    message: 'Admin အတည်ပြုပြီးမှ Password အသစ် အသုံးဝင်ပါမည်။',
+  });
+}
+
+async function adminPasswordResetCallback(env, query, ident, approve) {
+  const row = await findRegistration(env, ident);
+  if (!row || !row.pending_password_hash) {
+    await answerCallback(env, query.id, 'Reset တောင်းဆိုမှု မတွေ့ပါ');
+    return;
+  }
+  const db = dbOf(env);
+  if (approve) {
+    await db.prepare(
+      'UPDATE registrations SET password_hash = ?, pending_password_hash = NULL, pending_password_at = NULL, updated_at = ? WHERE id = ?',
+    ).bind(row.pending_password_hash, Date.now(), row.id).run();
+    if (row.telegram_chat_id) {
+      await sendMessage(
+        env,
+        row.telegram_chat_id,
+        '✅ Password အသစ် အတည်ပြုပြီးပါပြီ။ App မှာ Password အသစ်ဖြင့် ဝင်ပါ။',
+      );
+    }
+    await answerCallback(env, query.id, 'အတည်ပြုပြီး');
+    await editMessage(
+      env,
+      query.message,
+      `✅ Password reset အတည်ပြုပြီး\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+    );
+  } else {
+    await db.prepare(
+      'UPDATE registrations SET pending_password_hash = NULL, pending_password_at = NULL, updated_at = ? WHERE id = ?',
+    ).bind(Date.now(), row.id).run();
+    await answerCallback(env, query.id, 'ပယ်ချပြီး');
+    await editMessage(
+      env,
+      query.message,
+      `❌ Password reset ပယ်ချထားသည်\n📧 <code>${escapeHtml(row.email)}</code>\n👤 USER_ID: <code>${row.user_id}</code>`,
+    );
+  }
+}
+
 async function handleLogin(request, env) {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   const body = await readJson(request);
@@ -1654,6 +1775,14 @@ async function handleTelegram(request, env, url) {
     if (data.startsWith('payapprove:')) {
       const [, ident, plan] = data.split(':');
       await adminPayApproveCallback(env, query, ident, plan);
+      return json({ ok: true });
+    }
+    if (data.startsWith('pwreset:')) {
+      await adminPasswordResetCallback(env, query, data.split(':')[1], true);
+      return json({ ok: true });
+    }
+    if (data.startsWith('pwresetno:')) {
+      await adminPasswordResetCallback(env, query, data.split(':')[1], false);
       return json({ ok: true });
     }
     if (data.startsWith('payreject:')) {
@@ -3570,6 +3699,8 @@ async function ensureSchema(env) {
   await ensureColumn(db, 'registrations', 'notified_expiry', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'registrations', 'telegram_chat_id', 'TEXT');
   await ensureColumn(db, 'registrations', 'password_hash', 'TEXT');
+  await ensureColumn(db, 'registrations', 'pending_password_hash', 'TEXT');
+  await ensureColumn(db, 'registrations', 'pending_password_at', 'INTEGER');
   await ensureColumn(db, 'payment_sessions', 'amount', 'INTEGER');
   await ensureColumn(db, 'payment_sessions', 'email', 'TEXT');
   schemaReady = true;
@@ -3783,8 +3914,10 @@ function json(body, status = 200) {
 
 // Exported for the Node test harness; not part of the Worker entrypoint.
 export {
+  adminPasswordResetCallback,
   ensureSchema,
   handleLogin,
+  handlePasswordResetRequest,
   hashPassword,
   paidAccess,
   parseRecapScript,

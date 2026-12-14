@@ -30,7 +30,13 @@ Activation uses **Gmail + Password**. The app calls the Cloudflare Worker
 (120k iterations, per-user salt), auto-approves the account and issues the
 license immediately, so the app unlocks without a 6-digit code. The legacy
 code flow (`/api/verify`) still works for older accounts. Passwords are never
-stored in plain text. The approved free allowance is:
+stored in plain text.
+
+**Forgot password:** the app sends `POST /api/reset-request` with the Gmail and
+a new password. The worker stores it as a pending hash and messages the admin
+with Approve / Reject. Approving replaces the stored hash (the user is told in
+Telegram when a chat id is known); rejecting clears it. Requests are capped at
+3 per user per day. The approved free allowance is:
 
 - **TTS generation:** 4
 - **Voice Clone:** 3

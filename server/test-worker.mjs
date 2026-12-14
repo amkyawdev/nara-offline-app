@@ -3,8 +3,10 @@
 import { Miniflare } from 'miniflare';
 
 import {
+  adminPasswordResetCallback,
   ensureSchema,
   handleLogin,
+  handlePasswordResetRequest,
   hashPassword,
   paidAccess,
   parseRecapScript,
@@ -980,6 +982,37 @@ try {
   json = await res.json();
   check('login on another device is blocked',
     res.status === 409 && json.error === 'device_used', `${res.status} ${json.error}`);
+
+  const pwRow = await env.NARA_DB.prepare(
+    "SELECT rowid AS user_id FROM registrations WHERE id = 'pw-row-1'",
+  ).first();
+  let resetRes = await handlePasswordResetRequest(
+    new Request('https://nara.test/api/reset-request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'pw.user.2026@gmail.com',
+        newPassword: 'newpass1',
+      }),
+    }),
+    env,
+  );
+  let resetJson = await resetRes.json();
+  check('password reset request is queued',
+    resetRes.status === 200 && resetJson.ok === true,
+    `${resetRes.status} ${resetJson.error || resetJson.status}`);
+
+  await adminPasswordResetCallback(
+    env,
+    { id: 'pwreset-cb', message: { chat: { id: Number(ADMIN) }, message_id: 1 } },
+    String(pwRow.user_id),
+    true,
+  );
+  res = await login('newpass1', 'dev-pw');
+  json = await res.json();
+  check('approved reset changes the password',
+    res.status === 200 && json.license === 'license-pw-1',
+    `${res.status} ${json.error || json.status}`);
 }
 
 } catch (error) {
