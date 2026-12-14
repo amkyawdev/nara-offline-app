@@ -674,8 +674,29 @@ class RecapController extends ChangeNotifier {
             return;
           }
         }
+        // Demux the encoded track first; Tiny decodes it to PCM internally.
+        final Directory work =
+            await Directory.systemTemp.createTemp('nara-whisper-');
+        String source = uri;
+        try {
+          asrStage = 'Extracting audio (demux)';
+          notifyListeners();
+          final Map<Object?, Object?> fast = await engine.extractAudioStream(
+            uri,
+            '${work.path}/audio.m4a',
+          );
+          final String path = '${fast['path'] ?? ''}';
+          if (path.isNotEmpty) source = path;
+        } on Object {
+          source = uri;
+        }
+        asrStage = 'Whisper Tiny (English)';
+        notifyListeners();
         final List<EmbeddedSubtitle> found =
-            await engine.transcribeVideo(uri, engine: 'whisper');
+            await engine.transcribeVideo(source, engine: 'whisper');
+        try {
+          await work.delete(recursive: true);
+        } catch (_) {}
         if (found.isEmpty) {
           await quota.refund(QuotaFeature.subtitleExtract);
           error = 'Whisper Tiny က စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
