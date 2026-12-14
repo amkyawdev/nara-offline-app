@@ -582,6 +582,15 @@ class NaraEngine(private val context: Context) :
                     }
                 }
             }
+            "extractAudioStream" -> {
+                val uri = call.argument<String>("videoUri")
+                val outputPath = call.argument<String>("outputPath")
+                if (uri == null || outputPath == null) {
+                    result.error("nara_error", "Missing audio arguments", null)
+                    return
+                }
+                async(result) { movieWorker.extractAudioStream(uri, outputPath) }
+            }
             "extractAudio" -> {
                 val uri = call.argument<String>("videoUri")
                 val outputPath = call.argument<String>("outputPath")

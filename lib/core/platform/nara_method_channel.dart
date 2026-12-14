@@ -653,6 +653,19 @@ class NaraEngine {
         .toList(growable: false);
   }
 
+  /// Copy the encoded audio track into an M4A without decoding it.
+  Future<Map<Object?, Object?>> extractAudioStream(
+    String videoUri,
+    String outputPath,
+  ) async {
+    final Map<Object?, Object?>? raw =
+        await _channel.invokeMethod<Map<Object?, Object?>>(
+      'extractAudioStream',
+      <String, Object?>{'videoUri': videoUri, 'outputPath': outputPath},
+    );
+    return raw ?? const <Object?, Object?>{};
+  }
+
   /// Decode the video's audio track to a 16 kHz mono WAV file.
   Future<String> extractAudio(String videoUri, String outputPath) async {
     final Map<Object?, Object?>? raw =

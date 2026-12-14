@@ -1,6 +1,7 @@
 package com.myanmar.tts.zero_recap.worker
 
 import android.content.Context
+import com.myanmar.tts.zero_recap.audio.AudioStreamExtractor
 import com.myanmar.tts.zero_recap.audio.FFmpegExtractor
 import com.myanmar.tts.zero_recap.asr.NaraSarEngine
 import com.myanmar.tts.zero_recap.memory.MemoryController
@@ -19,6 +20,7 @@ class SequentialMovieWorker(context: Context) {
     private val memory = MemoryController()
     private val aligner = SubtitleAligner()
     private val extractor = FFmpegExtractor(context)
+    private val streamExtractor = AudioStreamExtractor(context)
 
     fun transcribe(
         videoUri: String,
@@ -36,6 +38,10 @@ class SequentialMovieWorker(context: Context) {
 
     fun extractAudio(videoUri: String, outputPath: String): String =
         extractor.extractToWav(videoUri, outputPath)
+
+    /** Fast path: copy the encoded audio track without decoding it. */
+    fun extractAudioStream(videoUri: String, outputPath: String): Map<String, Any?> =
+        streamExtractor.extract(videoUri, outputPath)
 
     fun close() = lifecycle.close()
 }

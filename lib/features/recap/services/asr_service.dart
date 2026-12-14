@@ -37,6 +37,7 @@ class AsrService {
     required String license,
     required String wavPath,
     String engine = 'auto',
+    String mime = 'audio/wav',
     String geminiKey = '',
   }) async {
     final File file = File(wavPath);
@@ -61,7 +62,7 @@ class AsrService {
         'email': email,
         'license': license,
         'audio': base64Encode(bytes),
-        'mime': 'audio/wav',
+        'mime': mime,
         'engine': engine,
         if (geminiKey.isNotEmpty) 'geminiKey': geminiKey,
       }));

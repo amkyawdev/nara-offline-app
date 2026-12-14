@@ -605,16 +605,37 @@ class RecapController extends ChangeNotifier {
             await Directory.systemTemp.createTemp('nara-asr-');
         final String wavPath = '${work.path}/audio.wav';
         try {
-          asrStage = 'Extracting audio';
+          asrStage = 'Extracting audio (fast)';
           notifyListeners();
-          await engine.extractAudio(uri, wavPath);
+          String audioPath = wavPath;
+          String audioMime = 'audio/wav';
+          if (asrEngine != 'gemini') {
+            // Demux the encoded track; no decode/encode, so long movies are fast.
+            try {
+              final Map<Object?, Object?> fast = await engine.extractAudioStream(
+                uri,
+                '${work.path}/audio.m4a',
+              );
+              final String path = '${fast['path'] ?? ''}';
+              if (path.isNotEmpty) {
+                audioPath = path;
+                audioMime = '${fast['mime'] ?? 'audio/mp4'}';
+              }
+            } on Object {
+              audioPath = wavPath;
+            }
+          }
+          if (audioPath == wavPath) {
+            await engine.extractAudio(uri, wavPath);
+          }
           asrStage =
               asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with AI';
           notifyListeners();
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
             license: license,
-            wavPath: wavPath,
+            wavPath: audioPath,
+            mime: audioMime,
             engine: asrEngine == 'gemini' ? 'gemini' : 'groq',
             geminiKey: geminiKey,
           );

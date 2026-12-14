@@ -558,7 +558,10 @@ async function handleAsr(request, env) {
   const email = String(body.email || '').trim().toLowerCase();
   const license = String(body.license || '').trim();
   const audio = String(body.audio || '');
-  const mime = String(body.mime || 'audio/wav');
+  const mime = String(body.mime || 'audio/wav').toLowerCase();
+  // Encoded containers (m4a/mp4/aac/mp3) go straight to Groq; Workers AI
+  // Whisper needs decoded PCM.
+  const compressed = /(mp4|m4a|aac|mpeg|mp3|ogg|opus|webm)/.test(mime);
   const geminiKey =
     String(body.geminiKey || '').trim() || String(env.GEMINI_API_KEY || '').trim();
   if (!email || !license) {
@@ -589,12 +592,13 @@ async function handleAsr(request, env) {
 
   const engine = String(body.engine || 'auto').trim().toLowerCase();
   const wantAi =
-    engine === 'auto' ||
-    engine === 'cloud' ||
-    engine === 'whisper' ||
-    engine === 'workersai' ||
-    engine === 'workers-ai' ||
-    engine === 'ai';
+    !compressed &&
+    (engine === 'auto' ||
+      engine === 'cloud' ||
+      engine === 'whisper' ||
+      engine === 'workersai' ||
+      engine === 'workers-ai' ||
+      engine === 'ai');
   const wantGroq = engine === 'auto' || engine === 'groq';
   const wantGemini = engine === 'gemini' || engine === 'google';
   const errors = [];
@@ -707,7 +711,14 @@ async function transcribeWithGroq(audio, mime, env) {
   if (!apiKey) throw new Error('not configured');
   const bytes = base64ToBytes(audio);
   const form = new FormData();
-  form.append('file', new Blob([bytes], { type: mime }), 'audio.wav');
+  const extension = /(mp4|m4a|aac)/.test(mime)
+    ? 'audio.m4a'
+    : /(mp3|mpeg)/.test(mime)
+      ? 'audio.mp3'
+      : /(ogg|opus)/.test(mime)
+        ? 'audio.ogg'
+        : 'audio.wav';
+  form.append('file', new Blob([bytes], { type: mime }), extension);
   form.append('model', env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo');
   form.append('response_format', 'verbose_json');
   form.append('temperature', '0');
