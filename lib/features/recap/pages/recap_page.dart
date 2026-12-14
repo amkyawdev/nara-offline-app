@@ -655,6 +655,35 @@ class _RecapPageState extends State<RecapPage> {
             ],
           ),
           if (c.videoUri != null) ...<Widget>[
+            const SizedBox(height: 10),
+            Text(
+              'Recap Time',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: p.muted,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final int minutes in const <int>[2, 3, 4, 5])
+                  ChoiceChip(
+                    label: Text('$minutes ${l.minuteUnit}'),
+                    selected: c.targetSeconds.round() == minutes * 60,
+                    onSelected: c.busy
+                        ? null
+                        : (bool _) => c.setTargetSeconds(minutes * 60.0),
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: const TextStyle(fontSize: 11.5),
+                  ),
+              ],
+            ),
+          ],
+          if (c.videoUri != null) ...<Widget>[
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
@@ -787,6 +816,33 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(height: 8),
           Row(
             children: <Widget>[
+              Text(
+                'System',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.muted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Offline', style: TextStyle(fontSize: 10)),
+                selected: c.systemMode == 'offline',
+                onSelected: c.busy ? null : (_) => c.setSystemMode('offline'),
+                visualDensity: VisualDensity.compact,
+              ),
+              const SizedBox(width: 6),
+              ChoiceChip(
+                label: const Text('Online', style: TextStyle(fontSize: 10)),
+                selected: c.systemMode == 'online',
+                onSelected: c.busy ? null : (_) => c.setSystemMode('online'),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
               Expanded(
                 child: _engineTile(
                   p: p,
@@ -882,9 +938,8 @@ class _RecapPageState extends State<RecapPage> {
             ),
             const SizedBox(height: 3),
             Text(
-              '${c.asrDownloading ? l.downloadAsrModel : l.asrTranscribing} '
-              '${(c.asrProgress * 100).toStringAsFixed(0)}%'
-              '${c.asrStage.isEmpty ? '' : ' · ${c.asrStage}'}',
+              '${c.asrStage.isEmpty ? l.asrTranscribing : c.asrStage} '
+              '${(c.asrProgress * 100).toStringAsFixed(0)}%',
               style: TextStyle(fontSize: 10.5, color: p.muted),
             ),
           ],
@@ -992,6 +1047,26 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ),
+          if (c.translating || c.translateStage.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: c.translateProgress <= 0 ? null : c.translateProgress,
+                minHeight: 5,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '${c.translateStage} '
+              '${(c.translateProgress * 100).toStringAsFixed(0)}%',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10,
+                color: p.muted,
+              ),
+            ),
+          ],
           if (c.translateEngine == 'auto') ...<Widget>[
             const SizedBox(height: 6),
             _dropdown(
@@ -1227,23 +1302,6 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ),
           ],
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: <Widget>[
-              for (final int minutes in const <int>[2, 3, 5])
-                ChoiceChip(
-                  label: Text('$minutes ${l.minuteUnit}'),
-                  selected: c.targetSeconds.round() == minutes * 60,
-                  onSelected: c.scriptGenerating || c.busy
-                      ? null
-                      : (bool _) => c.setTargetSeconds(minutes * 60.0),
-                  visualDensity: VisualDensity.compact,
-                  labelStyle: const TextStyle(fontSize: 11.5),
-                ),
-            ],
-          ),
           const SizedBox(height: 8),
           Row(
             children: <Widget>[

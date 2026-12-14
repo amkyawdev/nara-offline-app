@@ -371,6 +371,21 @@ async function handleTranslate(request, env) {
         errors.push(`groq: ${error}`);
       }
     }
+    if (
+      translations.length !== texts.length &&
+      engine === 'auto' &&
+      (geminiKey || env.GEMINI_API_KEY)
+    ) {
+      try {
+        translations = await translateWithGemini(
+          texts,
+          geminiKey || env.GEMINI_API_KEY,
+        );
+        usedEngine = 'gemini';
+      } catch (error) {
+        errors.push(`gemini: ${error}`);
+      }
+    }
     if (translations.length !== texts.length && engine === 'auto') {
       try {
         translations = await translateWithGoogle(texts);
@@ -600,7 +615,8 @@ async function handleAsr(request, env) {
       engine === 'workers-ai' ||
       engine === 'ai');
   const wantGroq = engine === 'auto' || engine === 'groq';
-  const wantGemini = engine === 'gemini' || engine === 'google';
+  const wantGemini =
+    engine === 'gemini' || engine === 'google' || engine === 'auto';
   const errors = [];
   let result = null;
   if (wantAi && env.AI) {

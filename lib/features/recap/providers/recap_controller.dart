@@ -126,6 +126,8 @@ class RecapController extends ChangeNotifier {
   String translateModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   String translateEngine = 'auto';
   String asrEngine = 'whisper';
+  /// `offline` = Tiny + NMT, `online` = Groq + ModelScope.
+  String systemMode = 'offline';
   String geminiKey = '';
 
   /// AI-written recap script (movie study -> Burmese narration).
@@ -140,6 +142,8 @@ class RecapController extends ChangeNotifier {
   bool translateReady = false;
   bool translateDownloading = false;
   double translateProgress = 0;
+  String translateStage = '';
+  Timer? _asrTicker;
   bool asrDownloading = false;
   double asrProgress = 0;
   String asrStage = '';
@@ -418,6 +422,8 @@ class RecapController extends ChangeNotifier {
     translating = true;
     error = null;
     notice = null;
+    translateProgress = 0;
+    translateStage = 'ဘာသာပြန်နေပါသည်...';
     notifyListeners();
     try {
       final List<String> translated = <String>[];
@@ -437,9 +443,13 @@ class RecapController extends ChangeNotifier {
           throw StateError('ဘာသာပြန် တုံ့ပြန်မှု မမှန်ပါ။');
         }
         translated.addAll(part);
+        translateProgress = end / cues.length;
+        translateStage = 'ဘာသာပြန်နေပါသည်...';
         notice = 'ဘာသာပြန် $end / ${cues.length}';
         notifyListeners();
       }
+      translateProgress = 1;
+      translateStage = 'ဘာသာပြန်ပြီးပါပြီ (100%)';
       cues = cues
           .asMap()
           .entries
@@ -584,8 +594,8 @@ class RecapController extends ChangeNotifier {
     busy = true;
     error = null;
     notice = null;
-    asrProgress = 0;
-    asrStage = 'Preparing';
+    asrProgress = 0.02;
+    asrStage = 'အသံထုတ်နေပါသည်...';
     notifyListeners();
     try {
       if (asrEngine == 'gemini' ||
@@ -602,7 +612,8 @@ class RecapController extends ChangeNotifier {
             await Directory.systemTemp.createTemp('nara-asr-');
         try {
           // Extract only: demux the encoded audio track. No decode, no PCM.
-          asrStage = 'Extracting audio (demux)';
+          asrStage = 'အသံထုတ်နေပါသည်...';
+          asrProgress = 0.08;
           notifyListeners();
           String audioPath;
           String audioMime;
@@ -622,9 +633,10 @@ class RecapController extends ChangeNotifier {
             notifyListeners();
             return;
           }
-          asrStage =
-              asrEngine == 'gemini' ? 'Transcribing with Gemini' : 'Transcribing with AI';
+          asrProgress = 0.45;
+          asrStage = 'စာသားပြောင်းနေပါသည်...';
           notifyListeners();
+          _startAsrTicker();
           final List<AsrSegment> segments = await _asr.transcribe(
             email: email,
             license: license,
@@ -651,6 +663,9 @@ class RecapController extends ChangeNotifier {
               .toList(growable: false);
           srtName = 'Whisper transcription';
           _selectCues();
+          asrProgress = 1;
+          asrStage = 'စာသားပြောင်းပြီးပါပြီ (100%)';
+          _asrTicker?.cancel();
           notice = '${cues.length} cues transcribed with '
               '${asrEngine == 'gemini' ? 'Gemini' : 'AI Whisper'}';
           return;
@@ -679,7 +694,8 @@ class RecapController extends ChangeNotifier {
             await Directory.systemTemp.createTemp('nara-whisper-');
         String source = uri;
         try {
-          asrStage = 'Extracting audio (demux)';
+          asrStage = 'အသံထုတ်နေပါသည်...';
+          asrProgress = 0.08;
           notifyListeners();
           final Map<Object?, Object?> fast = await engine.extractAudioStream(
             uri,
@@ -690,8 +706,10 @@ class RecapController extends ChangeNotifier {
         } on Object {
           source = uri;
         }
-        asrStage = 'Whisper Tiny (English)';
+        asrProgress = 0.4;
+        asrStage = 'စာသားပြောင်းနေပါသည်...';
         notifyListeners();
+        _startAsrTicker();
         final List<EmbeddedSubtitle> found =
             await engine.transcribeVideo(source, engine: 'whisper');
         try {
@@ -713,6 +731,9 @@ class RecapController extends ChangeNotifier {
                   gender: entry.value.gender,
                 ))
             .toList(growable: false);
+        asrProgress = 1;
+        asrStage = 'စာသားပြောင်းပြီးပါပြီ (100%)';
+        _asrTicker?.cancel();
         srtName = 'Whisper Tiny';
         _selectCues();
         notice = '${cues.length} cues transcribed with Whisper Tiny';
@@ -722,11 +743,23 @@ class RecapController extends ChangeNotifier {
       await quota.refund(QuotaFeature.subtitleExtract);
       error = 'စကားသံ မှ စာတန်းထိုး ထုတ်၍ မရပါ - $exception';
     } finally {
+      _asrTicker?.cancel();
       busy = false;
       asrDownloading = false;
-      asrStage = '';
       notifyListeners();
     }
+  }
+
+  void _startAsrTicker() {
+    _asrTicker?.cancel();
+    _asrTicker = Timer.periodic(const Duration(milliseconds: 400), (Timer timer) {
+      if (asrProgress >= 0.95) {
+        timer.cancel();
+        return;
+      }
+      asrProgress = (asrProgress + 0.02).clamp(0.0, 0.95);
+      notifyListeners();
+    });
   }
 
   void setTargetSeconds(double value) {
@@ -968,6 +1001,18 @@ class RecapController extends ChangeNotifier {
 
   void setAsrEngine(String value) {
     asrEngine = value;
+    notifyListeners();
+  }
+
+  void setSystemMode(String value) {
+    systemMode = value == 'online' ? 'online' : 'offline';
+    if (systemMode == 'offline') {
+      asrEngine = 'whisper';
+      translateEngine = 'offline';
+    } else {
+      asrEngine = 'auto';
+      translateEngine = 'auto';
+    }
     notifyListeners();
   }
 
@@ -1638,7 +1683,7 @@ class RecapController extends ChangeNotifier {
       originalSrtPath = await _writeCuesSrt(cues, 'original');
       final bool paid =
           activation.isPaymentApproved || activation.isAdmin;
-      if (paid) {
+      if (paid && systemMode == 'online') {
         autoStage = '3/5 Auto Script (recap SRT)';
         notifyListeners();
         await generateRecapScript();
