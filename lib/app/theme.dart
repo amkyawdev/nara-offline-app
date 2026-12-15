@@ -95,7 +95,7 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
         fillColor: card,
         isDense: true,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         hintStyle: TextStyle(
           color: muted.withValues(alpha: 0.85),
           fontFamilyFallback: kFontFallback,
@@ -105,19 +105,19 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
           fontFamilyFallback: kFontFallback,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: ink.withValues(alpha: 0.08)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: ink.withValues(alpha: 0.10)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: gold, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.7)),
         ),
       );
@@ -132,7 +132,7 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
       foregroundColor: ink,
       titleTextStyle: TextStyle(
         fontFamilyFallback: kFontFallback,
-        fontSize: 19,
+        fontSize: 17,
         fontWeight: FontWeight.w700,
         color: ink,
       ),
@@ -141,12 +141,14 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
       style: FilledButton.styleFrom(
         backgroundColor: teal,
         foregroundColor: Colors.white,
-        minimumSize: const Size(0, 46),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        shape: const StadiumBorder(),
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
         textStyle: const TextStyle(
           fontWeight: FontWeight.w700,
-          fontSize: 14,
+          fontSize: 12.5,
           fontFamilyFallback: kFontFallback,
         ),
       ),
@@ -154,13 +156,15 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: teal,
-        minimumSize: const Size(0, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         side: BorderSide(color: ink.withValues(alpha: 0.14)),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
         textStyle: const TextStyle(
           fontWeight: FontWeight.w600,
-          fontSize: 13.5,
+          fontSize: 12,
           fontFamilyFallback: kFontFallback,
         ),
       ),
@@ -168,11 +172,13 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: teal,
-        shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         textStyle: const TextStyle(
           fontWeight: FontWeight.w700,
-          fontSize: 13,
+          fontSize: 11.5,
           fontFamilyFallback: kFontFallback,
         ),
       ),
@@ -183,9 +189,9 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
       selectedColor: p.goldSoft,
       side: BorderSide(color: ink.withValues(alpha: 0.08)),
       shape: const StadiumBorder(),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       labelStyle: TextStyle(
-        fontSize: 12,
+        fontSize: 11,
         fontWeight: FontWeight.w600,
         color: ink,
         fontFamilyFallback: kFontFallback,
@@ -194,22 +200,22 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
     dialogTheme: DialogThemeData(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       titleTextStyle: TextStyle(
         fontFamilyFallback: kFontFallback,
-        fontSize: 18,
+        fontSize: 16,
         fontWeight: FontWeight.w800,
         color: ink,
       ),
       contentTextStyle: TextStyle(
         fontFamilyFallback: kFontFallback,
-        fontSize: 13.5,
-        height: 1.7,
+        fontSize: 12.5,
+        height: 1.65,
         color: muted,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 68,
+      height: 58,
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -217,7 +223,7 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
       labelTextStyle: WidgetStatePropertyAll<TextStyle>(
         TextStyle(
           fontFamilyFallback: kFontFallback,
-          fontSize: 10.5,
+          fontSize: 9.5,
           fontWeight: FontWeight.w600,
           color: muted,
         ),

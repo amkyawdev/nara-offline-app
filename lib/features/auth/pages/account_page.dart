@@ -208,6 +208,7 @@ class AccountPage extends StatelessWidget {
   ) async {
     final bool? yes = await showDialog<bool>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       builder: (BuildContext context) => AlertDialog(
         title: Text(
           l.signOutTitle,

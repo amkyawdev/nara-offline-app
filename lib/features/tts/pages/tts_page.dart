@@ -21,11 +21,13 @@ class StudioScreen extends StatefulWidget {
     required this.controller,
     required this.quota,
     required this.activation,
+    this.showBack = false,
   });
 
   final StudioController controller;
   final QuotaService quota;
   final ActivationController activation;
+  final bool showBack;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -131,6 +133,9 @@ class _StudioScreenState extends State<StudioScreen> {
                         controller: controller,
                         onManageVoices: _openVoices,
                         onExport: _download,
+                        onBack: widget.showBack
+                            ? () => Navigator.of(context).maybePop()
+                            : null,
                       ),
                       const SizedBox(height: 16),
                       if (!controller.hasVoice)
@@ -211,11 +216,13 @@ class _Header extends StatelessWidget {
     required this.controller,
     required this.onManageVoices,
     required this.onExport,
+    this.onBack,
   });
 
   final StudioController controller;
   final VoidCallback onManageVoices;
   final VoidCallback onExport;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -226,6 +233,12 @@ class _Header extends StatelessWidget {
       title: l.appName,
       subtitle: l.appTagline,
       trailing: <Widget>[
+        if (onBack != null)
+          IconButton(
+            onPressed: onBack,
+            tooltip: 'Back',
+            icon: Icon(Icons.arrow_back_rounded, color: p.onTeal),
+          ),
         IconButton(
           onPressed:
               controller.planned.isEmpty || controller.busy ? null : onExport,

@@ -42,6 +42,7 @@ class _AuthGateState extends State<AuthGate> {
         final L10n l = context.l10n;
         showDialog<void>(
           context: context,
+          barrierColor: Colors.black.withValues(alpha: 0.70),
           builder: (BuildContext context) => AlertDialog(
             title: Text(
               'သက်တမ်း ကုန်ဆုံးခါနီး',

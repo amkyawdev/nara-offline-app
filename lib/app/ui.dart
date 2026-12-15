@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/settings/app_settings.dart';
@@ -299,6 +300,409 @@ class NaraPill extends StatelessWidget {
             color: selected ? accent : p.muted,
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// Inline SVG icon. Assets live in `assets/svg/<name>.svg` and are tinted.
+class NaraSvg extends StatelessWidget {
+  const NaraSvg(
+    this.name, {
+    super.key,
+    this.size = 22,
+    this.color,
+  });
+
+  final String name;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.asset(
+      'assets/svg/$name.svg',
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(
+        color ?? Theme.of(context).colorScheme.onSurface,
+        BlendMode.srcIn,
+      ),
+    );
+  }
+}
+
+/// Gradient square that holds an SVG glyph.
+class NaraSvgBadge extends StatelessWidget {
+  const NaraSvgBadge({
+    super.key,
+    required this.svg,
+    this.size = 42,
+    this.accent,
+  });
+
+  final String svg;
+  final double size;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[accent ?? p.tealDeep, p.gold],
+        ),
+        borderRadius: BorderRadius.circular(size * 0.3),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: (accent ?? p.teal).withValues(alpha: 0.28),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: NaraSvg(svg, size: size * 0.52, color: p.onTeal),
+    );
+  }
+}
+
+/// Compact page header used by the editor screens.
+class NaraPageHeader extends StatelessWidget {
+  const NaraPageHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.svg,
+    this.trailing = const <Widget>[],
+    this.onBack,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? svg;
+  final List<Widget> trailing;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Row(
+      children: <Widget>[
+        if (onBack != null)
+          IconButton(
+            onPressed: onBack,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            icon: Icon(Icons.arrow_back_rounded, size: 20, color: p.ink),
+          ),
+        if (svg != null) ...<Widget>[
+          NaraSvgBadge(svg: svg!, size: 36),
+          const SizedBox(width: 9),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
+                ),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 10,
+                    color: p.muted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        ...trailing,
+      ],
+    );
+  }
+}
+
+/// Compact SVG card used for tools, effects and app links.
+class NaraSvgCard extends StatelessWidget {
+  const NaraSvgCard({
+    super.key,
+    required this.svg,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.trailing,
+    this.accent,
+    this.badgeSize = 40,
+    this.dense = false,
+  });
+
+  final String svg;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final Color? accent;
+  final double badgeSize;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return NaraCard(
+      onTap: onTap,
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: dense ? 7 : 9),
+      child: Row(
+        children: <Widget>[
+          NaraSvgBadge(svg: svg, size: badgeSize, accent: accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: p.ink,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 10,
+                      height: 1.35,
+                      color: p.muted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          trailing ??
+              Icon(Icons.chevron_right_rounded, size: 18, color: p.muted),
+        ],
+      ),
+    );
+  }
+}
+
+/// Card with a tappable header that expands its body. Used so subtitle and
+/// effect tools can be collapsed when the screen gets crowded.
+class NaraCollapsibleCard extends StatefulWidget {
+  const NaraCollapsibleCard({
+    super.key,
+    required this.title,
+    required this.child,
+    this.svg,
+    this.trailing,
+    this.initiallyOpen = false,
+    this.onToggle,
+  });
+
+  final String title;
+  final Widget child;
+  final String? svg;
+  final Widget? trailing;
+  final bool initiallyOpen;
+  final ValueChanged<bool>? onToggle;
+
+  @override
+  State<NaraCollapsibleCard> createState() => _NaraCollapsibleCardState();
+}
+
+class _NaraCollapsibleCardState extends State<NaraCollapsibleCard> {
+  late bool _open = widget.initiallyOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return NaraCard(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              setState(() => _open = !_open);
+              widget.onToggle?.call(_open);
+            },
+            child: Row(
+              children: <Widget>[
+                if (widget.svg != null) ...<Widget>[
+                  NaraSvg(widget.svg!, size: 17, color: p.teal),
+                  const SizedBox(width: 7),
+                ],
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: p.ink,
+                    ),
+                  ),
+                ),
+                if (widget.trailing != null) widget.trailing!,
+                Icon(
+                  _open
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 20,
+                  color: p.muted,
+                ),
+              ],
+            ),
+          ),
+          if (_open) ...<Widget>[
+            const SizedBox(height: 6),
+            widget.child,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Bottom sheet with the app-wide 70% scrim and compact padding.
+Future<T?> showNaraSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool tall = false,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.70),
+    builder: (BuildContext sheetContext) {
+      final NaraPalette p = sheetContext.palette;
+      return Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(sheetContext).size.height * (tall ? 0.92 : 0.76),
+        ),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+        ),
+        decoration: BoxDecoration(
+          color: p.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          border: Border.all(color: p.ink.withValues(alpha: 0.08)),
+        ),
+        child: SafeArea(top: false, child: builder(sheetContext)),
+      );
+    },
+  );
+}
+
+/// Sheet title row with a compact close button.
+class NaraSheetHeader extends StatelessWidget {
+  const NaraSheetHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.svg,
+    this.onClose,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? svg;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
+      child: Column(
+        children: <Widget>[
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: p.muted.withValues(alpha: 0.30),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              if (svg != null) ...<Widget>[
+                NaraSvg(svg!, size: 18, color: p.teal),
+                const SizedBox(width: 7),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: p.ink,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                          fontSize: 10,
+                          color: p.muted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: onClose ?? () => Navigator.of(context).pop(),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -115,6 +115,7 @@ class _VoicesScreenState extends State<VoicesScreen> {
     final L10n l = context.l10n;
     final bool? yes = await showDialog<bool>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       builder: (BuildContext context) => AlertDialog(
         title: Text(
           l.deleteVoiceTitle,

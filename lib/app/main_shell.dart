@@ -6,16 +6,13 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/features/about/about_page.dart';
 import 'package:nara_tts/features/payment/payment_lock.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
-import 'package:nara_tts/features/clone/pages/clone_page.dart';
-import 'package:nara_tts/features/clone/providers/clone_controller.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
-import 'package:nara_tts/features/recap/pages/recap_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/settings/settings_page.dart';
-import 'package:nara_tts/features/tts/pages/tts_page.dart';
+import 'package:nara_tts/features/studio/studio_home_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 
-/// The signed-in shell: TTS, Voice Clone, Recap, Settings and About.
+/// The signed-in shell: Studio, Settings and About.
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.activation});
 
@@ -32,10 +29,6 @@ class _MainShellState extends State<MainShell> {
     license: widget.activation.license,
     premium: widget.activation.paymentStatus == 'approved',
     unlimited: widget.activation.isAdmin,
-  );
-  late final CloneController _clone = CloneController(
-    studio: _studio,
-    quota: _quota,
   );
   late final RecapController _recap = RecapController(
     studio: _studio,
@@ -56,7 +49,6 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
-    _clone.dispose();
     _recap.dispose();
     _imageEditor.dispose();
     _studio.dispose();
@@ -76,25 +68,18 @@ class _MainShellState extends State<MainShell> {
         child: IndexedStack(
           index: _index,
           children: <Widget>[
-          StudioScreen(
-            controller: _studio,
-            quota: _quota,
-            activation: widget.activation,
-          ),
-          ClonePage(
-            controller: _clone,
-            activation: widget.activation,
-          ),
-          RecapPage(
-            controller: _recap,
-            activation: widget.activation,
-            overlayEditor: _imageEditor,
-          ),
-          SettingsPage(
-            activation: widget.activation,
-            studio: _studio,
-            quota: _quota,
-          ),
+            StudioHomePage(
+              activation: widget.activation,
+              studio: _studio,
+              recap: _recap,
+              quota: _quota,
+              overlayEditor: _imageEditor,
+            ),
+            SettingsPage(
+              activation: widget.activation,
+              studio: _studio,
+              quota: _quota,
+            ),
             const AboutPage(),
           ],
         ),
@@ -131,20 +116,9 @@ class _MainShellState extends State<MainShell> {
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               destinations: <NavigationDestination>[
                 NavigationDestination(
-                  icon: Icon(Icons.graphic_eq_rounded, color: p.muted),
-                  selectedIcon: Icon(Icons.graphic_eq_rounded, color: p.teal),
-                  label: l10n.generator,
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.record_voice_over_outlined, color: p.muted),
-                  selectedIcon:
-                      Icon(Icons.record_voice_over_rounded, color: p.teal),
-                  label: l10n.clone,
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.movie_filter_outlined, color: p.muted),
-                  selectedIcon: Icon(Icons.movie_filter_rounded, color: p.teal),
-                  label: l10n.recap,
+                  icon: Icon(Icons.dashboard_outlined, color: p.muted),
+                  selectedIcon: Icon(Icons.dashboard_rounded, color: p.teal),
+                  label: 'Studio',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined, color: p.muted),

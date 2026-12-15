@@ -21,12 +21,14 @@ import 'package:nara_tts/features/image_editor/controllers/image_editor_controll
 import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
 import 'package:nara_tts/features/image_editor/widgets/overlay_tools_panel.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
-import 'package:nara_tts/features/recap/pages/motion_editor.dart';
+import 'package:nara_tts/features/recap/widgets/motion_library_panel.dart';
 import 'package:nara_tts/features/recap/pages/video_preview_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/recap/services/recap_script_service.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
+
+enum RecapWorkspaceMode { full, motion, movie, recap, render }
 
 class RecapPage extends StatefulWidget {
   const RecapPage({
@@ -34,11 +36,15 @@ class RecapPage extends StatefulWidget {
     required this.controller,
     required this.activation,
     this.overlayEditor,
+    this.mode = RecapWorkspaceMode.full,
+    this.showBack = true,
   });
 
   final RecapController controller;
   final ActivationController activation;
   final ImageEditorController? overlayEditor;
+  final RecapWorkspaceMode mode;
+  final bool showBack;
 
   @override
   State<RecapPage> createState() => _RecapPageState();
@@ -53,6 +59,7 @@ class _RecapPageState extends State<RecapPage> {
   final FocusNode _watermarkFocus = FocusNode();
   bool _promptsOpen = false;
   bool _effectsOpen = false;
+  bool _subtitleOpen = true;
   String _tool = 'text';
   final GlobalKey<OverlayToolsPanelState> _overlayKey =
       GlobalKey<OverlayToolsPanelState>();
@@ -155,6 +162,9 @@ class _RecapPageState extends State<RecapPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.mode != RecapWorkspaceMode.full) {
+      return _editorScaffold(context);
+    }
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
     final bool hasVideo = c.videoUri != null;
@@ -228,6 +238,455 @@ class _RecapPageState extends State<RecapPage> {
           ),
         ),
       ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Focused editor modes (Motion / Movie / Recap / Render).
+  // ---------------------------------------------------------------------
+
+  Widget _editorScaffold(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    final bool showLive = widget.mode != RecapWorkspaceMode.render;
+    final List<Widget> children = <Widget>[
+      if (showLive) ...<Widget>[
+        _liveCard(p, l, showActions: false),
+        const SizedBox(height: 6),
+      ],
+      ..._editorPanel(p, l),
+      if (c.error != null) ...<Widget>[
+        const SizedBox(height: 6),
+        _banner(c.error!, p, error: true),
+      ],
+      if (c.notice != null) ...<Widget>[
+        const SizedBox(height: 6),
+        _banner(c.notice!, p, error: false),
+      ],
+    ];
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 10, 0),
+                  child: _editorHeader(p, l),
+                ),
+                if (c.loading)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 16),
+                    children: children,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _editorHeader(NaraPalette p, L10n l) {
+    final int remaining = c.quota.remaining(QuotaFeature.recap);
+    final int limit = c.quota.limit(QuotaFeature.recap);
+    return NaraPageHeader(
+      title: _editorTitle(l),
+      subtitle: _editorSubtitle(l),
+      svg: _editorSvg,
+      onBack: widget.showBack
+          ? () => Navigator.of(context).maybePop()
+          : null,
+      trailing: <Widget>[
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: p.goldSoft.withValues(alpha: 0.75),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            c.quota.unlimited ? '∞' : '$remaining/$limit',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: p.teal,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _editorTitle(L10n l) => switch (widget.mode) {
+        RecapWorkspaceMode.motion => 'Motion Editor',
+        RecapWorkspaceMode.movie => 'Movie Editing',
+        RecapWorkspaceMode.recap => 'Recap Editor',
+        RecapWorkspaceMode.render => 'Render',
+        RecapWorkspaceMode.full => l.recapTitle,
+      };
+
+  String _editorSubtitle(L10n l) => switch (widget.mode) {
+        RecapWorkspaceMode.motion =>
+          'Title · Subtitles · Text · Animation · Keyframes',
+        RecapWorkspaceMode.movie =>
+          'Size · Resolution · Effects · In / Out',
+        RecapWorkspaceMode.recap =>
+          'SRT · Image · Audio · AI · Scenes · Voice',
+        RecapWorkspaceMode.render => 'Export the finished recap video',
+        RecapWorkspaceMode.full => l.recapSubtitle,
+      };
+
+  String get _editorSvg => switch (widget.mode) {
+        RecapWorkspaceMode.motion => 'motion',
+        RecapWorkspaceMode.movie => 'movie',
+        RecapWorkspaceMode.recap => 'recap',
+        RecapWorkspaceMode.render => 'render',
+        RecapWorkspaceMode.full => 'recap',
+      };
+
+  List<Widget> _editorPanel(NaraPalette p, L10n l) {
+    switch (widget.mode) {
+      case RecapWorkspaceMode.motion:
+        return <Widget>[
+          _subtitlePanel(p, l),
+          const SizedBox(height: 6),
+          _titleTextCard(p, l),
+          const SizedBox(height: 6),
+          _textStyleCard(p, l),
+          const SizedBox(height: 6),
+          _motionLibraryCard(p, l),
+          const SizedBox(height: 6),
+          _audioTimelineCard(p, l),
+          const SizedBox(height: 6),
+          _liveTouchCard(p, l),
+        ];
+      case RecapWorkspaceMode.movie:
+        return <Widget>[
+          _movieSettingsCard(p, l),
+          const SizedBox(height: 6),
+          _effectsCard(p, l),
+          const SizedBox(height: 6),
+          _scenesCard(p, l),
+        ];
+      case RecapWorkspaceMode.recap:
+        return <Widget>[
+          _videoCard(p, l),
+          const SizedBox(height: 6),
+          _srtCard(p, l),
+          const SizedBox(height: 6),
+          _imageUploadCard(p, l),
+          const SizedBox(height: 6),
+          _audioUploadCard(p, l),
+          const SizedBox(height: 6),
+          _recapScriptCard(p, l),
+          const SizedBox(height: 6),
+          _translateCard(p, l),
+          const SizedBox(height: 6),
+          _promptGallery(p, l),
+          const SizedBox(height: 6),
+          _scenesCard(p, l),
+          const SizedBox(height: 6),
+          _voiceCard(p, l),
+        ];
+      case RecapWorkspaceMode.render:
+        return <Widget>[_renderCard(p, l)];
+      case RecapWorkspaceMode.full:
+        return const <Widget>[];
+    }
+  }
+
+  Widget _subtitlePanel(NaraPalette p, L10n l) {
+    return NaraCollapsibleCard(
+      title: l.subtitleEditor,
+      svg: 'subtitle',
+      initiallyOpen: _subtitleOpen,
+      onToggle: (bool value) => _subtitleOpen = value,
+      trailing: Text(
+        '${c.cues.length} cues',
+        style: TextStyle(fontSize: 10, color: p.muted),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _cueEditor(p, l),
+          const SizedBox(height: 8),
+          ..._subtitleControls(p, l),
+        ],
+      ),
+    );
+  }
+
+  Widget _textStyleCard(NaraPalette p, L10n l) {
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _title(l, 'Text style'),
+          const SizedBox(height: 6),
+          Text(l.subtitleFont, style: TextStyle(fontSize: 10, color: p.muted)),
+          const SizedBox(height: 5),
+          _fontPicker(p),
+          const SizedBox(height: 8),
+          Text(l.textTransitions,
+              style: TextStyle(fontSize: 10, color: p.muted)),
+          const SizedBox(height: 5),
+          _transitionCards(p, l),
+        ],
+      ),
+    );
+  }
+
+  Widget _movieSettingsCard(NaraPalette p, L10n l) {
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _title(l, 'Movie size & resolution'),
+          const SizedBox(height: 6),
+          _dropdown(
+            p: p,
+            label: l.outputSize,
+            value: c.resolutionId,
+            items: recapResolutions
+                .map((RecapResolution r) => DropdownMenuItem<String>(
+                      value: r.id,
+                      child: Text(r.label),
+                    ))
+                .toList(growable: false),
+            onChanged: c.busy ? null : c.setResolution,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${l.outputSize}: ${c.effectiveResolution.label}'
+            ' · ${l.sourceOrientation}',
+            style: TextStyle(fontSize: 11, color: p.muted),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _watermarkCtrl,
+            focusNode: _watermarkFocus,
+            enabled: !c.busy && _canEditWatermark,
+            onChanged: c.setWatermark,
+            decoration: InputDecoration(
+              labelText: l.watermarkLabel,
+              isDense: true,
+              suffixIcon: _canEditWatermark
+                  ? null
+                  : const Icon(Icons.lock_outline_rounded, size: 18),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          if (!_canEditWatermark) ...<Widget>[
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l.watermarkLocked,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 11,
+                      height: 1.5,
+                      color: p.muted,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: widget.activation.connectAdmin,
+                  child: Text(l.connectAdmin),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _imageUploadCard(NaraPalette p, L10n l) {
+    final bool paid =
+        widget.activation.isPaymentApproved || widget.activation.isAdmin;
+    final ImageEditorController? editor = widget.overlayEditor;
+    return NaraCollapsibleCard(
+      title: 'Image / Logo upload',
+      svg: 'image',
+      initiallyOpen: false,
+      trailing: editor == null
+          ? null
+          : Text(
+              '${editor.overlays.length}',
+              style: TextStyle(fontSize: 10, color: p.muted),
+            ),
+      child: !paid
+          ? Text(
+              'Image editor ကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည်။ '
+              'Admin ကို ဆက်သွယ်ပါ။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 11,
+                height: 1.5,
+                color: p.muted,
+              ),
+            )
+          : editor == null
+              ? Text(
+                  'Image editor မရနိုင်ပါ။',
+                  style: TextStyle(fontSize: 11.5, color: p.muted),
+                )
+              : OverlayToolsPanel(
+                  key: _overlayKey,
+                  controller: editor,
+                  onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+                  onTargetChanged: _setLayoutTarget,
+                  layoutTarget: c.layoutTarget,
+                ),
+    );
+  }
+
+  Widget _audioUploadCard(NaraPalette p, L10n l) {
+    return NaraCollapsibleCard(
+      title: 'Audio upload',
+      svg: 'audio',
+      initiallyOpen: c.audioPath != null,
+      trailing: c.audioName == null
+          ? null
+          : Text(
+              '${(c.audioSize / (1024 * 1024)).toStringAsFixed(1)} MB',
+              style: TextStyle(fontSize: 10, color: p.muted),
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  c.audioName ?? 'Background music မရှိသေးပါ။',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: p.muted),
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: c.busy ? null : _pickAudio,
+                style: _compactFilled(),
+                icon: const Icon(Icons.audio_file_rounded, size: 16),
+                label: Text(
+                  c.audioName == null ? 'Upload' : 'Change',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+          if (c.audioPath != null) ...<Widget>[
+            const SizedBox(height: 6),
+            Row(
+              children: <Widget>[
+                Text('Music volume',
+                    style: TextStyle(fontSize: 10.5, color: p.muted)),
+                Expanded(
+                  child: Slider(
+                    value: c.musicVolume,
+                    min: 0,
+                    max: 1,
+                    onChanged: c.busy ? null : c.setMusicVolume,
+                  ),
+                ),
+                Text(
+                  '${(c.musicVolume * 100).round()}%',
+                  style: TextStyle(fontSize: 10.5, color: p.muted),
+                ),
+              ],
+            ),
+            SizedBox(
+              height: 64,
+              child: AudioFileWaveforms(
+                size: const Size(double.infinity, 64),
+                playerController: _wavePlayer,
+                continuousWaveform: true,
+                playerWaveStyle: PlayerWaveStyle(
+                  fixedWaveColor: p.muted.withValues(alpha: 0.45),
+                  liveWaveColor: p.teal,
+                  spacing: 4,
+                  showSeekLine: false,
+                  backgroundColor: p.cream,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickAudio() async {
+    await c.pickAudioFile();
+    final String? path = c.audioPath;
+    if (path == null) return;
+    try {
+      await _wavePlayer.preparePlayer(path: path);
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
+  Widget _audioTimelineCard(NaraPalette p, L10n l) {
+    return _audioUploadCard(p, l);
+  }
+
+  Widget _liveTouchCard(NaraPalette p, L10n l) {
+    return _Card(
+      p: p,
+      child: SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        value: c.motionTouchMode,
+        onChanged: c.busy ? null : c.setMotionTouchMode,
+        title: Text(
+          'Live view touch (drag · pinch · rotate)',
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          'ဖွင့်ထားရင် live view ကို တိုက်ရိုက် ဆွဲ/ချဲ့/လှည့် လုပ်နိုင်တယ်',
+          style: TextStyle(
+            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+            fontSize: 10,
+            color: p.muted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _motionLibraryCard(NaraPalette p, L10n l) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 2, 2, 4),
+          child: NaraSectionTitle(
+            title: 'Motion library',
+            action: Text(
+              '4 categories',
+              style: TextStyle(fontSize: 10, color: p.muted),
+            ),
+          ),
+        ),
+        MotionLibraryPanel(controller: c),
+      ],
     );
   }
 
@@ -412,117 +871,11 @@ class _RecapPageState extends State<RecapPage> {
         ];
       case 'motion':
         return <Widget>[
-          _Card(
-            p: p,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(child: _title(l, 'Audio timeline')),
-                    FilledButton.tonalIcon(
-                      onPressed: c.busy
-                          ? null
-                          : () async {
-                              await c.pickAudioFile();
-                              final String? path = c.audioPath;
-                              if (path == null) return;
-                              try {
-                                await _wavePlayer.preparePlayer(path: path);
-                              } catch (_) {}
-                            },
-                      style: _compactFilled(),
-                      icon: const Icon(Icons.audio_file_rounded, size: 16),
-                      label: Text(
-                        c.audioName == null ? 'Upload audio' : 'Change audio',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ),
-                  ],
-                ),
-                if (c.audioName != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '${c.audioName} · ${(c.audioSize / (1024 * 1024)).toStringAsFixed(1)} MB',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10.5, color: p.muted),
-                    ),
-                  ),
-                if (c.audioPath != null)
-                  Row(
-                    children: <Widget>[
-                      Text(
-                        'Music volume',
-                        style: TextStyle(fontSize: 10.5, color: p.muted),
-                      ),
-                      Expanded(
-                        child: Slider(
-                          value: c.musicVolume,
-                          min: 0,
-                          max: 1,
-                          onChanged: c.busy ? null : c.setMusicVolume,
-                        ),
-                      ),
-                      Text(
-                        '${(c.musicVolume * 100).round()}%',
-                        style: TextStyle(fontSize: 10.5, color: p.muted),
-                      ),
-                    ],
-                  ),
-                if (c.audioPath != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: SizedBox(
-                      height: 72,
-                      child: AudioFileWaveforms(
-                        size: const Size(double.infinity, 72),
-                        playerController: _wavePlayer,
-                        continuousWaveform: true,
-                        playerWaveStyle: PlayerWaveStyle(
-                          fixedWaveColor: p.muted.withValues(alpha: 0.45),
-                          liveWaveColor: p.teal,
-                          spacing: 4,
-                          showSeekLine: false,
-                          backgroundColor: p.cream,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          _Card(
-            p: p,
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: c.motionTouchMode,
-              onChanged: c.busy ? null : c.setMotionTouchMode,
-              title: Text(
-                'Live view touch (drag · pinch · rotate)',
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Text(
-                'ဖွင့်ထားရင် live view ကို တိုက်ရိုက် ဆွဲ/ချဲ့/လှည့် လုပ်နိုင်တယ်',
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 10,
-                  color: p.muted,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 430,
-            child: MotionHtmlEditor(controller: c),
-          ),
+          _audioTimelineCard(p, l),
+          const SizedBox(height: 6),
+          _liveTouchCard(p, l),
+          const SizedBox(height: 6),
+          _motionLibraryCard(p, l),
         ];
       case 'voice':
         return c.videoUri == null
@@ -547,7 +900,7 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(height: 6),
           _translateCard(p, l),
           const SizedBox(height: 6),
-          _subtitleQuickCard(p, l),
+          _subtitlePanel(p, l),
           const SizedBox(height: 6),
           _titleTextCard(p, l),
         ];
@@ -564,7 +917,7 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _liveCard(NaraPalette p, L10n l) {
+  Widget _liveCard(NaraPalette p, L10n l, {bool showActions = true}) {
     final List<SrtCue> cues = c.cues;
     final String fallback = cues.isNotEmpty
         ? cues.first.text
@@ -653,6 +1006,7 @@ class _RecapPageState extends State<RecapPage> {
               title: c.videoName ?? l.importVideo,
             ),
           ),
+          if (showActions) ...<Widget>[
           const SizedBox(height: 6),
           Row(
             children: <Widget>[
@@ -696,6 +1050,7 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ),
+          ],
         ],
       ),
     );
@@ -1354,95 +1709,6 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _subtitleQuickCard(NaraPalette p, L10n l) {
-    return _Card(
-      p: p,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(child: _title(l, 'Subtitle style')),
-              OutlinedButton.icon(
-                onPressed: c.busy ? null : () => _openSubtitleEditor(p, l),
-                icon: const Icon(Icons.tune_rounded, size: 16),
-                label: Text(l.edit),
-                style: OutlinedButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  minimumSize: const Size(0, 32),
-                  textStyle: const TextStyle(fontSize: 11.5),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ..._subtitleControls(p, l),
-        ],
-      ),
-    );
-  }
-
-  void _openSubtitleEditor(NaraPalette p, L10n l) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext sheetContext) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.82,
-          minChildSize: 0.45,
-          maxChildSize: 0.95,
-          builder: (BuildContext context, ScrollController scrollController) {
-            return Container(
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: AnimatedBuilder(
-                animation: c,
-                builder: (BuildContext context, Widget? _) {
-                  return ListView(
-                    controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                    children: <Widget>[
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: p.muted.withValues(alpha: 0.3),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: <Widget>[
-                          Expanded(child: _title(l, l.subtitleEditor)),
-                          IconButton(
-                            onPressed: () => Navigator.of(sheetContext).pop(),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      _cueEditor(p, l),
-                      const SizedBox(height: 10),
-                      ..._subtitleControls(p, l),
-                    ],
-                  );
-                },
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   Widget _cueEditor(NaraPalette p, L10n l) {
     final SrtCue? cue = c.currentCue;
     final int index = c.currentCueSelectedIndex;
@@ -1482,80 +1748,35 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _sheetHandle(NaraPalette p) {
-    return Center(
-      child: Container(
-        width: 44,
-        height: 4,
-        decoration: BoxDecoration(
-          color: p.muted.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
-    );
-  }
-
-  Widget _sheetHeader(
-    NaraPalette p,
-    L10n l,
-    String title,
-    BuildContext sheetContext,
-  ) {
-    return Row(
-      children: <Widget>[
-        Expanded(child: _title(l, title)),
-        IconButton(
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          icon: const Icon(Icons.close_rounded),
-        ),
-      ],
-    );
-  }
-
   void _openWritingDialog(NaraPalette p, L10n l) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+    showNaraSheet<void>(
+      context,
+      tall: true,
       builder: (BuildContext sheetContext) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.85,
-          minChildSize: 0.4,
-          maxChildSize: 0.95,
-          builder: (BuildContext context, ScrollController scrollController) {
-            return Container(
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: AnimatedBuilder(
-                animation: c,
-                builder: (BuildContext context, Widget? _) {
-                  return ListView(
-                    controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                    children: <Widget>[
-                      _sheetHandle(p),
-                      _sheetHeader(p, l, l.subtitlesWriting, sheetContext),
-                      const SizedBox(height: 6),
-                      _cueEditor(p, l),
-                      const SizedBox(height: 6),
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l.savedNotice)),
-                          );
-                        },
-                        icon: const Icon(Icons.save_rounded, size: 18),
-                        label: Text(l.saveEdits),
-                      ),
-                    ],
-                  );
-                },
-              ),
+        return AnimatedBuilder(
+          animation: c,
+          builder: (BuildContext context, Widget? _) {
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+              children: <Widget>[
+                NaraSheetHeader(
+                  title: l.subtitlesWriting,
+                  subtitle: 'တစ်ကြောင်းချင်း စာတန်းထိုး ပြင်ပါ',
+                  svg: 'subtitle',
+                ),
+                _cueEditor(p, l),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l.savedNotice)),
+                    );
+                  },
+                  icon: const Icon(Icons.save_rounded, size: 18),
+                  label: Text(l.saveEdits),
+                ),
+              ],
             );
           },
         );
@@ -1740,7 +1961,24 @@ class _RecapPageState extends State<RecapPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _title(l, 'Voice / narration'),
+          Row(
+            children: <Widget>[
+              Expanded(child: _title(l, 'Voice / narration')),
+              Text(
+                c.narrationEnabled ? 'ON' : 'OFF',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: c.narrationEnabled ? p.teal : p.muted,
+                ),
+              ),
+              Switch(
+                value: c.narrationEnabled,
+                onChanged: c.busy ? null : c.setNarration,
+                activeTrackColor: p.teal,
+              ),
+            ],
+          ),
           Text(
             'Engine: Nara (offline)',
             style: TextStyle(fontSize: 12, color: p.muted),
@@ -1838,6 +2076,7 @@ class _RecapPageState extends State<RecapPage> {
     double end = scene.endMs.toDouble();
     await showDialog<void>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       builder: (BuildContext dialogContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setLocal) => AlertDialog(
           title: const Text('Scene ချိန်ညှိ'),
@@ -1889,6 +2128,7 @@ class _RecapPageState extends State<RecapPage> {
         .clamp(min.toDouble(), max.toDouble());
     await showDialog<void>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       builder: (BuildContext dialogContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setLocal) => AlertDialog(
           title: const Text('Scene ခွဲ'),
@@ -2245,33 +2485,20 @@ class _RecapPageState extends State<RecapPage> {
           ),
           if (_effectsOpen) ...<Widget>[
             const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: available.map((RecapEffect effect) {
-                final bool selected = c.selectedEffectIds.contains(effect.id);
-                return FilterChip(
-                  label: Text(
-                    effect.name,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      color: selected ? p.tealDeep : p.ink,
-                    ),
-                  ),
-                  selected: selected,
-                  onSelected: c.busy ? null : (_) => c.toggleEffect(effect.id),
-                  selectedColor: p.teal.withValues(alpha: 0.18),
-                  checkmarkColor: p.teal,
-                  backgroundColor: p.ink.withValues(alpha: 0.03),
-                  side: BorderSide(
-                    color: selected
-                        ? p.teal.withValues(alpha: 0.55)
-                        : p.ink.withValues(alpha: 0.08),
-                  ),
-                  showCheckmark: true,
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints box) {
+                const double gap = 6;
+                final double width = (box.maxWidth - gap * 2) / 3;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: available.map((RecapEffect effect) {
+                    final bool selected =
+                        c.selectedEffectIds.contains(effect.id);
+                    return _effectTile(p, l, width, effect, selected);
+                  }).toList(growable: false),
                 );
-              }).toList(growable: false),
+              },
             ),
             const SizedBox(height: 8),
             Text(
@@ -2288,6 +2515,69 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  String _effectSvg(String id) => switch (id) {
+        'film_look' => 'movie',
+        'scene_transitions' => 'transition',
+        'cinematic_colours' || 'grade_slider' || 'day_dial' => 'style',
+        'light_effects' || 'particle_effects' => 'ai',
+        'video_overlay' => 'image',
+        'playing_grid' => 'scene',
+        _ => 'effects',
+      };
+
+  Widget _effectTile(
+    NaraPalette p,
+    L10n l,
+    double width,
+    RecapEffect effect,
+    bool selected,
+  ) {
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: c.busy ? null : () => c.toggleEffect(effect.id),
+          borderRadius: BorderRadius.circular(10),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            decoration: BoxDecoration(
+              color: selected ? p.teal.withValues(alpha: 0.14) : p.cream,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected ? p.teal : p.ink.withValues(alpha: 0.08),
+                width: selected ? 1.6 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                NaraSvg(_effectSvg(effect.id),
+                    size: 17, color: selected ? p.teal : p.muted),
+                const SizedBox(height: 3),
+                Text(
+                  effect.name,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 8.5,
+                    height: 1.15,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? p.teal : p.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

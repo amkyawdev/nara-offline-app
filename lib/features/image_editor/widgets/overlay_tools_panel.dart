@@ -438,6 +438,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
   Future<void> _pickTemplate(BuildContext context, NaraPalette p) async {
     await showModalBottomSheet<void>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       backgroundColor: p.cream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -485,6 +486,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
   Future<void> _openLibrary(BuildContext context, NaraPalette p) async {
     await showModalBottomSheet<void>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       backgroundColor: p.cream,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -613,6 +615,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     if (target != null) controller.select(target.id);
     await showModalBottomSheet<void>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       backgroundColor: p.cream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -702,6 +705,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
     if (controller.selected == null) return;
     await showModalBottomSheet<void>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       backgroundColor: p.cream,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -1228,6 +1232,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
   ) async {
     await showModalBottomSheet<void>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       backgroundColor: p.cream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),

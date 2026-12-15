@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
@@ -11,6 +12,7 @@ import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/features/docs/docs_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
+import 'package:nara_tts/features/update/update_page.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -159,6 +161,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final L10n l = context.l10n;
     final bool? yes = await showDialog<bool>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       builder: (BuildContext context) => AlertDialog(
         title: Text(
           l.signOutTitle,
@@ -490,8 +493,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(height: 10),
                     _quotaRow(p, l, l.generator, QuotaFeature.tts),
                     const SizedBox(height: 8),
-                    _quotaRow(p, l, l.clone, QuotaFeature.clone),
-                    const SizedBox(height: 8),
                     _quotaRow(p, l, l.recap, QuotaFeature.recap),
                     const SizedBox(height: 12),
                     SizedBox(
@@ -500,6 +501,46 @@ class _SettingsPageState extends State<SettingsPage> {
                         onPressed: widget.activation.connectAdmin,
                         icon: const Icon(Icons.chat_bubble_outline, size: 17),
                         label: Text(l.contactAdminForMore),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.teal,
+                          side: BorderSide(
+                            color: p.teal.withValues(alpha: 0.28),
+                          ),
+                          minimumSize: const Size.fromHeight(44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  icon: Icons.system_update_rounded,
+                  title: 'Update',
+                  children: <Widget>[
+                    Text(
+                      'လက်ရှိ ဗားရှင်း $kAppVersion',
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12,
+                        color: p.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => UpdatePage(
+                              activation: widget.activation,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.system_update_rounded, size: 18),
+                        label: const Text('Update စစ်ဆေးမည်'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.teal,
                           side: BorderSide(

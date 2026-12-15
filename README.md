@@ -1,6 +1,6 @@
 # Zero Recap Offline App
 
-**TTS · Voice Clone · Offline Recap** — a fully offline Burmese speech and recap app for Android, powered by the Nara Mini v1 ONNX model and OpenVoice V2 tone-color ONNX.
+**Motion · Movie · TTS · Recap · Render** — a fully offline Burmese speech and recap studio for Android, powered by the Nara Mini v1 ONNX model.
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.50.2-02569B?logo=flutter)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.14.2-0175C2?logo=dart)](https://dart.dev)
@@ -14,16 +14,17 @@
 </p>
 
 <p align="center">
-  <b>TTS · Voice Clone · Offline Recap · Zero ONNX branding · Admin-gated activation</b>
+  <b>Motion · Movie · TTS · Recap · Render · Zero ONNX branding · Admin-gated activation</b>
 </p>
 
 ---
 
 ## Overview
 
-Zero Recap Offline App turns Burmese text into natural speech, clones a reference
-voice with OpenVoice V2, and builds a narrated offline recap from a local video's
-SRT cues. Everything runs **on the phone** after the one-time model downloads.
+Zero Recap Offline App turns Burmese text into natural speech and builds a
+narrated offline recap from a local video's SRT cues. The Studio screen opens
+five editors: Motion, Movie, TTS, Recap and Render. Everything runs **on the
+phone** after the one-time model downloads.
 
 Activation uses **Gmail + Password**. The app calls the Cloudflare Worker
 (`/api/register` or `/api/login`); the worker hashes the password with PBKDF2
@@ -39,10 +40,9 @@ Telegram when a chat id is known); rejecting clears it. Requests are capped at
 3 per user per day. The approved free allowance is:
 
 - **TTS generation:** 4
-- **Voice Clone:** 3
 - **Recap:** 1
 - **Embedded subtitles / on-device ASR:** 5 per day, payment-approved accounts only
-- **Payment-approved accounts:** unlimited TTS, Voice Clone and Recap usage
+- **Payment-approved accounts:** unlimited TTS and Recap usage
 
 The free trial lasts **1 month (30 days)** from activation. Registrations are
 approved automatically by the bot; the admin only handles payments.
@@ -50,10 +50,21 @@ approved automatically by the bot; the admin only handles payments.
 A new admin approval code issues a new license and resets the free allowance.
 
 - **App name:** Zero Recap Offline App
-- **Description:** TTS, Voice Clone and offline Recap
+- **Description:** Motion, Movie, TTS, Recap and Render studio
 - **Package name:** `com.myanmar.tts`
 - **Live API / admin bot:** private deployment — set your own
   `NARA_API_BASE` and bot token (see Configuration)
+
+### Studio layout (2.4.0)
+- Bottom navigation is **Studio / Settings / About**.
+- Studio hosts five SVG cards: **Motion Editor**, **Movie Editing**,
+  **TTS Editor**, **Recap Editor** and **Render**.
+- Motion Editor owns Title, Subtitles, Text styling, animation, keyframes and
+  audio; the subtitle editor collapses when it is not needed.
+- Movie Editing owns size, resolution, effects and In/Out scene ranges.
+- Recap Editor owns SRT, image, audio, AI script/translation, scenes and the
+  Voice On/Off switch.
+- Voice Clone was removed. All dialogs use a 70% scrim and compact controls.
 
 ### Overlay targets match Title/Watermark (2.2.9)
 - Choosing **Logo** or **Text cover** in the live-view target dropdown now uses
@@ -199,13 +210,6 @@ movie's live view (no extra menu tab):
 - Worker `/api/asr` uses Workers AI Whisper, then Groq Whisper as fallback
 
 ## What's new in 2.0
-
-### Voice Clone (offline)
-- Pick a 5–10 second 16-bit PCM WAV reference
-- Enroll it on-device with `tone_extract.onnx`
-- Nara speaks the Burmese text; `tone_color.onnx` transfers the reference timbre
-- Models download once (~150 MB), then cloning works offline
-- Timbre only: pronunciation and accent stay with Nara
 
 ### Offline Recap
 - Import a local video and an SRT file, extract the video's embedded subtitles,

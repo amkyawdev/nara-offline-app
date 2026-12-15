@@ -75,6 +75,7 @@ class RecapController extends ChangeNotifier {
   List<RecapPrompt> prompts = const <RecapPrompt>[];
   List<RecapEffect> effects = const <RecapEffect>[];
   String? selectedPromptId;
+  bool _initStarted = false;
   Set<String> selectedEffectIds = <String>{};
   String selectedMotionId = 'none';
   List<MotionKeyframe> motionKeyframes = const <MotionKeyframe>[];
@@ -229,10 +230,15 @@ class RecapController extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    if (_initStarted) return;
+    _initStarted = true;
     try {
       prompts = await RecapCatalog.prompts();
       effects = await RecapCatalog.effects();
-      if (prompts.isNotEmpty) {
+      final bool promptKnown = prompts.any(
+        (RecapPrompt prompt) => prompt.id == selectedPromptId,
+      );
+      if (prompts.isNotEmpty && !promptKnown) {
         selectPrompt(prompts.first.id);
       }
       final AsrStatus whisper = await engine.whisperStatus();

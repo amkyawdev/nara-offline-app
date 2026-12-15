@@ -1,7 +1,7 @@
 name: nara_tts
-description: "Zero Recap Offline App — TTS, Voice Clone and Recap"
+description: "Zero Recap Offline App — TTS, Motion, Movie, Recap and Render"
 publish_to: 'none'
-version: 2.3.20+20033
+version: 2.4.0+20034
 
 environment:
   sdk: ^3.14.2
@@ -13,8 +13,8 @@ dependencies:
   material_ui: ^1.12.0
   record: ^7.2.0
   video_player: ^2.14.1
-  webview_flutter: ^4.10.0
   audio_waveforms: ^1.2.7
+  flutter_svg: ^2.6.0
 
 dev_dependencies:
   flutter_test:
@@ -28,7 +28,7 @@ flutter:
     - assets/data/
     - assets/branding/
     - assets/prompt_demos/
-    - assets/motion_editor.html
+    - assets/svg/
 
   fonts:
     - family: NotoSansMyanmar

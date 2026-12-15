@@ -307,6 +307,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final TextEditingController next = TextEditingController();
     final String? value = await showDialog<String>(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
       builder: (BuildContext ctx) => AlertDialog(
         title: const Text('Password မေ့ပြီလား?'),
         content: Column(

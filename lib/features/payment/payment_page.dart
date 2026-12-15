@@ -174,6 +174,7 @@ Future<void> showPaymentDialog(
   final NaraPalette p = context.palette;
   await showDialog<void>(
     context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.70),
     builder: (BuildContext context) => AlertDialog(
       title: Text(
         activation.trialExpired ? l.trialEnded : l.paymentRequired,
