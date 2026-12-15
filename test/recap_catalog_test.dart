@@ -79,17 +79,17 @@ void main() {
     }
     expect(recap.loading, isFalse);
 
-    final Finder effectsTool = find.text('Effects');
-    await tester.ensureVisible(effectsTool);
-    await tester.pumpAndSettle();
-    await tester.tap(effectsTool);
-    await tester.pumpAndSettle();
+    final Finder recapTool = find.text('Recap');
+    await tester.ensureVisible(recapTool);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(recapTool);
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Prompt Gallery'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Effects & Motion'),
-      400,
-      scrollable: find.byType(Scrollable).first,
-    );
+
+    final Finder movieTool = find.text('Movie');
+    await tester.ensureVisible(movieTool);
+    await tester.tap(movieTool);
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Effects & Motion'), findsOneWidget);
     recap.dispose();
     studio.dispose();

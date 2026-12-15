@@ -7,12 +7,13 @@ import 'package:nara_tts/features/about/about_page.dart';
 import 'package:nara_tts/features/payment/payment_lock.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
+import 'package:nara_tts/features/recap/pages/recap_page.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/settings/settings_page.dart';
-import 'package:nara_tts/features/studio/studio_page.dart';
+import 'package:nara_tts/features/tts/pages/tts_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 
-/// The signed-in shell: Studio, Settings and About.
+/// The signed-in shell: Studio, Recap, Settings and About.
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.activation});
 
@@ -68,12 +69,16 @@ class _MainShellState extends State<MainShell> {
         child: IndexedStack(
           index: _index,
           children: <Widget>[
-            StudioPage(
-              activation: widget.activation,
-              studio: _studio,
-              recap: _recap,
+            StudioScreen(
+              controller: _studio,
               quota: _quota,
+              activation: widget.activation,
+            ),
+            RecapPage(
+              controller: _recap,
+              activation: widget.activation,
               overlayEditor: _imageEditor,
+              onOpenTts: () => setState(() => _index = 0),
             ),
             SettingsPage(
               activation: widget.activation,
@@ -116,9 +121,14 @@ class _MainShellState extends State<MainShell> {
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               destinations: <NavigationDestination>[
                 NavigationDestination(
-                  icon: Icon(Icons.dashboard_outlined, color: p.muted),
-                  selectedIcon: Icon(Icons.dashboard_rounded, color: p.teal),
-                  label: 'Studio',
+                  icon: Icon(Icons.graphic_eq_rounded, color: p.muted),
+                  selectedIcon: Icon(Icons.graphic_eq_rounded, color: p.teal),
+                  label: l10n.generator,
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.movie_filter_outlined, color: p.muted),
+                  selectedIcon: Icon(Icons.movie_filter_rounded, color: p.teal),
+                  label: l10n.recap,
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined, color: p.muted),

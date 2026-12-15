@@ -55,16 +55,19 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API / admin bot:** private deployment — set your own
   `NARA_API_BASE` and bot token (see Configuration)
 
-### Studio layout (2.4.0)
-- Bottom navigation is **Studio / Settings / About**.
-- Studio is one workspace with five tabs: **Motion**, **Movie**, **TTS**,
-  **Recap** and **Render**.
-- Motion Editor owns Title, Subtitles, Text styling, animation, keyframes and
-  audio; the subtitle editor collapses when it is not needed.
-- Movie Editing owns size, resolution, effects and In/Out scene ranges.
-- Recap Editor owns SRT, image, audio, AI script/translation, scenes and the
-  Voice On/Off switch.
-- Voice Clone was removed. All dialogs use a 70% scrim and compact controls.
+### Pro editor layout (2.5.0)
+- Bottom navigation stays **Studio / Recap / Settings / About**; Voice Clone is
+  removed.
+- Recap is a CapCut-style editor inside the original page: preview canvas with
+  safe-area guides, a video/subtitle/audio timeline with playhead, and a fixed
+  five-tool rail.
+- Tools: **Motion**, **Movie**, **TTS**, **Recap**, **Render**.
+- Motion owns Title, Subtitles, Text styling, SVG animation cards, keyframes,
+  audio and live touch; the subtitle editor collapses when not needed.
+- Movie owns size, resolution, SVG effect cards and In/Out scene ranges.
+- Recap owns SRT, image, audio, AI script/translation, scenes and Voice On/Off.
+- TTS opens the existing Studio screen; Render is unchanged.
+- All dialogs use a 70% scrim and compact controls.
 
 ### Overlay targets match Title/Watermark (2.2.9)
 - Choosing **Logo** or **Text cover** in the live-view target dropdown now uses
