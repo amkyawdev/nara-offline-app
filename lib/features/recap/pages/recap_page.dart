@@ -193,7 +193,7 @@ class _RecapPageState extends State<RecapPage> {
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                        child: _srtCard(p, l),
+                        child: _subtitlesPreviewCard(p, l),
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -218,7 +218,7 @@ class _RecapPageState extends State<RecapPage> {
                       const SizedBox(height: 10),
                       _videoCard(p, l),
                       const SizedBox(height: 10),
-                      _srtCard(p, l),
+                      _subtitlesPreviewCard(p, l),
                       const SizedBox(height: 10),
                       tools,
                       const SizedBox(height: 10),
@@ -541,6 +541,8 @@ class _RecapPageState extends State<RecapPage> {
       case 'text':
       default:
         return <Widget>[
+          _srtCard(p, l),
+          const SizedBox(height: 10),
           _recapScriptCard(p, l),
           const SizedBox(height: 10),
           _translateCard(p, l),
@@ -870,6 +872,76 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  String _cueTime(int ms) {
+    final int value = ms < 0 ? 0 : ms;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(value ~/ 3600000)}:${two((value ~/ 60000) % 60)}:'
+        '${two((value ~/ 1000) % 60)},${(value % 1000).toString().padLeft(3, '0')}';
+  }
+
+  String _cuesSrt() {
+    final StringBuffer buffer = StringBuffer();
+    for (int i = 0; i < c.cues.length; i += 1) {
+      final SrtCue cue = c.cues[i];
+      buffer.writeln('${i + 1}');
+      buffer.writeln('${_cueTime(cue.startMs)} --> ${_cueTime(cue.endMs)}');
+      buffer.writeln(cue.text);
+      buffer.writeln();
+    }
+    return buffer.toString().trimRight();
+  }
+
+  /// Read-only SRT subtitles under the live preview.
+  Widget _subtitlesPreviewCard(NaraPalette p, L10n l) {
+    final String srt = _cuesSrt();
+    return _Card(
+      p: p,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(child: _title(l, 'Subtitles (SRT)')),
+              _miniChip(p, '${c.cues.length} cues', p.teal),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (srt.isEmpty)
+            Text(
+              'စာတန်းထိုး မရှိသေးပါ — Text tab မှာ SRT/CC/Transcribe လုပ်ပါ။',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 10.5,
+                height: 1.5,
+                color: p.muted,
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxHeight: 160),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: p.cream,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: SingleChildScrollView(
+                child: Text(
+                  srt,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 10.5,
+                    height: 1.5,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
