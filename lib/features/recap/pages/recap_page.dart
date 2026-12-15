@@ -64,7 +64,7 @@ class _RecapPageState extends State<RecapPage> {
   final FocusNode _watermarkFocus = FocusNode();
   bool _promptsOpen = false;
   bool _effectsOpen = false;
-  bool _subtitleOpen = true;
+  bool _subtitleOpen = false;
   String _tool = 'motion';
   final GlobalKey<OverlayToolsPanelState> _overlayKey =
       GlobalKey<OverlayToolsPanelState>();
@@ -789,7 +789,7 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 360),
+              constraints: const BoxConstraints(maxHeight: 300),
               child: AspectRatio(
                 aspectRatio:
                     c.effectiveResolution.width / c.effectiveResolution.height,

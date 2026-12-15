@@ -47,6 +47,8 @@ void main() {
     expect(Theme.of(context).brightness, Brightness.dark);
 
     await tester.scrollUntilVisible(find.text('Get started'), 300);
+    await tester.ensureVisible(find.text('Get started'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     expect(find.text('Registration'), findsOneWidget);
