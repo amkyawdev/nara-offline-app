@@ -1657,54 +1657,6 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _engineTile({
-    required NaraPalette p,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool selected,
-    required VoidCallback? onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
-        decoration: BoxDecoration(
-          color: selected ? p.goldSoft.withValues(alpha: 0.65) : p.cream,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: selected ? p.gold : p.ink.withValues(alpha: 0.08),
-            width: selected ? 1.4 : 1,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, size: 15, color: selected ? p.teal : p.muted),
-            const SizedBox(height: 2),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: selected ? p.teal : p.ink,
-              ),
-            ),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 7.5, color: p.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _recapScriptCard(NaraPalette p, L10n l) {
     final bool paid = widget.activation.isPaymentApproved || widget.activation.isAdmin;
     final RecapScript? script = c.recapScript;
