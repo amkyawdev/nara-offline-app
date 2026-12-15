@@ -239,7 +239,7 @@ class _LockCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final NaraPalette palette = context.palette;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: palette.goldSoft.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(20),

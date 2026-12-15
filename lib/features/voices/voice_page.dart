@@ -70,7 +70,7 @@ class _VoicesScreenState extends State<VoicesScreen> {
         padding: const EdgeInsets.fromLTRB(18, 4, 18, 32),
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: p.goldSoft.withValues(alpha: 0.45),
               borderRadius: BorderRadius.circular(20),

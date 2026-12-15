@@ -951,7 +951,7 @@ class _Pill extends StatelessWidget {
 class _CardShell extends StatelessWidget {
   const _CardShell({
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(12),
   });
 
   final Widget child;

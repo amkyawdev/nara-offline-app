@@ -836,6 +836,7 @@ class RecapController extends ChangeNotifier {
     List<MotionKeyframe>? keyframes,
     List<String>? effects,
     double? effectIntensity,
+    double? subtitleSize,
   }) {
     final MotionPreset preset = motionPresets.firstWhere(
       (MotionPreset item) => item.id == presetId,
@@ -855,6 +856,9 @@ class RecapController extends ChangeNotifier {
     if (effects != null) selectedEffectIds = effects.toSet();
     if (effectIntensity != null) {
       this.effectIntensity = effectIntensity.clamp(0.0, 1.0);
+    }
+    if (subtitleSize != null) {
+      this.subtitleSize = subtitleSize.clamp(0.03, 0.10);
     }
     if (animation.isNotEmpty) subtitleAnimation = animation;
     notice = 'Motion: ${motionCustom ? 'Custom' : preset.name} · '

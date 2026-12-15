@@ -57,6 +57,7 @@ class _MotionHtmlEditorState extends State<MotionHtmlEditor> {
               effects: effects,
               effectIntensity:
                   (decoded['effectIntensity'] as num?)?.toDouble(),
+              subtitleSize: (decoded['subtitleSize'] as num?)?.toDouble(),
             );
           } catch (_) {
             // Ignore malformed messages from the page.

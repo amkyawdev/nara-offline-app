@@ -162,11 +162,11 @@ class _RecapPageState extends State<RecapPage> {
     final List<Widget> panel = <Widget>[
       ..._activePanel(p, l),
       if (c.error != null) ...<Widget>[
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         _banner(c.error!, p, error: true),
       ],
       if (c.notice != null) ...<Widget>[
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         _banner(c.notice!, p, error: false),
       ],
     ];
@@ -179,7 +179,7 @@ class _RecapPageState extends State<RecapPage> {
                 ? Column(
                     children: <Widget>[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                         child: _topBar(p, l),
                       ),
                       if (c.loading)
@@ -188,40 +188,40 @@ class _RecapPageState extends State<RecapPage> {
                           child: LinearProgressIndicator(minHeight: 2),
                         ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                         child: _liveCard(p, l),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                         child: _Card(p: p, child: _cueEditor(p, l)),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                         child: tools,
                       ),
                       Expanded(
                         child: ListView(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 16),
                           children: panel,
                         ),
                       ),
                     ],
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
                     children: <Widget>[
                       _topBar(p, l),
                       if (c.loading) ...<Widget>[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 6),
                         const LinearProgressIndicator(minHeight: 2),
                       ],
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       _videoCard(p, l),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       _Card(p: p, child: _cueEditor(p, l)),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       tools,
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       ...panel,
                     ],
                   ),
@@ -533,7 +533,7 @@ class _RecapPageState extends State<RecapPage> {
       case 'ai':
         return <Widget>[
           _promptGallery(p, l),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           _effectsCard(p, l),
         ];
       case 'output':
@@ -542,13 +542,13 @@ class _RecapPageState extends State<RecapPage> {
       default:
         return <Widget>[
           _srtCard(p, l),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           _recapScriptCard(p, l),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           _translateCard(p, l),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           _subtitleQuickCard(p, l),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           _titleTextCard(p, l),
         ];
     }
@@ -653,7 +653,7 @@ class _RecapPageState extends State<RecapPage> {
               title: c.videoName ?? l.importVideo,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             children: <Widget>[
               Expanded(
@@ -732,7 +732,7 @@ class _RecapPageState extends State<RecapPage> {
               color: p.muted,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             children: <Widget>[
               Expanded(
@@ -781,7 +781,7 @@ class _RecapPageState extends State<RecapPage> {
               ],
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Text(
             'Recap Time',
             style: TextStyle(
@@ -808,7 +808,7 @@ class _RecapPageState extends State<RecapPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -1085,15 +1085,15 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   ButtonStyle _compactFilled() => FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(36),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+        minimumSize: const Size.fromHeight(30),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
       );
 
   ButtonStyle _compactOutlined() => OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        textStyle: const TextStyle(fontSize: 11.5),
+        minimumSize: const Size(0, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        textStyle: const TextStyle(fontSize: 11),
       );
 
   ButtonStyle _compactText() => TextButton.styleFrom(
@@ -1132,7 +1132,7 @@ class _RecapPageState extends State<RecapPage> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
+        padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
         decoration: BoxDecoration(
           color: selected ? p.goldSoft.withValues(alpha: 0.65) : p.cream,
           borderRadius: BorderRadius.circular(11),
@@ -1271,7 +1271,7 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ],
           if (script != null) ...<Widget>[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             if (script.title.isNotEmpty)
               Text(
                 script.title,
@@ -1418,7 +1418,7 @@ class _RecapPageState extends State<RecapPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Row(
                         children: <Widget>[
                           Expanded(child: _title(l, l.subtitleEditor)),
@@ -1430,7 +1430,7 @@ class _RecapPageState extends State<RecapPage> {
                       ),
                       const SizedBox(height: 8),
                       _cueEditor(p, l),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       ..._subtitleControls(p, l),
                     ],
                   );
@@ -1541,7 +1541,7 @@ class _RecapPageState extends State<RecapPage> {
                       _sheetHeader(p, l, l.subtitlesWriting, sheetContext),
                       const SizedBox(height: 6),
                       _cueEditor(p, l),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       FilledButton.icon(
                         onPressed: () {
                           Navigator.of(sheetContext).pop();
@@ -1620,7 +1620,7 @@ class _RecapPageState extends State<RecapPage> {
           ),
         ],
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 6),
       _dropdown(
         p: p,
         label: l.subtitleFormat,
@@ -1638,7 +1638,7 @@ class _RecapPageState extends State<RecapPage> {
                   ),
                 ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 6),
       Text(
         '${l.subtitleSize}: ${(c.subtitleSize * 100).toStringAsFixed(1)}%',
         style: TextStyle(fontSize: 11, color: p.muted),
@@ -1665,7 +1665,7 @@ class _RecapPageState extends State<RecapPage> {
         ],
         onSelected: c.busy ? null : c.setTextColor,
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 6),
       Text(l.backgroundColor, style: TextStyle(fontSize: 11, color: p.muted)),
       const SizedBox(height: 6),
       _colourChips(
@@ -2180,7 +2180,7 @@ class _RecapPageState extends State<RecapPage> {
                 color: p.muted,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             SizedBox(
               height: 166,
               child: ListView.separated(
@@ -2244,7 +2244,7 @@ class _RecapPageState extends State<RecapPage> {
             style: TextStyle(fontSize: 10.5, color: p.muted),
           ),
           if (_effectsOpen) ...<Widget>[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -2397,7 +2397,7 @@ class _RecapPageState extends State<RecapPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           _title(l, l.styleOptions),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -2430,7 +2430,7 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           _dropdown(
             p: p,
             label: l.outputSize,
@@ -2449,7 +2449,7 @@ class _RecapPageState extends State<RecapPage> {
             ' · ${l.sourceOrientation}',
             style: TextStyle(fontSize: 11, color: p.muted),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           TextField(
             controller: _watermarkCtrl,
             focusNode: _watermarkFocus,
@@ -2625,7 +2625,7 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           if (c.busy) ...<Widget>[
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
@@ -2678,7 +2678,7 @@ class _RecapPageState extends State<RecapPage> {
               label: Text(l.paymentNow),
             ),
           if (c.output != null) ...<Widget>[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
@@ -2917,7 +2917,7 @@ class _Card extends StatelessWidget {
   const _Card({
     required this.p,
     required this.child,
-    this.padding = const EdgeInsets.all(14),
+    this.padding = const EdgeInsets.all(10),
   });
 
   final NaraPalette p;

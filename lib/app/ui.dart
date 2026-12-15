@@ -168,7 +168,7 @@ class NaraCard extends StatelessWidget {
   const NaraCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(12),
     this.onTap,
     this.gradient,
   });
@@ -182,7 +182,7 @@ class NaraCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final bool dark = Theme.of(context).brightness == Brightness.dark;
-    final BorderRadius radius = BorderRadius.circular(22);
+    final BorderRadius radius = BorderRadius.circular(18);
     final BoxDecoration decoration = BoxDecoration(
       color: gradient == null ? p.card : null,
       gradient: gradient,
@@ -193,8 +193,8 @@ class NaraCard extends StatelessWidget {
           color: dark
               ? Colors.black.withValues(alpha: 0.45)
               : p.ink.withValues(alpha: 0.05),
-          blurRadius: 24,
-          offset: const Offset(0, 10),
+          blurRadius: 12,
+          offset: const Offset(0, 5),
         ),
       ],
     );

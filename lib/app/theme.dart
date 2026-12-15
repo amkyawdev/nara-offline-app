@@ -27,6 +27,7 @@ ThemeData buildNaraTheme() {
   final ThemeData base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    visualDensity: VisualDensity.compact,
     scaffoldBackgroundColor: kCream,
     extensions: const <ThemeExtension<dynamic>>[NaraPalette.light],
   );
@@ -60,6 +61,7 @@ ThemeData buildNaraDarkTheme() {
   final ThemeData base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    visualDensity: VisualDensity.compact,
     scaffoldBackgroundColor: palette.cream,
     extensions: const <ThemeExtension<dynamic>>[NaraPalette.dark],
   );
