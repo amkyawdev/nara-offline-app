@@ -38,6 +38,7 @@ class RecapPage extends StatefulWidget {
     this.overlayEditor,
     this.mode = RecapWorkspaceMode.full,
     this.showBack = true,
+    this.embedded = false,
   });
 
   final RecapController controller;
@@ -45,6 +46,7 @@ class RecapPage extends StatefulWidget {
   final ImageEditorController? overlayEditor;
   final RecapWorkspaceMode mode;
   final bool showBack;
+  final bool embedded;
 
   @override
   State<RecapPage> createState() => _RecapPageState();
@@ -163,6 +165,7 @@ class _RecapPageState extends State<RecapPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.mode != RecapWorkspaceMode.full) {
+      if (widget.embedded) return _editorBody(context);
       return _editorScaffold(context);
     }
     final NaraPalette p = context.palette;
@@ -245,11 +248,9 @@ class _RecapPageState extends State<RecapPage> {
   // Focused editor modes (Motion / Movie / Recap / Render).
   // ---------------------------------------------------------------------
 
-  Widget _editorScaffold(BuildContext context) {
-    final NaraPalette p = context.palette;
-    final L10n l = context.l10n;
+  List<Widget> _editorContent(NaraPalette p, L10n l) {
     final bool showLive = widget.mode != RecapWorkspaceMode.render;
-    final List<Widget> children = <Widget>[
+    return <Widget>[
       if (showLive) ...<Widget>[
         _liveCard(p, l, showActions: false),
         const SizedBox(height: 6),
@@ -264,6 +265,21 @@ class _RecapPageState extends State<RecapPage> {
         _banner(c.notice!, p, error: false),
       ],
     ];
+  }
+
+  Widget _editorBody(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 16),
+      children: _editorContent(p, l),
+    );
+  }
+
+  Widget _editorScaffold(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    final List<Widget> children = _editorContent(p, l);
     return Scaffold(
       body: SafeArea(
         child: Center(

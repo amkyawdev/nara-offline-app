@@ -3,18 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/theme.dart';
-import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/recap/widgets/motion_library_panel.dart';
-import 'package:nara_tts/features/studio/studio_home_page.dart';
+import 'package:nara_tts/features/studio/studio_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 
 void main() {
-  testWidgets('studio home lists the five editing tools', (tester) async {
+  testWidgets('studio page shows the five editing tabs', (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('com.myanmar.tts/app'),
@@ -57,7 +56,7 @@ void main() {
         child: MaterialApp(
           theme: buildNaraTheme(),
           darkTheme: buildNaraDarkTheme(),
-          home: StudioHomePage(
+          home: StudioPage(
             activation: activation,
             studio: studio,
             recap: recap,
@@ -67,16 +66,17 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 120));
 
-    expect(find.text('Editing tools'), findsOneWidget);
-    expect(find.text('Motion Editor'), findsOneWidget);
-    expect(find.text('Movie Editing'), findsOneWidget);
-    expect(find.text('TTS Editor'), findsOneWidget);
-    expect(find.text('Recap Editor'), findsOneWidget);
+    expect(find.text('Motion'), findsOneWidget);
+    expect(find.text('Movie'), findsOneWidget);
+    expect(find.text('TTS'), findsOneWidget);
+    expect(find.text('Recap'), findsOneWidget);
     expect(find.text('Render'), findsOneWidget);
-    expect(find.text('Update'), findsOneWidget);
-    expect(find.byType(NaraSvgCard), findsNWidgets(7));
+
+    await tester.tap(find.text('Render'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Render'), findsWidgets);
   });
 
   test('motion library exposes four SVG categories', () async {

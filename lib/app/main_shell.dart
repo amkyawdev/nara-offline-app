@@ -9,7 +9,7 @@ import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
 import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/settings/settings_page.dart';
-import 'package:nara_tts/features/studio/studio_home_page.dart';
+import 'package:nara_tts/features/studio/studio_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 
 /// The signed-in shell: Studio, Settings and About.
@@ -68,7 +68,7 @@ class _MainShellState extends State<MainShell> {
         child: IndexedStack(
           index: _index,
           children: <Widget>[
-            StudioHomePage(
+            StudioPage(
               activation: widget.activation,
               studio: _studio,
               recap: _recap,

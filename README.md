@@ -57,8 +57,8 @@ A new admin approval code issues a new license and resets the free allowance.
 
 ### Studio layout (2.4.0)
 - Bottom navigation is **Studio / Settings / About**.
-- Studio hosts five SVG cards: **Motion Editor**, **Movie Editing**,
-  **TTS Editor**, **Recap Editor** and **Render**.
+- Studio is one workspace with five tabs: **Motion**, **Movie**, **TTS**,
+  **Recap** and **Render**.
 - Motion Editor owns Title, Subtitles, Text styling, animation, keyframes and
   audio; the subtitle editor collapses when it is not needed.
 - Movie Editing owns size, resolution, effects and In/Out scene ranges.

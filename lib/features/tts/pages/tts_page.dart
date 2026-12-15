@@ -22,12 +22,14 @@ class StudioScreen extends StatefulWidget {
     required this.quota,
     required this.activation,
     this.showBack = false,
+    this.embedded = false,
   });
 
   final StudioController controller;
   final QuotaService quota;
   final ActivationController activation;
   final bool showBack;
+  final bool embedded;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -118,15 +120,12 @@ class _StudioScreenState extends State<StudioScreen> {
   @override
   Widget build(BuildContext context) {
     final StudioController controller = _controller;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: controller.initialising
-                ? const _OpeningView()
-                : ListView(
+    final Widget body = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: controller.initialising
+            ? const _OpeningView()
+            : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
                     children: <Widget>[
                       _Header(
@@ -177,9 +176,11 @@ class _StudioScreenState extends State<StudioScreen> {
                       ],
                     ],
                   ),
-          ),
-        ),
       ),
+    );
+    if (widget.embedded) return body;
+    return Scaffold(
+      body: SafeArea(bottom: false, child: body),
     );
   }
 }
