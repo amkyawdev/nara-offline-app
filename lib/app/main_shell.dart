@@ -78,7 +78,6 @@ class _MainShellState extends State<MainShell> {
               controller: _recap,
               activation: widget.activation,
               overlayEditor: _imageEditor,
-              onOpenTts: () => setState(() => _index = 0),
             ),
             SettingsPage(
               activation: widget.activation,

@@ -61,12 +61,12 @@ A new admin approval code issues a new license and resets the free allowance.
 - Recap is a CapCut-style editor inside the original page: preview canvas with
   safe-area guides, a video/subtitle/audio timeline with playhead, and a fixed
   five-tool rail.
-- Tools: **Motion**, **Movie**, **TTS**, **Recap**, **Render**.
+- Tools: **Motion**, **Movie**, **Recap**, **Render**.
 - Motion owns Title, Subtitles, Text styling, SVG animation cards, keyframes,
   audio and live touch; the subtitle editor collapses when not needed.
 - Movie owns size, resolution, SVG effect cards and In/Out scene ranges.
 - Recap owns SRT, image, audio, AI script/translation, scenes and Voice On/Off.
-- TTS opens the existing Studio screen; Render is unchanged.
+- TTS stays on the bottom navigation; Render is unchanged.
 - All dialogs use a 70% scrim and compact controls.
 
 ### Overlay targets match Title/Watermark (2.2.9)

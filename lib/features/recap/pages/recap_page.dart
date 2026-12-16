@@ -40,7 +40,6 @@ class RecapPage extends StatefulWidget {
     this.mode = RecapWorkspaceMode.full,
     this.showBack = true,
     this.embedded = false,
-    this.onOpenTts,
   });
 
   final RecapController controller;
@@ -49,7 +48,6 @@ class RecapPage extends StatefulWidget {
   final RecapWorkspaceMode mode;
   final bool showBack;
   final bool embedded;
-  final VoidCallback? onOpenTts;
 
   @override
   State<RecapPage> createState() => _RecapPageState();
@@ -705,8 +703,6 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _proTopBar(NaraPalette p, L10n l) {
-    final int remaining = c.quota.remaining(QuotaFeature.recap);
-    final int limit = c.quota.limit(QuotaFeature.recap);
     return Row(
       children: <Widget>[
         NaraSvgBadge(svg: 'recap', size: 34),
@@ -738,27 +734,6 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ],
           ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: p.goldSoft.withValues(alpha: 0.75),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            c.quota.unlimited ? '∞' : '$remaining/$limit',
-            style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w700,
-              color: p.teal,
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: c.busy || c.pickingVideo ? null : c.pickVideo,
-          tooltip: l.importVideo,
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.video_library_outlined, size: 19, color: p.teal),
         ),
         IconButton(
           onPressed: c.busy ? null : () => setState(() => _tool = 'render'),
@@ -960,20 +935,10 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _ttsCard(NaraPalette p, L10n l) {
-    return NaraSvgCard(
-      svg: 'tts',
-      title: 'TTS Editor',
-      subtitle: 'အရင် TTS Studio ကို ဖွင့်ပါ',
-      onTap: widget.onOpenTts,
-    );
-  }
-
   Widget _studioTools(NaraPalette p, L10n l) {
     const List<(String, String, String)> tools = <(String, String, String)>[
       ('motion', 'motion', 'Motion'),
       ('movie', 'movie', 'Movie'),
-      ('tts', 'tts', 'TTS'),
       ('recap', 'recap', 'Recap'),
       ('render', 'render', 'Render'),
     ];
@@ -984,13 +949,7 @@ class _RecapPageState extends State<RecapPage> {
           final bool on = _tool == tool.$1;
           return Expanded(
             child: InkWell(
-              onTap: () {
-                if (tool.$1 == 'tts' && widget.onOpenTts != null) {
-                  widget.onOpenTts!.call();
-                  return;
-                }
-                setState(() => _tool = tool.$1);
-              },
+              onTap: () => setState(() => _tool = tool.$1),
               borderRadius: BorderRadius.circular(12),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
@@ -1059,8 +1018,6 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(height: 6),
           _motionLibraryCard(p, l),
           const SizedBox(height: 6),
-          _audioUploadCard(p, l),
-          const SizedBox(height: 6),
           _liveTouchCard(p, l),
         ];
       case 'movie':
@@ -1071,8 +1028,6 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(height: 6),
           _scenesCard(p, l),
         ];
-      case 'tts':
-        return <Widget>[_ttsCard(p, l)];
       case 'render':
         return <Widget>[_renderCard(p, l)];
       case 'recap':

@@ -51,18 +51,12 @@ void main() {
       const SrtCue(index: 1, startMs: 1400, endMs: 2600, text: 'စမ်းသပ်မှု'),
     ];
     recap.videoDurationMs = 3000;
-    bool openedTts = false;
-
     await tester.pumpWidget(
       AppSettingsScope(
         settings: settings,
         child: MaterialApp(
           theme: buildNaraTheme(),
-          home: RecapPage(
-            controller: recap,
-            activation: activation,
-            onOpenTts: () => openedTts = true,
-          ),
+          home: RecapPage(controller: recap, activation: activation),
         ),
       ),
     );
@@ -77,24 +71,15 @@ void main() {
     expect(find.text('Recap Studio'), findsOneWidget);
     expect(find.byType(RecapTimeline), findsOneWidget);
     expect(find.text('Timeline'), findsOneWidget);
-    for (final String tool in <String>[
-      'Motion',
-      'Movie',
-      'TTS',
-      'Recap',
-      'Render',
-    ]) {
+    for (final String tool in <String>['Motion', 'Movie', 'Recap', 'Render']) {
       expect(find.text(tool), findsOneWidget);
     }
+    expect(find.text('TTS'), findsNothing);
 
     await tester.tap(find.text('Movie'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Movie size & resolution'), findsOneWidget);
     expect(find.text('Effects & Motion'), findsOneWidget);
-
-    await tester.tap(find.text('TTS'));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(openedTts, isTrue);
 
     recap.dispose();
     studio.dispose();
