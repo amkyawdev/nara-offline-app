@@ -55,18 +55,19 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API / admin bot:** private deployment — set your own
   `NARA_API_BASE` and bot token (see Configuration)
 
-### Pro editor layout (2.5.0)
+### Pro editor layout (2.6.0)
 - Bottom navigation stays **Studio / Recap / Settings / About**; Voice Clone is
-  removed.
-- Recap is a CapCut-style editor inside the original page: preview canvas with
-  safe-area guides, a video/subtitle/audio timeline with playhead, and a fixed
-  five-tool rail.
-- Tools: **Motion**, **Movie**, **Recap**, **Render**.
-- Motion owns Title, Subtitles, Text styling, SVG animation cards, keyframes,
-  audio and live touch; the subtitle editor collapses when not needed.
+  removed. The navigation turns dark while Recap is open.
+- Recap is a dark CapCut-style editor: a full-height preview canvas with
+  safe-area guides, a video/subtitle/audio timeline with playhead, a fixed
+  three-tool rail, and the Recap source panel below it.
+- Tool rail: **Motion**, **Movie**, **Render**. Each opens a 70%-scrim sheet.
+- The Recap panel (video, SRT, image, audio, AI script/translate/prompts,
+  scenes, voice) is always on the page, so there is no duplicate Recap tool.
+- Motion owns Title, Text styling, SVG animation cards, keyframes and live
+  touch; subtitles open from their own compact card.
 - Movie owns size, resolution, SVG effect cards and In/Out scene ranges.
-- Recap owns SRT, image, audio, AI script/translation, scenes and Voice On/Off.
-- TTS stays on the bottom navigation; Render is unchanged.
+- TTS stays on the bottom navigation; Render owns export.
 - All dialogs use a 70% scrim and compact controls.
 
 ### Overlay targets match Title/Watermark (2.2.9)

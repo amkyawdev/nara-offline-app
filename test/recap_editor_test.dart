@@ -15,7 +15,7 @@ import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('recap pro editor exposes timeline and five tools', (
+  testWidgets('recap pro editor exposes timeline, three tools and the recap panel', (
     WidgetTester tester,
   ) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -71,13 +71,15 @@ void main() {
     expect(find.text('Recap Studio'), findsOneWidget);
     expect(find.byType(RecapTimeline), findsOneWidget);
     expect(find.text('Timeline'), findsOneWidget);
-    for (final String tool in <String>['Motion', 'Movie', 'Recap', 'Render']) {
+    for (final String tool in <String>['Motion', 'Movie', 'Render']) {
       expect(find.text(tool), findsOneWidget);
     }
     expect(find.text('TTS'), findsNothing);
+    expect(find.text('Recap'), findsNothing);
+    expect(find.text('Recap Time'), findsOneWidget);
 
     await tester.tap(find.text('Movie'));
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Movie size & resolution'), findsOneWidget);
     expect(find.text('Effects & Motion'), findsOneWidget);
 

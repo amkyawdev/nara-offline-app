@@ -1,7 +1,7 @@
 name: nara_tts
 description: "Zero Recap Offline App — TTS, Motion, Movie, Recap and Render"
 publish_to: 'none'
-version: 2.5.2+20038
+version: 2.6.0+20039
 
 environment:
   sdk: ^3.14.2

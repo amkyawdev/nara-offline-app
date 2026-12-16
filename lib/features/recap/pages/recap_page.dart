@@ -169,59 +169,132 @@ class _RecapPageState extends State<RecapPage> {
       if (widget.embedded) return _editorBody(context);
       return _editorScaffold(context);
     }
-    final NaraPalette p = context.palette;
-    final L10n l = context.l10n;
-    final List<Widget> panel = <Widget>[
-      ..._activePanel(p, l),
-      if (c.error != null) ...<Widget>[
-        const SizedBox(height: 6),
-        _banner(c.error!, p, error: true),
-      ],
-      if (c.notice != null) ...<Widget>[
-        const SizedBox(height: 6),
-        _banner(c.notice!, p, error: false),
-      ],
-    ];
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: Column(
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                  child: _proTopBar(p, l),
+    return Theme(
+      data: buildNaraDarkTheme(),
+      child: Builder(
+        builder: (BuildContext darkContext) {
+          final NaraPalette p = darkContext.palette;
+          final L10n l = darkContext.l10n;
+          final List<Widget> panel = <Widget>[
+            ..._recapPanel(p, l),
+            if (c.error != null) ...<Widget>[
+              const SizedBox(height: 6),
+              _banner(c.error!, p, error: true),
+            ],
+            if (c.notice != null) ...<Widget>[
+              const SizedBox(height: 6),
+              _banner(c.notice!, p, error: false),
+            ],
+          ];
+          return Scaffold(
+            backgroundColor: const Color(0xFF0B0714),
+            body: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[Color(0xFF0B0714), Color(0xFF160B2A)],
                 ),
-                if (c.loading)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: LinearProgressIndicator(minHeight: 2),
+              ),
+              child: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: Column(
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                          child: _proTopBar(p, l),
+                        ),
+                        if (c.loading)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6),
+                            child: LinearProgressIndicator(minHeight: 2),
+                          ),
+                        Expanded(
+                          flex: 5,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                            child: _proPreview(p, l),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: _subtitlePanel(p, l),
+                        ),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: RecapTimeline(controller: c),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                          child: _studioTools(p, l),
+                        ),
+                        Expanded(
+                          flex: 4,
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                            children: panel,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-                    children: <Widget>[
-                      _proPreview(p, l),
-                      const SizedBox(height: 6),
-                      _subtitlePanel(p, l),
-                      const SizedBox(height: 6),
-                      RecapTimeline(controller: c),
-                      const SizedBox(height: 6),
-                      ...panel,
-                    ],
-                  ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-                  child: _studioTools(p, l),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
+  }
+
+  List<Widget> _recapPanel(NaraPalette p, L10n l) {
+    return <Widget>[
+      _videoCard(p, l),
+      const SizedBox(height: 6),
+      _srtCard(p, l),
+      const SizedBox(height: 6),
+      _imageUploadCard(p, l),
+      const SizedBox(height: 6),
+      _audioUploadCard(p, l),
+      const SizedBox(height: 6),
+      _recapScriptCard(p, l),
+      const SizedBox(height: 6),
+      _translateCard(p, l),
+      const SizedBox(height: 6),
+      _promptGallery(p, l),
+      const SizedBox(height: 6),
+      _scenesCard(p, l),
+      const SizedBox(height: 6),
+      _voiceCard(p, l),
+    ];
+  }
+
+  void _selectTool(String tool) {
+    setState(() => _tool = tool);
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    final (String, String) meta = switch (tool) {
+      'motion' => ('Motion Editor', 'motion'),
+      'movie' => ('Movie Editing', 'movie'),
+      _ => ('Render', 'render'),
+    };
+    showNaraSheet<void>(
+      context,
+      tall: true,
+      builder: (BuildContext sheet) => ListView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        children: <Widget>[
+          NaraSheetHeader(title: meta.$1, svg: meta.$2),
+          ..._activePanel(p, l),
+        ],
+      ),
+    ).whenComplete(() {
+      if (mounted) setState(() => _tool = 'recap');
+    });
   }
 
   // ---------------------------------------------------------------------
@@ -735,12 +808,6 @@ class _RecapPageState extends State<RecapPage> {
             ],
           ),
         ),
-        IconButton(
-          onPressed: c.busy ? null : () => setState(() => _tool = 'render'),
-          tooltip: 'Export',
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.ios_share_rounded, size: 19, color: p.teal),
-        ),
       ],
     );
   }
@@ -763,13 +830,10 @@ class _RecapPageState extends State<RecapPage> {
       child: Stack(
         children: <Widget>[
           Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 300),
-              child: AspectRatio(
-                aspectRatio:
-                    c.effectiveResolution.width / c.effectiveResolution.height,
-                child: _preview(p, l),
-              ),
+            child: AspectRatio(
+              aspectRatio:
+                  c.effectiveResolution.width / c.effectiveResolution.height,
+              child: _preview(p, l),
             ),
           ),
           Positioned(
@@ -939,7 +1003,6 @@ class _RecapPageState extends State<RecapPage> {
     const List<(String, String, String)> tools = <(String, String, String)>[
       ('motion', 'motion', 'Motion'),
       ('movie', 'movie', 'Movie'),
-      ('recap', 'recap', 'Recap'),
       ('render', 'render', 'Render'),
     ];
     return NaraCard(
@@ -949,7 +1012,7 @@ class _RecapPageState extends State<RecapPage> {
           final bool on = _tool == tool.$1;
           return Expanded(
             child: InkWell(
-              onTap: () => setState(() => _tool = tool.$1),
+              onTap: () => _selectTool(tool.$1),
               borderRadius: BorderRadius.circular(12),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
@@ -1030,27 +1093,8 @@ class _RecapPageState extends State<RecapPage> {
         ];
       case 'render':
         return <Widget>[_renderCard(p, l)];
-      case 'recap':
       default:
-        return <Widget>[
-          _videoCard(p, l),
-          const SizedBox(height: 6),
-          _srtCard(p, l),
-          const SizedBox(height: 6),
-          _imageUploadCard(p, l),
-          const SizedBox(height: 6),
-          _audioUploadCard(p, l),
-          const SizedBox(height: 6),
-          _recapScriptCard(p, l),
-          const SizedBox(height: 6),
-          _translateCard(p, l),
-          const SizedBox(height: 6),
-          _promptGallery(p, l),
-          const SizedBox(height: 6),
-          _scenesCard(p, l),
-          const SizedBox(height: 6),
-          _voiceCard(p, l),
-        ];
+        return <Widget>[];
     }
   }
 
