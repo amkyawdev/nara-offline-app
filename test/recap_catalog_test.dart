@@ -31,7 +31,7 @@ void main() {
     expect(recapResolutions.length, 2);
   });
 
-  testWidgets('recap page renders the prompt gallery and effects', (
+  testWidgets('recap page renders the new editor sections', (
     WidgetTester tester,
   ) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -79,14 +79,17 @@ void main() {
     }
     expect(recap.loading, isFalse);
 
-    expect(find.text('Recap Time'), findsOneWidget);
+    expect(find.text('Live Box Player'), findsOneWidget);
+    expect(find.text('Subtitles Stream'), findsOneWidget);
+    expect(find.text('Upload template'), findsOneWidget);
 
-    final Finder movieTool = find.text('Movie');
-    await tester.ensureVisible(movieTool);
-    await tester.tap(movieTool);
+    await tester.tap(find.text('Upload'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Movie size & resolution'), findsOneWidget);
-    expect(find.text('Effects & Motion'), findsOneWidget);
+    expect(find.text('Movie'), findsOneWidget);
+    expect(find.text('SRT'), findsOneWidget);
+    expect(find.text('Audio'), findsWidgets);
+    expect(find.text('Voice'), findsOneWidget);
+    expect(find.text('Image'), findsOneWidget);
     recap.dispose();
     studio.dispose();
   });

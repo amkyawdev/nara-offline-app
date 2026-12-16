@@ -101,6 +101,7 @@ class RecapRenderer(private val context: Context) {
         val sourceWidth: Int = 0,
         val sourceHeight: Int = 0,
         val sourceHasAudio: Boolean = true,
+        val muteOriginal: Boolean = false,
         val subtitleAnimation: String = "fade",
         val subtitleX: Float = -1f,
         val subtitleY: Float = -1f,
@@ -156,7 +157,9 @@ class RecapRenderer(private val context: Context) {
             EditedMediaItem.Builder(mediaItem)
                 .setFrameRate(30)
                 .setRemoveAudio(
-                    request.narrationPath != null || request.musicPath != null,
+                    request.narrationPath != null ||
+                        request.musicPath != null ||
+                        request.muteOriginal,
                 )
                 .setEffects(
                     Effects(
@@ -177,7 +180,10 @@ class RecapRenderer(private val context: Context) {
         }
         val sequences = mutableListOf<EditedMediaItemSequence>()
         sequences.add(
-            if (request.narrationPath != null || !request.sourceHasAudio) {
+            if (request.narrationPath != null ||
+                !request.sourceHasAudio ||
+                request.muteOriginal
+            ) {
                 EditedMediaItemSequence.withVideoFrom(videoItems)
             } else {
                 EditedMediaItemSequence.withAudioAndVideoFrom(videoItems)

@@ -866,6 +866,7 @@ class NaraEngine(private val context: Context) :
             sourceWidth = (args["sourceWidth"] as? Number)?.toInt() ?: 0,
             sourceHeight = (args["sourceHeight"] as? Number)?.toInt() ?: 0,
             sourceHasAudio = args["sourceHasAudio"] as? Boolean ?: true,
+            muteOriginal = args["muteOriginal"] as? Boolean ?: false,
             subtitleAnimation = args["subtitleAnimation"] as? String ?: "fade",
             subtitleX = (args["subtitleX"] as? Number)?.toFloat() ?: -1f,
             subtitleY = (args["subtitleY"] as? Number)?.toFloat() ?: -1f,

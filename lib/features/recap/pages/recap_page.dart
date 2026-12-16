@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audio_waveforms/audio_waveforms.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
+import 'package:record/record.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/ui.dart';
@@ -63,12 +64,13 @@ class _RecapPageState extends State<RecapPage> {
   bool _promptsOpen = false;
   bool _effectsOpen = false;
   bool _subtitleOpen = false;
-  String _tool = 'motion';
+  String _tool = 'recap';
   final GlobalKey<OverlayToolsPanelState> _overlayKey =
       GlobalKey<OverlayToolsPanelState>();
   final GlobalKey<RecapLivePreviewState> _previewKey =
       GlobalKey<RecapLivePreviewState>();
   final PlayerController _wavePlayer = PlayerController();
+  AudioRecorder? _recorder;
 
   RecapController get c => widget.controller;
 
@@ -101,6 +103,7 @@ class _RecapPageState extends State<RecapPage> {
     _titleFocus.dispose();
     _watermarkFocus.dispose();
     _wavePlayer.dispose();
+    _recorder?.dispose();
     super.dispose();
   }
 
@@ -169,132 +172,837 @@ class _RecapPageState extends State<RecapPage> {
       if (widget.embedded) return _editorBody(context);
       return _editorScaffold(context);
     }
-    return Theme(
-      data: buildNaraDarkTheme(),
-      child: Builder(
-        builder: (BuildContext darkContext) {
-          final NaraPalette p = darkContext.palette;
-          final L10n l = darkContext.l10n;
-          final List<Widget> panel = <Widget>[
-            ..._recapPanel(p, l),
-            if (c.error != null) ...<Widget>[
-              const SizedBox(height: 6),
-              _banner(c.error!, p, error: true),
-            ],
-            if (c.notice != null) ...<Widget>[
-              const SizedBox(height: 6),
-              _banner(c.notice!, p, error: false),
-            ],
-          ];
-          return Scaffold(
-            backgroundColor: const Color(0xFF0B0714),
-            body: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[Color(0xFF0B0714), Color(0xFF160B2A)],
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Scaffold(
+      backgroundColor: p.cream,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                  child: _recapTopBar(p, l),
                 ),
-              ),
-              child: SafeArea(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 900),
-                    child: Column(
-                      children: <Widget>[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                          child: _proTopBar(p, l),
-                        ),
-                        if (c.loading)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 6),
-                            child: LinearProgressIndicator(minHeight: 2),
-                          ),
-                        Expanded(
-                          flex: 5,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                            child: _proPreview(p, l),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: _subtitlePanel(p, l),
-                        ),
-                        const SizedBox(height: 6),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: RecapTimeline(controller: c),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-                          child: _studioTools(p, l),
-                        ),
-                        Expanded(
-                          flex: 4,
-                          child: ListView(
-                            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                            children: panel,
-                          ),
-                        ),
-                      ],
-                    ),
+                if (c.loading)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 16),
+                    children: <Widget>[
+                      _liveBox(p, l),
+                      const SizedBox(height: 6),
+                      _subtitleStreamBox(p, l),
+                      const SizedBox(height: 6),
+                      _timelineBox(p, l),
+                      const SizedBox(height: 6),
+                      _toolButtons(p, l),
+                      const SizedBox(height: 6),
+                      _renderSystem(p, l),
+                    ],
                   ),
                 ),
-              ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 
-  List<Widget> _recapPanel(NaraPalette p, L10n l) {
-    return <Widget>[
-      _videoCard(p, l),
-      const SizedBox(height: 6),
-      _srtCard(p, l),
-      const SizedBox(height: 6),
-      _imageUploadCard(p, l),
-      const SizedBox(height: 6),
-      _audioUploadCard(p, l),
-      const SizedBox(height: 6),
-      _recapScriptCard(p, l),
-      const SizedBox(height: 6),
-      _translateCard(p, l),
-      const SizedBox(height: 6),
-      _promptGallery(p, l),
-      const SizedBox(height: 6),
-      _scenesCard(p, l),
-      const SizedBox(height: 6),
-      _voiceCard(p, l),
-    ];
+  Widget _recapTopBar(NaraPalette p, L10n l) {
+    return Row(
+      children: <Widget>[
+        NaraSvgBadge(svg: 'recap', size: 34),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Recap Studio',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
+                ),
+              ),
+              Text(
+                c.videoName ?? 'Offline editor',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 9.5,
+                  color: p.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _modeChip(p, 'offline', 'Offline'),
+        const SizedBox(width: 4),
+        _modeChip(p, 'online', 'Online'),
+        IconButton(
+          onPressed: c.busy ? null : () => c.toggleEffect('scene_transitions'),
+          tooltip: 'Wiper',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            Icons.swipe_rounded,
+            size: 19,
+            color: c.selectedEffectIds.contains('scene_transitions')
+                ? p.teal
+                : p.muted,
+          ),
+        ),
+        IconButton(
+          onPressed: c.busy ? null : c.translateCues,
+          tooltip: 'Translate',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.translate_rounded, size: 19, color: p.teal),
+        ),
+      ],
+    );
   }
 
-  void _selectTool(String tool) {
-    setState(() => _tool = tool);
-    final NaraPalette p = context.palette;
-    final L10n l = context.l10n;
-    final (String, String) meta = switch (tool) {
-      'motion' => ('Motion Editor', 'motion'),
-      'movie' => ('Movie Editing', 'movie'),
-      _ => ('Render', 'render'),
-    };
+  Widget _modeChip(NaraPalette p, String mode, String label) {
+    final bool on = c.systemMode == mode;
+    return InkWell(
+      onTap: c.busy ? null : () => c.setSystemMode(mode),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        decoration: BoxDecoration(
+          color: on ? p.teal : p.cream,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: on ? p.teal : p.ink.withValues(alpha: 0.08),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 8.5,
+            fontWeight: FontWeight.w700,
+            color: on ? p.onTeal : p.muted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _liveBox(NaraPalette p, L10n l) {
+    return NaraCard(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              NaraSvg('play', size: 16, color: p.teal),
+              const SizedBox(width: 6),
+              Text(
+                'Live Box Player',
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
+                ),
+              ),
+              const Spacer(),
+              Text('Touch', style: TextStyle(fontSize: 9.5, color: p.muted)),
+              Switch(
+                value: c.motionTouchMode,
+                onChanged: c.busy ? null : c.setMotionTouchMode,
+                activeTrackColor: p.teal,
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: double.infinity,
+              height: 320,
+              color: const Color(0xFF0B0714),
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: c.effectiveResolution.width /
+                      c.effectiveResolution.height,
+                  child: _preview(p, l),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Drag / pinch / rotate on the preview to edit',
+            style: TextStyle(fontSize: 9, color: p.muted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _subtitleStreamBox(NaraPalette p, L10n l) {
+    return NaraCard(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              NaraSvg('subtitle', size: 16, color: p.teal),
+              const SizedBox(width: 6),
+              Text(
+                'Subtitles Stream',
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${c.cues.length} cues',
+                style: TextStyle(fontSize: 9.5, color: p.muted),
+              ),
+              IconButton(
+                onPressed: c.busy ? null : () => _openWritingDialog(p, l),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                icon: Icon(
+                  Icons.open_in_full_rounded,
+                  size: 15,
+                  color: p.muted,
+                ),
+              ),
+            ],
+          ),
+          if (c.cues.isEmpty)
+            Text(
+              l.noSrt,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 11,
+                color: p.muted,
+              ),
+            )
+          else
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: c.cues.length,
+                separatorBuilder: (BuildContext _, int __) =>
+                    const SizedBox(width: 4),
+                itemBuilder: (BuildContext context, int index) {
+                  final SrtCue cue = c.cues[index];
+                  final bool on = c.currentCueSelectedIndex == index;
+                  return InkWell(
+                    onTap:
+                        c.busy ? null : () => c.setCurrentPosition(cue.startMs),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      width: 108,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: on ? p.teal.withValues(alpha: 0.14) : p.cream,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: on ? p.teal : p.ink.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '${index + 1}',
+                            style: TextStyle(fontSize: 7.5, color: p.muted),
+                          ),
+                          Text(
+                            cue.text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                              fontSize: 9.5,
+                              color: p.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          const SizedBox(height: 6),
+          _cueEditor(p, l),
+        ],
+      ),
+    );
+  }
+
+  Widget _timelineBox(NaraPalette p, L10n l) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            NaraSvg('timeline', size: 16, color: p.teal),
+            const SizedBox(width: 6),
+            Text(
+              'Upload template',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: p.ink,
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: c.busy ? null : () => _openUploadSheet(p, l),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: const Size(0, 30),
+                textStyle: const TextStyle(fontSize: 9.5),
+              ),
+              icon: const Icon(Icons.upload_rounded, size: 14),
+              label: const Text('Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        RecapTimeline(controller: c),
+      ],
+    );
+  }
+
+  Widget _toolButtons(NaraPalette p, L10n l) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _toolCard(
+            p,
+            'upload',
+            'Upload',
+            'Movie · SRT · Audio\nVoice · Image',
+            () => _openUploadSheet(p, l),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _toolCard(
+            p,
+            'text',
+            'Text tools',
+            'Title · Subtitles\nAdd Text',
+            () => _openTextSheet(p, l),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _toolCard(
+            p,
+            'image',
+            'Image tools',
+            'Frame · Border\nShadow · Opacity',
+            () => _openImageSheet(p, l),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _toolCard(
+    NaraPalette p,
+    String svg,
+    String title,
+    String subtitle,
+    VoidCallback onTap,
+  ) {
+    return NaraCard(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      onTap: onTap,
+      child: Column(
+        children: <Widget>[
+          NaraSvgBadge(svg: svg, size: 34),
+          const SizedBox(height: 5),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: p.ink,
+            ),
+          ),
+          Text(
+            subtitle,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 7.5, height: 1.25, color: p.muted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openUploadSheet(NaraPalette p, L10n l) {
     showNaraSheet<void>(
       context,
-      tall: true,
       builder: (BuildContext sheet) => ListView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
         children: <Widget>[
-          NaraSheetHeader(title: meta.$1, svg: meta.$2),
-          ..._activePanel(p, l),
+          const NaraSheetHeader(
+            title: 'Upload',
+            subtitle: 'Movie · SRT · Audio · Voice · Image',
+            svg: 'upload',
+          ),
+          _uploadAction('Movie', 'movie', 'Import a video', () {
+            Navigator.of(sheet).pop();
+            c.pickVideo();
+          }),
+          _uploadAction('SRT', 'srt', 'Import subtitles', () {
+            Navigator.of(sheet).pop();
+            c.importSrt();
+          }),
+          _uploadAction('Audio', 'audio', 'Background music', () {
+            Navigator.of(sheet).pop();
+            _pickAudio();
+          }),
+          _uploadAction('Voice', 'voice', 'Record a voice clip', () {
+            Navigator.of(sheet).pop();
+            _recordVoice(p, l);
+          }),
+          _uploadAction('Image', 'image', 'Overlay image', () {
+            Navigator.of(sheet).pop();
+            _pickImage();
+          }),
         ],
       ),
-    ).whenComplete(() {
-      if (mounted) setState(() => _tool = 'recap');
-    });
+    );
+  }
+
+  Widget _uploadAction(
+    String title,
+    String svg,
+    String subtitle,
+    VoidCallback onTap,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: NaraSvgCard(
+        svg: svg,
+        title: title,
+        subtitle: subtitle,
+        dense: true,
+        onTap: onTap,
+      ),
+    );
+  }
+
+  Future<void> _pickImage() async {
+    final ImageEditorController? editor = widget.overlayEditor;
+    if (editor == null) return;
+    await editor.importImages(kind: OverlayKind.image);
+  }
+
+  void _recordVoice(NaraPalette p, L10n l) {
+    final AudioRecorder recorder = _recorder ??= AudioRecorder();
+    final ValueNotifier<bool> recording = ValueNotifier<bool>(false);
+    showNaraSheet<void>(
+      context,
+      builder: (BuildContext sheet) => ValueListenableBuilder<bool>(
+        valueListenable: recording,
+        builder: (BuildContext context, bool isRecording, Widget? _) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const NaraSheetHeader(
+                  title: 'Voice record',
+                  subtitle: 'Record a short voice clip',
+                  svg: 'voice',
+                ),
+                Text(
+                  isRecording ? 'Recording…' : 'Ready',
+                  style: TextStyle(fontSize: 11, color: p.muted),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      if (!isRecording) {
+                        if (!await recorder.hasPermission()) return;
+                        final String path =
+                            '${Directory.systemTemp.path}/nara-voice-'
+                            '${DateTime.now().millisecondsSinceEpoch}.wav';
+                        await recorder.start(
+                          const RecordConfig(encoder: AudioEncoder.wav),
+                          path: path,
+                        );
+                        recording.value = true;
+                      } else {
+                        final String? path = await recorder.stop();
+                        if (path != null) {
+                          c.setRecordedAudio(
+                            path: path,
+                            name: 'Recorded voice',
+                            size: File(path).lengthSync(),
+                          );
+                          if (sheet.mounted) Navigator.of(sheet).pop();
+                        }
+                      }
+                    },
+                    icon: Icon(
+                      isRecording ? Icons.stop_rounded : Icons.mic_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isRecording ? 'Stop & use' : 'Start recording',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ).whenComplete(recording.dispose);
+  }
+
+  void _openTextSheet(NaraPalette p, L10n l) {
+    showNaraSheet<void>(
+      context,
+      builder: (BuildContext sheet) => ListView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        children: <Widget>[
+          const NaraSheetHeader(
+            title: 'Text tools',
+            subtitle: 'Title · Subtitles · Add Text',
+            svg: 'text',
+          ),
+          _titleTextCard(p, l),
+          const SizedBox(height: 6),
+          _cueEditor(p, l),
+          const SizedBox(height: 6),
+          ..._subtitleControls(p, l),
+          const SizedBox(height: 6),
+          Text(
+            'Fonts',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: p.muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _fontPicker(p),
+          const SizedBox(height: 6),
+          Text(
+            'Size',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: p.muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _sizeCards(p, l),
+          const SizedBox(height: 6),
+          Text('Text colour', style: TextStyle(fontSize: 10, color: p.muted)),
+          const SizedBox(height: 4),
+          _colourChips(
+            p: p,
+            l: l,
+            selected: c.textColor,
+            options: <int>[0xFFFFFFFF, 0xFFFFE066, 0xFF000000, 0xFFC4B5FD],
+            labels: <String>[
+              l.colourWhite,
+              l.colourYellow,
+              l.colourBlack,
+              l.colourPurple,
+            ],
+            onSelected: c.busy ? null : c.setTextColor,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Border / shadow',
+            style: TextStyle(fontSize: 10, color: p.muted),
+          ),
+          const SizedBox(height: 4),
+          _colourChips(
+            p: p,
+            l: l,
+            selected: c.outlineColor,
+            options: <int>[0xFF000000, 0xFFFFFFFF, 0xFF5B21B6, 0xFF7C3AED],
+            labels: <String>[
+              l.colourBlack,
+              l.colourWhite,
+              l.colourPurple,
+              l.colourPurple,
+            ],
+            onSelected: c.busy ? null : c.setOutlineColor,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Overlay opacity: '
+            '${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
+            style: TextStyle(fontSize: 10, color: p.muted),
+          ),
+          Slider(
+            value: c.backgroundOpacity,
+            min: 0,
+            max: 1,
+            divisions: 10,
+            onChanged: c.busy ? null : c.setBackgroundOpacity,
+          ),
+          if (widget.overlayEditor != null) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              'Add Text overlay',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: p.muted,
+              ),
+            ),
+            const SizedBox(height: 4),
+            OverlayToolsPanel(
+              key: _overlayKey,
+              controller: widget.overlayEditor!,
+              onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+              onTargetChanged: _setLayoutTarget,
+              layoutTarget: c.layoutTarget,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sizeCards(NaraPalette p, L10n l) {
+    const List<(double, String)> sizes = <(double, String)>[
+      (0.045, 'S'),
+      (0.060, 'M'),
+      (0.075, 'L'),
+    ];
+    return Row(
+      children: sizes.map(((double, String) size) {
+        final bool on = (c.subtitleSize - size.$1).abs() < 0.004;
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: InkWell(
+              onTap: c.busy ? null : () => c.setSubtitleSize(size.$1),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: on ? p.teal.withValues(alpha: 0.14) : p.cream,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: on ? p.teal : p.ink.withValues(alpha: 0.08),
+                  ),
+                ),
+                child: Text(
+                  size.$2,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: on ? p.teal : p.muted,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(growable: false),
+    );
+  }
+
+  void _openImageSheet(NaraPalette p, L10n l) {
+    final ImageEditorController? editor = widget.overlayEditor;
+    showNaraSheet<void>(
+      context,
+      builder: (BuildContext sheet) => ListView(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        children: <Widget>[
+          const NaraSheetHeader(
+            title: 'Image tools',
+            subtitle: 'Frame · Border · Shadow · Opacity',
+            svg: 'image',
+          ),
+          if (editor == null)
+            Text(
+              'Image editor မရနိုင်ပါ။',
+              style: TextStyle(fontSize: 11, color: p.muted),
+            )
+          else
+            OverlayToolsPanel(
+              key: _overlayKey,
+              controller: editor,
+              onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+              onTargetChanged: _setLayoutTarget,
+              layoutTarget: c.layoutTarget,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _renderSystem(NaraPalette p, L10n l) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const NaraSectionTitle(title: 'Render system'),
+        const SizedBox(height: 6),
+        NaraCard(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            children: <Widget>[
+              _toggleRow(
+                p,
+                'Songs on / off',
+                'မူရင်းအသံဖျောက်',
+                c.muteOriginal,
+                c.setMuteOriginal,
+              ),
+              Divider(height: 12, color: p.ink.withValues(alpha: 0.06)),
+              _toggleRow(
+                p,
+                'Nara on / off',
+                'Nara အသံ',
+                c.narrationEnabled,
+                c.setNarration,
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Scene auto',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: <int>[2, 3, 4, 5].map((int minutes) {
+                  final bool on = c.targetSeconds.round() == minutes * 60;
+                  return ChoiceChip(
+                    label: Text('$minutes min'),
+                    selected: on,
+                    onSelected: c.busy
+                        ? null
+                        : (bool _) => c.setTargetSeconds(
+                              (minutes * 60).toDouble(),
+                            ),
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: const TextStyle(fontSize: 10.5),
+                  );
+                }).toList(growable: false),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: c.detectingScenes ? null : c.detectScenes,
+                      icon: c.detectingScenes
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.grid_view_rounded, size: 16),
+                      label: Text(
+                        c.detectingScenes ? 'Detecting…' : 'Detect scenes',
+                        style: const TextStyle(fontSize: 10.5),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed:
+                          c.autoRunning || c.busy ? null : c.runAutoPipeline,
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                      label: const Text(
+                        'Auto script',
+                        style: TextStyle(fontSize: 10.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        _renderCard(p, l),
+      ],
+    );
+  }
+
+  Widget _toggleRow(
+    NaraPalette p,
+    String title,
+    String subtitle,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+              Text(subtitle, style: TextStyle(fontSize: 9, color: p.muted)),
+            ],
+          ),
+        ),
+        Switch(
+          value: value,
+          onChanged: c.busy ? null : onChanged,
+          activeTrackColor: p.teal,
+        ),
+      ],
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -775,145 +1483,6 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _proTopBar(NaraPalette p, L10n l) {
-    return Row(
-      children: <Widget>[
-        NaraSvgBadge(svg: 'recap', size: 34),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Recap Studio',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: p.ink,
-                ),
-              ),
-              Text(
-                c.videoName ?? 'Pro editor · 9:16',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 9.5,
-                  color: p.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _proPreview(NaraPalette p, L10n l) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: const Color(0xFF0B0714),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.ink.withValues(alpha: 0.10)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: 16,
-            offset: const Offset(0, 7),
-          ),
-        ],
-      ),
-      child: Stack(
-        children: <Widget>[
-          Center(
-            child: AspectRatio(
-              aspectRatio:
-                  c.effectiveResolution.width / c.effectiveResolution.height,
-              child: _preview(p, l),
-            ),
-          ),
-          Positioned(
-            top: 7,
-            left: 7,
-            child: _chip(
-              p,
-              '${c.effectiveResolution.label} · '
-              '${(c.subtitleSize * 100).toStringAsFixed(0)}%',
-            ),
-          ),
-          Positioned(
-            top: 7,
-            right: 7,
-            child: _chip(p, 'PREVIEW'),
-          ),
-          Positioned(
-            top: 9,
-            left: 9,
-            child: _cornerGuide(top: true, left: true),
-          ),
-          Positioned(
-            top: 9,
-            right: 9,
-            child: _cornerGuide(top: true, left: false),
-          ),
-          Positioned(
-            bottom: 9,
-            left: 9,
-            child: _cornerGuide(top: false, left: true),
-          ),
-          Positioned(
-            bottom: 9,
-            right: 9,
-            child: _cornerGuide(top: false, left: false),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _chip(NaraPalette p, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 8,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.3,
-          color: Colors.white,
-        ),
-      ),
-    );
-  }
-
-  Widget _cornerGuide({required bool top, required bool left}) {
-    final Color c = Colors.white.withValues(alpha: 0.38);
-    const double w = 1.3;
-    return IgnorePointer(
-      child: Container(
-        width: 13,
-        height: 13,
-        decoration: BoxDecoration(
-          border: Border(
-            top: top ? BorderSide(color: c, width: w) : BorderSide.none,
-            bottom: top ? BorderSide.none : BorderSide(color: c, width: w),
-            left: left ? BorderSide(color: c, width: w) : BorderSide.none,
-            right: left ? BorderSide.none : BorderSide(color: c, width: w),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _preview(NaraPalette p, L10n l) {
     final List<SrtCue> cues = c.cues;
     final String fallback = cues.isNotEmpty
@@ -999,59 +1568,6 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  Widget _studioTools(NaraPalette p, L10n l) {
-    const List<(String, String, String)> tools = <(String, String, String)>[
-      ('motion', 'motion', 'Motion'),
-      ('movie', 'movie', 'Movie'),
-      ('render', 'render', 'Render'),
-    ];
-    return NaraCard(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: Row(
-        children: tools.map(((String, String, String) tool) {
-          final bool on = _tool == tool.$1;
-          return Expanded(
-            child: InkWell(
-              onTap: () => _selectTool(tool.$1),
-              borderRadius: BorderRadius.circular(12),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: on ? p.teal : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    NaraSvg(
-                      tool.$2,
-                      size: 17,
-                      color: on ? p.onTeal : p.muted,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      tool.$3,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                        fontSize: 9,
-                        fontWeight:
-                            on ? FontWeight.w700 : FontWeight.w500,
-                        color: on ? p.onTeal : p.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(growable: false),
-      ),
-    );
-  }
-
   /// Chooses which element the live-view drag/pinch moves. Overlays use the
   /// exact same path as Title / Subtitles / Watermark.
   void _setLayoutTarget(String value) {
@@ -1069,33 +1585,6 @@ class _RecapPageState extends State<RecapPage> {
     // With no matching item the old selection must not stay active, otherwise
     // dragging "Logo" would silently move the text cover instead.
     editor.select(candidates.isEmpty ? null : candidates.last.id);
-  }
-
-  List<Widget> _activePanel(NaraPalette p, L10n l) {
-    switch (_tool) {
-      case 'motion':
-        return <Widget>[
-          _titleTextCard(p, l),
-          const SizedBox(height: 6),
-          _textStyleCard(p, l),
-          const SizedBox(height: 6),
-          _motionLibraryCard(p, l),
-          const SizedBox(height: 6),
-          _liveTouchCard(p, l),
-        ];
-      case 'movie':
-        return <Widget>[
-          _movieSettingsCard(p, l),
-          const SizedBox(height: 6),
-          _effectsCard(p, l),
-          const SizedBox(height: 6),
-          _scenesCard(p, l),
-        ];
-      case 'render':
-        return <Widget>[_renderCard(p, l)];
-      default:
-        return <Widget>[];
-    }
   }
 
   Widget _liveCard(NaraPalette p, L10n l, {bool showActions = true}) {

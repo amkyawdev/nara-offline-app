@@ -88,6 +88,7 @@ class RecapController extends ChangeNotifier {
   String title = '';
   String watermark = 'ZERO ONNX';
   bool narrationEnabled = true;
+  bool muteOriginal = false;
   String subtitlePosition = 'bottom';
   String subtitleAlign = 'center';
   double subtitleSize = 0.052;
@@ -1021,6 +1022,11 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setMuteOriginal(bool value) {
+    muteOriginal = value;
+    notifyListeners();
+  }
+
   void setNarration(bool value) {
     narrationEnabled = value;
     notifyListeners();
@@ -1059,6 +1065,22 @@ class RecapController extends ChangeNotifier {
 
   void setTextColor(int value) {
     textColor = value;
+    notifyListeners();
+  }
+
+  void setOutlineColor(int value) {
+    outlineColor = value;
+    notifyListeners();
+  }
+
+  void setRecordedAudio({
+    required String path,
+    required String name,
+    required int size,
+  }) {
+    audioPath = path;
+    audioName = name;
+    audioSize = size;
     notifyListeners();
   }
 
@@ -1869,6 +1891,7 @@ class RecapController extends ChangeNotifier {
       narrationMs: narrationMs,
       musicPath: audioPath,
       musicVolume: musicVolume,
+      muteOriginal: muteOriginal,
       fontAsset: font.asset,
       subtitlePosition: subtitlePosition,
       subtitleAlign: subtitleAlign,

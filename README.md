@@ -55,20 +55,18 @@ A new admin approval code issues a new license and resets the free allowance.
 - **Live API / admin bot:** private deployment — set your own
   `NARA_API_BASE` and bot token (see Configuration)
 
-### Pro editor layout (2.6.0)
-- Bottom navigation stays **Studio / Recap / Settings / About**; Voice Clone is
-  removed. The navigation turns dark while Recap is open.
-- Recap is a dark CapCut-style editor: a full-height preview canvas with
-  safe-area guides, a video/subtitle/audio timeline with playhead, a fixed
-  three-tool rail, and the Recap source panel below it.
-- Tool rail: **Motion**, **Movie**, **Render**. Each opens a 70%-scrim sheet.
-- The Recap panel (video, SRT, image, audio, AI script/translate/prompts,
-  scenes, voice) is always on the page, so there is no duplicate Recap tool.
-- Motion owns Title, Text styling, SVG animation cards, keyframes and live
-  touch; subtitles open from their own compact card.
-- Movie owns size, resolution, SVG effect cards and In/Out scene ranges.
-- TTS stays on the bottom navigation; Render owns export.
-- All dialogs use a 70% scrim and compact controls.
+### Recap editor (3.0.0)
+- **Live Box Player** with touch editing (drag / pinch / rotate).
+- **Subtitles Stream** with cue chips and a line-by-line cue editor.
+- **Upload template timeline** with video, subtitle and audio tracks.
+- **Upload** tool: movie, SRT, audio, voice recording and image.
+- **Text tools**: Title, Subtitles and Add Text; font cards, size cards,
+  colour, border/shadow and overlay opacity.
+- **Image tools**: frame cards, border/shadow and opacity.
+- **Online / Offline** switch, **Wiper** transition and **Translate** action.
+- **Render system**: Songs on/off (mute the original audio), Nara on/off,
+  Scene auto (2 / 3 / 4 / 5 minutes), Detect scenes and Auto script, then a
+  render button with the animated progress script.
 
 ### Overlay targets match Title/Watermark (2.2.9)
 - Choosing **Logo** or **Text cover** in the live-view target dropdown now uses

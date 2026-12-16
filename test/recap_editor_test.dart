@@ -15,7 +15,7 @@ import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('recap pro editor exposes timeline, three tools and the recap panel', (
+  testWidgets('recap editor exposes the new live box, subtitle stream and tools', (
     WidgetTester tester,
   ) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -70,18 +70,22 @@ void main() {
 
     expect(find.text('Recap Studio'), findsOneWidget);
     expect(find.byType(RecapTimeline), findsOneWidget);
-    expect(find.text('Timeline'), findsOneWidget);
-    for (final String tool in <String>['Motion', 'Movie', 'Render']) {
-      expect(find.text(tool), findsOneWidget);
-    }
+    expect(find.text('Live Box Player'), findsOneWidget);
+    expect(find.text('Subtitles Stream'), findsOneWidget);
+    expect(find.text('Upload template'), findsOneWidget);
+    expect(find.text('Upload'), findsOneWidget);
+    expect(find.text('Text tools'), findsOneWidget);
+    expect(find.text('Image tools'), findsOneWidget);
+    expect(find.text('Render system'), findsOneWidget);
+    expect(find.text('Songs on / off'), findsOneWidget);
+    expect(find.text('Nara on / off'), findsOneWidget);
+    expect(find.text('Scene auto'), findsOneWidget);
     expect(find.text('TTS'), findsNothing);
     expect(find.text('Recap'), findsNothing);
-    expect(find.text('Recap Time'), findsOneWidget);
 
-    await tester.tap(find.text('Movie'));
+    await tester.tap(find.text('Text tools'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Movie size & resolution'), findsOneWidget);
-    expect(find.text('Effects & Motion'), findsOneWidget);
+    expect(find.text('Title · Subtitles · Add Text'), findsOneWidget);
 
     recap.dispose();
     studio.dispose();
