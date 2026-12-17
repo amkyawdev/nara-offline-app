@@ -266,6 +266,9 @@ class L10n {
     'This text is longer than 200 characters. Clear it?',
   );
   String charCount(int count) => t('စာလုံး $count', '$count chars');
+  String get today => t('ယနေ့', 'Today');
+  String get yesterday => t('မနေ့က', 'Yesterday');
+  String get earlier => t('အစောပိုင်း', 'Earlier');
   String get advanced => t('အဆင့်မြင့်', 'Advanced');
   String get quotaRemainingLabel => t('ယနေ့ ကျန်', 'remaining today');
   String get quotaResetTomorrow => t('မနက်ဖန် ပြန်ပြည့်မည်', 'Resets tomorrow');

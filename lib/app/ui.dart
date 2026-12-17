@@ -177,6 +177,7 @@ class NaraCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(12),
     this.onTap,
     this.gradient,
+    this.radius = 18,
   });
 
   final Widget child;
@@ -184,15 +185,18 @@ class NaraCard extends StatelessWidget {
   final VoidCallback? onTap;
   final Gradient? gradient;
 
+  /// Corner radius; the design tokens will eventually own this default.
+  final double radius;
+
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final bool dark = Theme.of(context).brightness == Brightness.dark;
-    final BorderRadius radius = BorderRadius.circular(18);
+    final BorderRadius shape = BorderRadius.circular(radius);
     final BoxDecoration decoration = BoxDecoration(
       color: gradient == null ? p.card : null,
       gradient: gradient,
-      borderRadius: radius,
+      borderRadius: shape,
       border: Border.all(color: p.ink.withValues(alpha: 0.06)),
       boxShadow: <BoxShadow>[
         BoxShadow(
@@ -212,7 +216,7 @@ class NaraCard extends StatelessWidget {
     if (onTap == null) return body;
     return Material(
       color: Colors.transparent,
-      child: InkWell(onTap: onTap, borderRadius: radius, child: body),
+      child: InkWell(onTap: onTap, borderRadius: shape, child: body),
     );
   }
 }

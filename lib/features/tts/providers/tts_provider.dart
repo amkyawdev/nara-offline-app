@@ -11,6 +11,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/storage/voice_store.dart';
+import 'package:nara_tts/features/tts/models/history_entry.dart';
 import 'package:nara_tts/core/utils/srt_parser.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 import 'package:nara_tts/shared/models/voice_metadata.dart';
@@ -44,6 +45,11 @@ class StudioController extends ChangeNotifier {
   String text = '';
   double speed = 1.0;
 
+  /// Speed slider bounds shared by the Studio UI.
+  static const double minSpeed = 0.6;
+  static const double maxSpeed = 1.6;
+  static const int speedDivisions = 20;
+
   /// Treat each imported/typed line as its own sentence.
   bool splitLines = false;
   String? importedName;
@@ -68,7 +74,7 @@ class StudioController extends ChangeNotifier {
   int _lastProgressAt = 0;
   final Set<String> _verifiedVoices = <String>{};
 
-  final List<String> history = <String>[];
+  final List<HistoryEntry> history = <HistoryEntry>[];
 
   bool get hasVoice => voice != null && metadata != null;
 
@@ -98,10 +104,12 @@ class StudioController extends ChangeNotifier {
     final String dir = await store.directoryFor(target);
     final File file = File('$dir/voice.json');
     if (!await file.exists()) return const <PlannedChunk>[];
-    final NaraVoiceMetadata parsed =
-        NaraVoiceMetadata.fromJsonString(await file.readAsString());
+    final NaraVoiceMetadata parsed = NaraVoiceMetadata.fromJsonString(
+      await file.readAsString(),
+    );
     return NaraTextPlanner(metadata: parsed, frontend: frontend).plan(text);
   }
+
   bool get busy => speaking || preparing || rendering;
   bool get canSpeak => hasVoice && text.trim().isNotEmpty && !busy;
 
@@ -123,12 +131,15 @@ class StudioController extends ChangeNotifier {
   Future<void> initialise() async {
     try {
       _subscription ??= engine.events.listen(_onEngineEvent);
-      final String lexicon =
-          await rootBundle.loadString('assets/data/lexicon_exceptions.tsv');
-      final String mined =
-          await rootBundle.loadString('assets/data/mined_rules.tsv');
-      final String cmudict =
-          await rootBundle.loadString('assets/data/english_cmudict.tsv');
+      final String lexicon = await rootBundle.loadString(
+        'assets/data/lexicon_exceptions.tsv',
+      );
+      final String mined = await rootBundle.loadString(
+        'assets/data/mined_rules.tsv',
+      );
+      final String cmudict = await rootBundle.loadString(
+        'assets/data/english_cmudict.tsv',
+      );
       _frontend = NaraFrontend(
         lexiconTsv: lexicon,
         minedTsv: mined,
@@ -220,12 +231,14 @@ class StudioController extends ChangeNotifier {
         for (final SrtCue cue in srtCues) {
           final List<PlannedChunk> chunks = _planner!.plan(cue.text);
           if (chunks.isEmpty) continue;
-          next.add(PlannedSrtCue(
-            startMs: cue.startMs,
-            endMs: cue.endMs,
-            text: cue.text,
-            chunks: chunks,
-          ));
+          next.add(
+            PlannedSrtCue(
+              startMs: cue.startMs,
+              endMs: cue.endMs,
+              text: cue.text,
+              chunks: chunks,
+            ),
+          );
           flat.addAll(chunks);
         }
         srtPlanned = next;
@@ -266,11 +279,14 @@ class StudioController extends ChangeNotifier {
 
   String _preparedText() {
     if (!splitLines) return text;
-    return text.split('\n').map((String line) {
-      final String trimmed = line.trim();
-      if (trimmed.isEmpty) return '';
-      return _ensureSentenceEnd(trimmed);
-    }).join('\n');
+    return text
+        .split('\n')
+        .map((String line) {
+          final String trimmed = line.trim();
+          if (trimmed.isEmpty) return '';
+          return _ensureSentenceEnd(trimmed);
+        })
+        .join('\n');
   }
 
   String _ensureSentenceEnd(String value) {
@@ -329,13 +345,15 @@ class StudioController extends ChangeNotifier {
         if (!valid) {
           await store.delete(next);
           installed = await store.installed();
-          notice = '${next.name} အသံဖိုင် မမှန်ပါ။ ဖျက်ပြီး ပြန် download လုပ်ပါ။';
+          notice =
+              '${next.name} အသံဖိုင် မမှန်ပါ။ ဖျက်ပြီး ပြန် download လုပ်ပါ။';
           return;
         }
         _verifiedVoices.add(next.id);
       }
-      final NaraVoiceMetadata parsed =
-          NaraVoiceMetadata.fromJsonString(await metadataFile.readAsString());
+      final NaraVoiceMetadata parsed = NaraVoiceMetadata.fromJsonString(
+        await metadataFile.readAsString(),
+      );
       await engine.loadVoice(dir);
       metadata = parsed;
       voice = next;
@@ -374,10 +392,14 @@ class StudioController extends ChangeNotifier {
       notifyListeners();
       try {
         await engine.speakTimeline(timeline);
-        final String historyText =
-            srtPlanned.map((PlannedSrtCue cue) => cue.text).join(' ');
-        if (!history.contains(historyText)) {
-          history.insert(0, historyText);
+        final String historyText = srtPlanned
+            .map((PlannedSrtCue cue) => cue.text)
+            .join(' ');
+        if (!history.any((HistoryEntry e) => e.text == historyText)) {
+          history.insert(
+            0,
+            HistoryEntry(text: historyText, at: DateTime.now()),
+          );
           if (history.length > 8) history.removeLast();
         }
       } on Object catch (exception) {
@@ -388,10 +410,10 @@ class StudioController extends ChangeNotifier {
       return;
     }
     final List<EncodedChunk> chunks = planned
-        .map((PlannedChunk chunk) => EncodedChunk(
-              tokens: chunk.tokens,
-              styleIndex: chunk.styleIndex,
-            ))
+        .map(
+          (PlannedChunk chunk) =>
+              EncodedChunk(tokens: chunk.tokens, styleIndex: chunk.styleIndex),
+        )
         .toList();
     if (chunks.isEmpty) {
       notice = 'ဖတ်ပြရန် စာသား မတွေ့ပါ';
@@ -404,8 +426,8 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
     try {
       await engine.speak(chunks, speed: speed);
-      if (!history.contains(text.trim())) {
-        history.insert(0, text.trim());
+      if (!history.any((HistoryEntry e) => e.text == text.trim())) {
+        history.insert(0, HistoryEntry(text: text.trim(), at: DateTime.now()));
         if (history.length > 8) history.removeLast();
       }
     } on Object catch (exception) {
@@ -416,15 +438,19 @@ class StudioController extends ChangeNotifier {
   }
 
   List<TimelineCue> _timelineCues() => srtPlanned
-      .map((PlannedSrtCue cue) => TimelineCue(
-            startMs: cue.startMs,
-            chunks: cue.chunks
-                .map((PlannedChunk chunk) => EncodedChunk(
-                      tokens: chunk.tokens,
-                      styleIndex: chunk.styleIndex,
-                    ))
-                .toList(),
-          ))
+      .map(
+        (PlannedSrtCue cue) => TimelineCue(
+          startMs: cue.startMs,
+          chunks: cue.chunks
+              .map(
+                (PlannedChunk chunk) => EncodedChunk(
+                  tokens: chunk.tokens,
+                  styleIndex: chunk.styleIndex,
+                ),
+              )
+              .toList(),
+        ),
+      )
       .toList();
 
   Future<void> stop() async {
@@ -445,14 +471,17 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
     try {
       final List<EncodedChunk> chunks = planned
-          .map((PlannedChunk chunk) => EncodedChunk(
-                tokens: chunk.tokens,
-                styleIndex: chunk.styleIndex,
-              ))
+          .map(
+            (PlannedChunk chunk) => EncodedChunk(
+              tokens: chunk.tokens,
+              styleIndex: chunk.styleIndex,
+            ),
+          )
           .toList();
       final String dir = await engine.filesDir();
       final DateTime now = DateTime.now();
-      final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
+      final String stamp =
+          '${now.year}${_two(now.month)}${_two(now.day)}'
           '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
       final String voiceSlug = _slug(voice?.name ?? 'voice');
       final String voiceLabel = voice?.name ?? '—';
@@ -474,7 +503,8 @@ class StudioController extends ChangeNotifier {
         publicPath = '${result.path} (Downloads သိမ်းမရ - $exception)';
       }
       lastPublicPath = publicPath;
-      notice = 'WAV ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
+      notice =
+          'WAV ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
           '(${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
       await engine.shareFile(result.path);
     } on Object catch (exception) {
@@ -493,14 +523,17 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
     try {
       final List<EncodedChunk> chunks = planned
-          .map((PlannedChunk chunk) => EncodedChunk(
-                tokens: chunk.tokens,
-                styleIndex: chunk.styleIndex,
-              ))
+          .map(
+            (PlannedChunk chunk) => EncodedChunk(
+              tokens: chunk.tokens,
+              styleIndex: chunk.styleIndex,
+            ),
+          )
           .toList();
       final String dir = await engine.filesDir();
       final DateTime now = DateTime.now();
-      final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
+      final String stamp =
+          '${now.year}${_two(now.month)}${_two(now.day)}'
           '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
       final String voiceSlug = _slug(voice?.name ?? 'voice');
       final String voiceLabel = voice?.name ?? '—';
@@ -522,7 +555,8 @@ class StudioController extends ChangeNotifier {
         publicPath = '${result.path} (Downloads သိမ်းမရ - $exception)';
       }
       lastPublicPath = publicPath;
-      notice = 'MP3 (128 kbps) ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
+      notice =
+          'MP3 (128 kbps) ဖိုင် သိမ်းပြီး ($voiceLabel) — $publicPath '
           '(${result.seconds.toStringAsFixed(1)} စက္ကန့်)';
       await engine.shareFile(result.path);
     } on Object catch (exception) {
@@ -542,7 +576,8 @@ class StudioController extends ChangeNotifier {
     try {
       final String dir = await engine.filesDir();
       final DateTime now = DateTime.now();
-      final String stamp = '${now.year}${_two(now.month)}${_two(now.day)}'
+      final String stamp =
+          '${now.year}${_two(now.month)}${_two(now.day)}'
           '-${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
       final String voiceSlug = _slug(voice?.name ?? 'voice');
       final String voiceLabel = voice?.name ?? '—';
@@ -555,10 +590,12 @@ class StudioController extends ChangeNotifier {
         );
       } else {
         final List<EncodedChunk> chunks = planned
-            .map((PlannedChunk chunk) => EncodedChunk(
-                  tokens: chunk.tokens,
-                  styleIndex: chunk.styleIndex,
-                ))
+            .map(
+              (PlannedChunk chunk) => EncodedChunk(
+                tokens: chunk.tokens,
+                styleIndex: chunk.styleIndex,
+              ),
+            )
             .toList();
         result = await engine.renderBoth(
           chunks: chunks,
@@ -596,7 +633,7 @@ class StudioController extends ChangeNotifier {
       lastPublicPath = 'WAV: $wavPublic\nMP3: $mp3Public';
       notice = saveError == null
           ? 'WAV + MP3 သိမ်းပြီး ($voiceLabel) — '
-              '${result.seconds.toStringAsFixed(1)} စက္ကန့်'
+                '${result.seconds.toStringAsFixed(1)} စက္ကန့်'
           : 'Downloads သိမ်းမရပါ - $saveError · Share sheet ဖွင့်ထားသည်';
     } on Object catch (exception) {
       notice = 'WAV + MP3 သိမ်း၍ မရပါ - $exception';
@@ -619,18 +656,22 @@ class StudioController extends ChangeNotifier {
       final List<String> saved = <String>[];
       if (wav != null) {
         final bool isWav = wav.toLowerCase().endsWith('.wav');
-        saved.add(await engine.saveToDownloads(
-          path: wav,
-          displayName: wav.split('/').last,
-          mimeType: isWav ? 'audio/wav' : 'audio/mpeg',
-        ));
+        saved.add(
+          await engine.saveToDownloads(
+            path: wav,
+            displayName: wav.split('/').last,
+            mimeType: isWav ? 'audio/wav' : 'audio/mpeg',
+          ),
+        );
       }
       if (mp3 != null) {
-        saved.add(await engine.saveToDownloads(
-          path: mp3,
-          displayName: mp3.split('/').last,
-          mimeType: 'audio/mpeg',
-        ));
+        saved.add(
+          await engine.saveToDownloads(
+            path: mp3,
+            displayName: mp3.split('/').last,
+            mimeType: 'audio/mpeg',
+          ),
+        );
       }
       lastPublicPath = saved.join('\n');
       notice = 'ဖိုင်များ Downloads သို့ သိမ်းပြီး';
@@ -751,7 +792,10 @@ class StudioController extends ChangeNotifier {
   String _two(int value) => value.toString().padLeft(2, '0');
 
   String _slug(String value) {
-    final String slug = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+    final String slug = value.toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9]+'),
+      '-',
+    );
     return slug.replaceAll(RegExp(r'^-+|-+$'), '');
   }
 
