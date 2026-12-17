@@ -214,6 +214,8 @@ class L10n {
   String get registerNow => t('အခု မှတ်ပုံတင်မည်', 'Register now');
   String get refresh => t('ပြန်စစ်မည်', 'Refresh');
   String get subscription => t('Subscription', 'Subscription');
+  String get expiryEndingSoon =>
+      t('သက်တမ်း ကုန်ဆုံးခါနီး', 'Expiry ending soon');
   String get deviceLockedTitle =>
       t('ဤစက်တွင် အသုံးပြုပြီးဖြစ်သည်', 'This device is already activated');
   String get deviceLockedBody => t(

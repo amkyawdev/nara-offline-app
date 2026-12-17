@@ -1,4 +1,19 @@
 /// Splash → registration gate → studio.
+///
+/// Auth state table (one screen per state):
+///
+/// | Controller state                    | Screen                  |
+/// | ----------------------------------- | ----------------------- |
+/// | `ActivationStage.checking`          | `_CheckingScreen`       |
+/// | `ActivationStage.inactive`          | `_SignedOutScreen`      |
+/// | `ActivationStage.awaitingCode`      | `_CodePendingScreen`    |
+/// | `ActivationStage.active`            | `_ActiveScreen`         |
+/// | device locked (activation locked)   | `_LockNotice` in register |
+/// | update required                     | `AppUpdateGate` wraps every screen |
+/// | expiry warning                      | one-shot dialog, not a state |
+///
+/// `AppUpdateGate` sits above all of them, so a forced update hides every
+/// state until the installed version is new enough.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -45,10 +60,8 @@ class _AuthGateState extends State<AuthGate> {
           barrierColor: Colors.black.withValues(alpha: 0.70),
           builder: (BuildContext context) => AlertDialog(
             title: Text(
-              'သက်တမ်း ကုန်ဆုံးခါနီး',
-              style: TextStyle(
-                fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              ),
+              l.expiryEndingSoon,
+              style: TextStyle(fontFamily: l.isMyanmar ? kMyanmarFont : null),
             ),
             content: Text(
               '$warning\n\n${l.contactAdminForMore}',
@@ -86,58 +99,117 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    final Widget content;
-    switch (_controller.stage) {
-      case ActivationStage.checking:
-        content = const _Splash();
-      case ActivationStage.active:
-        content = MainShell(activation: _controller);
-      case ActivationStage.inactive:
-      case ActivationStage.awaitingCode:
-        content = GetStartedPage(controller: _controller);
-    }
+    final Widget content = switch (_controller.stage) {
+      ActivationStage.checking => const _CheckingScreen(),
+      ActivationStage.inactive => _SignedOutScreen(controller: _controller),
+      ActivationStage.awaitingCode => _CodePendingScreen(
+        controller: _controller,
+      ),
+      ActivationStage.active => _ActiveScreen(controller: _controller),
+    };
     return AppUpdateGate(activation: _controller, child: content);
   }
 }
 
-class _Splash extends StatelessWidget {
-  const _Splash();
+class _CheckingScreen extends StatelessWidget {
+  const _CheckingScreen();
 
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
-    final l = context.l10n;
+    final L10n l = context.l10n;
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Image.asset(
-                'assets/branding/favicon.png',
-                width: 64,
-                height: 64,
-                fit: BoxFit.cover,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.asset(
+                      'assets/branding/favicon.png',
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    l.appName,
+                    style: kBurmeseTitle.copyWith(
+                      color: p.teal,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  // Skeleton for the account card while the check runs.
+                  const _SkeletonBlock(height: 96),
+                  const SizedBox(height: 12),
+                  const _SkeletonBlock(height: 16, width: 160),
+                  const SizedBox(height: 20),
+                  Text(
+                    l.openingEngine,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: p.muted),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              l.appName,
-              style: kBurmeseTitle.copyWith(color: p.teal, fontSize: 24),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.4,
-                color: p.gold,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _SkeletonBlock extends StatelessWidget {
+  const _SkeletonBlock({required this.height, this.width});
+
+  final double height;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Container(
+      width: width ?? double.infinity,
+      height: height,
+      decoration: BoxDecoration(
+        color: p.ink.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(16),
+      ),
+    );
+  }
+}
+
+class _SignedOutScreen extends StatelessWidget {
+  const _SignedOutScreen({required this.controller});
+
+  final ActivationController controller;
+
+  @override
+  Widget build(BuildContext context) => GetStartedPage(controller: controller);
+}
+
+class _CodePendingScreen extends StatelessWidget {
+  const _CodePendingScreen({required this.controller});
+
+  final ActivationController controller;
+
+  @override
+  Widget build(BuildContext context) => GetStartedPage(controller: controller);
+}
+
+class _ActiveScreen extends StatelessWidget {
+  const _ActiveScreen({required this.controller});
+
+  final ActivationController controller;
+
+  @override
+  Widget build(BuildContext context) => MainShell(activation: controller);
 }
