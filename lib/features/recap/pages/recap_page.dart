@@ -799,6 +799,17 @@ class _RecapPageState extends State<RecapPage> {
               divisions: 10,
               onChanged: c.busy ? null : c.setBackgroundOpacity,
             ),
+            Text(
+              l.textTransitions,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: p.muted,
+              ),
+            ),
+            const SizedBox(height: 4),
+            _transitionCards(p, l),
+            const SizedBox(height: 6),
             if (widget.overlayEditor != null) ...<Widget>[
               const SizedBox(height: 6),
               Text(

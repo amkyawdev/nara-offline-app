@@ -613,7 +613,8 @@ Future<T?> showNaraSheet<T>(
           bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
         ),
         decoration: BoxDecoration(
-          color: p.card,
+          // Translucent sheet so the editor stays visible behind the tools.
+          color: p.card.withValues(alpha: 0.70),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border.all(color: p.ink.withValues(alpha: 0.08)),
         ),
