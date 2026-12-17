@@ -52,39 +52,44 @@ class MotionLibrary {
   final List<MotionLibraryCategory> categories;
 
   static Future<MotionLibrary> load() async {
-    final String raw =
-        await rootBundle.loadString('assets/data/motion_presets.json');
+    final String raw = await rootBundle.loadString(
+      'assets/data/motion_presets.json',
+    );
     final Map<String, dynamic> json = jsonDecode(raw) as Map<String, dynamic>;
-    final List<MotionLibraryCategory> categories =
-        (json['categories'] as List<dynamic>? ?? const <dynamic>[])
-            .whereType<Map<String, dynamic>>()
-            .map((Map<String, dynamic> category) {
-      final List<MotionLibraryGroup> groups =
-          (category['groups'] as List<dynamic>? ?? const <dynamic>[])
-              .whereType<Map<String, dynamic>>()
-              .map((Map<String, dynamic> group) {
-        final List<MotionLibraryItem> items =
-            (group['items'] as List<dynamic>? ?? const <dynamic>[])
-                .whereType<Map<String, dynamic>>()
-                .map((Map<String, dynamic> item) => MotionLibraryItem(
-                      id: '${item['id'] ?? ''}',
-                      label: '${item['label'] ?? ''}',
-                      kind: '${item['kind'] ?? 'fx'}',
-                      render: '${item['render'] ?? item['id'] ?? ''}',
-                      size: (item['size'] as num?)?.toDouble(),
-                    ))
-                .toList(growable: false);
-        return MotionLibraryGroup(
-          title: '${group['title'] ?? ''}',
-          items: items,
-        );
-      }).toList(growable: false);
-      return MotionLibraryCategory(
-        id: '${category['id'] ?? ''}',
-        title: '${category['title'] ?? ''}',
-        groups: groups,
-      );
-    }).toList(growable: false);
+    final List<MotionLibraryCategory>
+    categories = (json['categories'] as List<dynamic>? ?? const <dynamic>[])
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> category) {
+          final List<MotionLibraryGroup> groups =
+              (category['groups'] as List<dynamic>? ?? const <dynamic>[])
+                  .whereType<Map<String, dynamic>>()
+                  .map((Map<String, dynamic> group) {
+                    final List<MotionLibraryItem> items =
+                        (group['items'] as List<dynamic>? ?? const <dynamic>[])
+                            .whereType<Map<String, dynamic>>()
+                            .map(
+                              (Map<String, dynamic> item) => MotionLibraryItem(
+                                id: '${item['id'] ?? ''}',
+                                label: '${item['label'] ?? ''}',
+                                kind: '${item['kind'] ?? 'fx'}',
+                                render: '${item['render'] ?? item['id'] ?? ''}',
+                                size: (item['size'] as num?)?.toDouble(),
+                              ),
+                            )
+                            .toList(growable: false);
+                    return MotionLibraryGroup(
+                      title: '${group['title'] ?? ''}',
+                      items: items,
+                    );
+                  })
+                  .toList(growable: false);
+          return MotionLibraryCategory(
+            id: '${category['id'] ?? ''}',
+            title: '${category['title'] ?? ''}',
+            groups: groups,
+          );
+        })
+        .toList(growable: false);
     return MotionLibrary(categories);
   }
 }
@@ -122,26 +127,26 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
   }
 
   String _categorySvg(String id) => switch (id) {
-        'text' => 'text',
-        'cinema' => 'effects',
-        'camera' => 'camera',
-        'particles' => 'ai',
-        _ => 'motion',
-      };
+    'text' => 'text',
+    'cinema' => 'effects',
+    'camera' => 'camera',
+    'particles' => 'ai',
+    _ => 'motion',
+  };
 
   String _itemSvg(MotionLibraryItem item) => switch (item.kind) {
-        'text' => 'text',
-        'style' => 'style',
-        'camera' => 'camera',
-        'keyframe' => 'timeline',
-        _ => switch (item.render) {
-            'film_look' || 'scene_transitions' => 'movie',
-            'light_effects' || 'particle_effects' => 'ai',
-            'video_overlay' => 'image',
-            'day_dial' || 'grade_slider' || 'cinematic_colours' => 'style',
-            _ => 'effects',
-          },
-      };
+    'text' => 'text',
+    'style' => 'style',
+    'camera' => 'camera',
+    'keyframe' => 'timeline',
+    _ => switch (item.render) {
+      'film_look' || 'scene_transitions' => 'movie',
+      'light_effects' || 'particle_effects' => 'ai',
+      'video_overlay' => 'image',
+      'day_dial' || 'grade_slider' || 'cinematic_colours' => 'style',
+      _ => 'effects',
+    },
+  };
 
   bool _selected(MotionLibraryItem item) {
     return switch (item.kind) {
@@ -186,8 +191,7 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: categories.length,
-                separatorBuilder: (BuildContext _, int __) =>
-                    const SizedBox(width: 6),
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
                 itemBuilder: (BuildContext context, int tab) {
                   final bool on = tab == index;
                   return ChoiceChip(
@@ -322,8 +326,10 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
                 ),
                 Row(
                   children: <Widget>[
-                    Text('Size',
-                        style: TextStyle(fontSize: 11, color: p.muted)),
+                    Text(
+                      'Size',
+                      style: TextStyle(fontSize: 11, color: p.muted),
+                    ),
                     Expanded(
                       child: Slider(
                         value: size,
@@ -461,7 +467,8 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
                   child: FilledButton(
                     onPressed: () {
                       c.setEffectIntensity(strength);
-                      if (enabled != c.selectedEffectIds.contains(item.render)) {
+                      if (enabled !=
+                          c.selectedEffectIds.contains(item.render)) {
                         c.toggleEffect(item.render);
                       }
                       Navigator.of(sheet).pop();
@@ -501,16 +508,51 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
                     subtitle: 'Start/End scale · rotation · move',
                     svg: 'timeline',
                   ),
-                  _sliderRow(context, 'Start scale', startScale.toStringAsFixed(2),
-                      startScale, 0.6, 2, (double v) => setLocal(() => startScale = v)),
-                  _sliderRow(context, 'End scale', endScale.toStringAsFixed(2),
-                      endScale, 0.6, 2, (double v) => setLocal(() => endScale = v)),
-                  _sliderRow(context, 'Rotation', '${rotation.round()}°', rotation,
-                      -180, 180, (double v) => setLocal(() => rotation = v)),
-                  _sliderRow(context, 'Move X', dx.toStringAsFixed(2), dx, -0.4,
-                      0.4, (double v) => setLocal(() => dx = v)),
-                  _sliderRow(context, 'Move Y', dy.toStringAsFixed(2), dy, -0.4,
-                      0.4, (double v) => setLocal(() => dy = v)),
+                  _sliderRow(
+                    context,
+                    'Start scale',
+                    startScale.toStringAsFixed(2),
+                    startScale,
+                    0.6,
+                    2,
+                    (double v) => setLocal(() => startScale = v),
+                  ),
+                  _sliderRow(
+                    context,
+                    'End scale',
+                    endScale.toStringAsFixed(2),
+                    endScale,
+                    0.6,
+                    2,
+                    (double v) => setLocal(() => endScale = v),
+                  ),
+                  _sliderRow(
+                    context,
+                    'Rotation',
+                    '${rotation.round()}°',
+                    rotation,
+                    -180,
+                    180,
+                    (double v) => setLocal(() => rotation = v),
+                  ),
+                  _sliderRow(
+                    context,
+                    'Move X',
+                    dx.toStringAsFixed(2),
+                    dx,
+                    -0.4,
+                    0.4,
+                    (double v) => setLocal(() => dx = v),
+                  ),
+                  _sliderRow(
+                    context,
+                    'Move Y',
+                    dy.toStringAsFixed(2),
+                    dy,
+                    -0.4,
+                    0.4,
+                    (double v) => setLocal(() => dy = v),
+                  ),
                   const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,

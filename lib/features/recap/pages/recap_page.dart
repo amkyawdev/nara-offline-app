@@ -70,7 +70,7 @@ class _RecapPageState extends State<RecapPage> {
   bool _promptsOpen = false;
   bool _effectsOpen = false;
   bool _subtitleOpen = false;
-  String _tool = 'recap';
+  final String _tool = 'recap';
   int _audioDurationMs = 0;
   final GlobalKey<OverlayToolsPanelState> _overlayKey =
       GlobalKey<OverlayToolsPanelState>();
@@ -415,8 +415,7 @@ class _RecapPageState extends State<RecapPage> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: c.cues.length,
-                separatorBuilder: (BuildContext _, int __) =>
-                    const SizedBox(width: 4),
+                separatorBuilder: (_, _) => const SizedBox(width: 4),
                 itemBuilder: (BuildContext context, int index) {
                   final SrtCue cue = c.cues[index];
                   final bool on = c.currentCueSelectedIndex == index;
@@ -1419,7 +1418,7 @@ class _RecapPageState extends State<RecapPage> {
                           : Image.file(
                               File(selected.path),
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(
+                              errorBuilder: (_, _, _) => Icon(
                                 Icons.image_outlined,
                                 color: p.muted,
                                 size: 20,
@@ -3128,8 +3127,7 @@ class _RecapPageState extends State<RecapPage> {
               builder: (BuildContext context, Widget? _) => ListView.separated(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                 itemCount: c.scenes.length,
-                separatorBuilder: (BuildContext _, int __) =>
-                    const SizedBox(height: 8),
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (BuildContext context, int index) =>
                     _sceneRow(p, l, index, c.scenes[index]),
               ),
@@ -3167,7 +3165,7 @@ class _RecapPageState extends State<RecapPage> {
                   : Image.file(
                       File(scene.thumbPath),
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
+                      errorBuilder: (_, _, _) =>
                           Icon(Icons.movie_outlined, color: p.muted, size: 20),
                     ),
             ),
@@ -3266,8 +3264,7 @@ class _RecapPageState extends State<RecapPage> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: c.prompts.length,
-                separatorBuilder: (BuildContext _, int __) =>
-                    const SizedBox(width: 10),
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (BuildContext context, int index) {
                   final RecapPrompt prompt = c.prompts[index];
                   return _PromptTile(
@@ -3808,7 +3805,7 @@ class _RecapPageState extends State<RecapPage> {
                       OutlinedButton.icon(
                         onPressed: () async {
                           final List<String> paths = await c.saveOutput();
-                          if (!context.mounted) return;
+                          if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
@@ -4077,7 +4074,8 @@ class _ProcessingScriptState extends State<_ProcessingScript>
   @override
   Widget build(BuildContext context) {
     final bool visible =
-        TickerMode.of(context) && (ModalRoute.of(context)?.isCurrent ?? true);
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
     if (visible != _visible) {
       _visible = visible;
       if (visible) {
