@@ -601,6 +601,11 @@ class L10n {
     'အရောင် grade များ live ပြသည်။ particle နှင့် transition များကို render တွင်ထည့်သည်။',
     'Colour grades preview live; particles and transitions apply on render.',
   );
+  String get languageLabel => t('ဘာသာစကား', 'Language');
+  String get languageMyanmar => t('မြန်မာ', 'Burmese');
+  String get languageEnglish => 'English';
+  String get languageOther => t('အခြား', 'Other');
+  String get languageUnknown => t('မသိ', 'Unknown');
   String get audioUploadTitle => t('အသံ တင်မှု', 'Audio upload');
   String get audioEmpty => t('နောက်ခံ ဂီတ မရှိသေး', 'No background music yet');
   String get imageUploadTitle =>

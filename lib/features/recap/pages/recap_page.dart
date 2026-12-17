@@ -13,6 +13,7 @@ import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/core/utils/duration_label.dart';
+import 'package:nara_tts/core/utils/language_hint.dart';
 import 'package:nara_tts/core/utils/subtitle_codec.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
@@ -70,6 +71,7 @@ class _RecapPageState extends State<RecapPage> {
   bool _effectsOpen = false;
   bool _subtitleOpen = false;
   String _tool = 'recap';
+  int _audioDurationMs = 0;
   final GlobalKey<OverlayToolsPanelState> _overlayKey =
       GlobalKey<OverlayToolsPanelState>();
   final GlobalKey<RecapLivePreviewState> _previewKey =
@@ -1343,6 +1345,14 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
+  String _languageName(L10n l) =>
+      switch (detectLanguageHint(c.cues.map((SrtCue cue) => cue.text))) {
+        'my' => l.languageMyanmar,
+        'en' => l.languageEnglish,
+        'other' => l.languageOther,
+        _ => l.languageUnknown,
+      };
+
   String _aspectLabel(int width, int height) {
     if (width <= 0 || height <= 0) return '16:9';
     int a = width;
@@ -1501,6 +1511,11 @@ class _RecapPageState extends State<RecapPage> {
               color: c.audioName == null ? p.muted : p.ink,
             ),
           ),
+          if (_audioDurationMs > 0)
+            Text(
+              '${l.durationLabel}: ${_duration(_audioDurationMs)}',
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -1580,6 +1595,9 @@ class _RecapPageState extends State<RecapPage> {
     if (path == null) return;
     try {
       await _wavePlayer.preparePlayer(path: path);
+      _audioDurationMs = _wavePlayer.maxDuration < 0
+          ? 0
+          : _wavePlayer.maxDuration;
     } catch (_) {}
     if (mounted) setState(() {});
   }
@@ -1835,6 +1853,11 @@ class _RecapPageState extends State<RecapPage> {
             ],
           ),
           const SizedBox(height: 4),
+          if (c.cues.isNotEmpty)
+            Text(
+              '${l.languageLabel}: ${_languageName(l)}',
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
           Text(
             c.srtName ?? l.srtEmpty,
             maxLines: 1,

@@ -84,12 +84,11 @@ Done in this branch:
   range sheet and split confirmation; H audio/image cards; I fullscreen player
   with auto-hide, speed and position hand-back; J segmented mode switch and
   Wiper sheet; K mode titles and sections.
-- Text, upload and effects sheets; 11/12/13 type scale across recap_page.dart;
+- Motion library category tabs; text, upload and effects sheets; 11/12/13 type scale across recap_page.dart;
   every user-visible string in recap_page.dart comes from AppStrings.
 
 Still open:
 
-- SRT language detection and audio duration need new controller fields; the
-  controller was left unchanged, so those two rows are not shown yet.
-- Motion library category tabs (3.3.6) still render as a section subtitle.
 - Golden tests for the listed components and the manual device checklist (L).
+- SRT "language" is a script hint (`detectLanguageHint`), not a model-based
+  detection; audio duration only appears after the track is prepared.

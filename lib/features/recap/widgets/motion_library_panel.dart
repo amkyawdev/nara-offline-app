@@ -101,6 +101,7 @@ class MotionLibraryPanel extends StatefulWidget {
 
 class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
   late final Future<MotionLibrary> _library = MotionLibrary.load();
+  int _categoryIndex = 0;
 
   RecapController get c => widget.controller;
 
@@ -172,60 +173,78 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
             ),
           );
         }
-        final List<MotionLibraryCategory> categories = snapshot.data!.categories;
+        final List<MotionLibraryCategory> categories =
+            snapshot.data!.categories;
+        if (categories.isEmpty) return const SizedBox.shrink();
+        final int index = _categoryIndex.clamp(0, categories.length - 1);
+        final MotionLibraryCategory category = categories[index];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            for (int index = 0; index < categories.length; index++) ...<Widget>[
-              NaraCollapsibleCard(
-                title: categories[index].title,
-                svg: _categorySvg(categories[index].id),
-                initiallyOpen: index == 0,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (final MotionLibraryGroup group
-                        in categories[index].groups) ...<Widget>[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4, bottom: 4),
-                        child: Text(
-                          group.title,
-                          style: TextStyle(
-                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.2,
-                            color: p.muted,
-                          ),
-                        ),
-                      ),
-                      LayoutBuilder(
-                        builder: (BuildContext context, BoxConstraints box) {
-                          const double gap = 6;
-                          final double width = (box.maxWidth - gap * 2) / 3;
-                          return Wrap(
-                            spacing: gap,
-                            runSpacing: gap,
-                            children: <Widget>[
-                              for (final MotionLibraryItem item in group.items)
-                                _MotionCard(
-                                  width: width,
-                                  label: item.label,
-                                  svg: _itemSvg(item),
-                                  selected: _selected(item),
-                                  onTap: c.busy
-                                      ? null
-                                      : () => _openItem(item),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
-                  ],
+            SizedBox(
+              height: 48,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: categories.length,
+                separatorBuilder: (BuildContext _, int __) =>
+                    const SizedBox(width: 6),
+                itemBuilder: (BuildContext context, int tab) {
+                  final bool on = tab == index;
+                  return ChoiceChip(
+                    avatar: NaraSvg(
+                      _categorySvg(categories[tab].id),
+                      size: 16,
+                      color: on ? p.onTeal : p.muted,
+                    ),
+                    label: Text(categories[tab].title),
+                    selected: on,
+                    onSelected: (_) => setState(() => _categoryIndex = tab),
+                    selectedColor: p.teal,
+                    labelStyle: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: on ? p.onTeal : p.ink,
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final MotionLibraryGroup group in category.groups) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
+                child: Text(
+                  group.title,
+                  style: TextStyle(
+                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
+                    color: p.muted,
+                  ),
                 ),
               ),
-              const SizedBox(height: 6),
+              LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints box) {
+                  const double gap = 6;
+                  final double width = (box.maxWidth - gap * 2) / 3;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: <Widget>[
+                      for (final MotionLibraryItem item in group.items)
+                        _MotionCard(
+                          width: width,
+                          label: item.label,
+                          svg: _itemSvg(item),
+                          selected: _selected(item),
+                          onTap: c.busy ? null : () => _openItem(item),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ],
           ],
         );

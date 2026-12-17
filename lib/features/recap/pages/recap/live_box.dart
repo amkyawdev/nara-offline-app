@@ -246,13 +246,7 @@ extension _LiveBoxSection on _RecapPageState {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 2, 2, 4),
-          child: NaraSectionTitle(
-            title: l.motionLibrary,
-            action: Text(
-              l.motionCategoryCount(4),
-              style: TextStyle(fontSize: 12, color: p.muted),
-            ),
-          ),
+          child: NaraSectionTitle(title: l.motionLibrary),
         ),
         MotionLibraryPanel(controller: c),
       ],
