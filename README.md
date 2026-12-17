@@ -1,92 +1,102 @@
-# Zero Recap Offline App
+<p align="center">
+  <img src="assets/branding/favicon.png" width="88" alt="Zero Recap logo">
+</p>
 
-Offline-first Android studio for Burmese speech, movie recaps and short-form
-video editing. Models download once; after that, speech, subtitle handling and
-rendering run entirely on the device. An optional Cloudflare Worker provides
-account activation and the Telegram admin bot.
+<h1 align="center">Zero Recap</h1>
 
-`Flutter 3.50.2` · `Dart 3.14` · `Android 8.0+ (minSdk 26)` · `Apache-2.0`
+<p align="center">
+  <strong>Offline Burmese TTS, movie recaps and short-form video editing for Android.</strong>
+</p>
 
-## Contents
+<p align="center">
+  <a href="https://github.com/amkyawdev/nara-offline-app/actions/workflows/release-apk.yml"><img alt="Release APK" src="https://github.com/amkyawdev/nara-offline-app/actions/workflows/release-apk.yml/badge.svg"></a>
+  <a href="https://github.com/amkyawdev/nara-offline-app/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/amkyawdev/nara-offline-app?display_name=tag"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%208.0%2B-3ddc84">
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50.2-02569B">
+</p>
 
+---
+
+Zero Recap is an offline-first Android studio for Burmese speech and video
+recaps. Voice models download once; after that, text-to-speech, subtitle
+handling, editing and rendering run on the device. An optional Cloudflare Worker
+provides account activation and the Telegram admin bot.
+
+## Table of contents
+
+- [Why Zero Recap](#why-zero-recap)
 - [Features](#features)
-- [Tech stack](#tech-stack)
+- [Screens](#screens)
+- [Install](#install)
+- [Build from source](#build-from-source)
 - [Architecture](#architecture)
-- [Getting started](#getting-started)
+- [Project structure](#project-structure)
 - [Configuration](#configuration)
-- [Backend and activation](#backend-and-activation)
+- [Activation](#activation)
 - [Telegram admin bot](#telegram-admin-bot)
 - [API reference](#api-reference)
 - [Testing](#testing)
-- [Build and release](#build-and-release)
+- [Release process](#release-process)
 - [Troubleshooting](#troubleshooting)
 - [Security](#security)
+- [Contributing](#contributing)
 - [Credits](#credits)
 - [License](#license)
 
+## Why Zero Recap
+
+- **Works without internet.** Models live on the device; the editor never needs
+  a connection.
+- **Built for Burmese.** Four Nara Mini v1 voices, Myanmar script normalisation
+  and a Burmese-first interface with full English support.
+- **End-to-end recap workflow.** Movie and SRT in, narrated and subtitled clip
+  out, with motion, overlays and effects in between.
+- **Private by default.** Text and media stay on the phone; only activation and
+  optional AI helper calls reach the network.
+
 ## Features
 
-| Area | What it does |
+| Module | Capabilities |
 | --- | --- |
-| Offline TTS | Four Nara Mini v1 voices (two female, two male), Burmese normalisation, English letter-to-sound fallback, WAV/MP3 export. |
-| Recap Studio | Import a movie and an SRT, write or generate a script, edit cues, titles, watermarks and overlays, then render a narrated clip. |
-| Motion editor | Text transitions, keyframes and overlays with a live preview pinned as the main screen. |
-| Movie editor | Aspect and resolution presets, effects, in/out points and stream-copy export. |
-| Image editor | Image and logo overlays with frames, shadows, opacity and layers. |
-| Privacy | Text and media stay on the device; only activation and optional AI helper calls use the network. |
-| Activation | Email registration, admin approval, 6-digit verification, device locking and trial limits. |
-| Localisation | Burmese (default) and English for every screen. |
+| **TTS** | Four voices, speed control, live quota meter, WAV/MP3 export, fixed action dock. |
+| **Recap** | Pinned live preview, subtitle stream, timeline, tool tray, script generation, scene detection and a render system with auto-scene on/off. |
+| **Motion** | Text transitions, title/subtitle/watermark layout, keyframes and overlays. |
+| **Movie** | Aspect and resolution presets, effects, in/out points and stream-copy export. |
+| **Image** | Image and logo overlays with frame, border, shadow, opacity and layers. |
+| **Settings** | Grouped preferences, system/light/dark theme, storage and voice storage, quota, updates and account. |
+| **About** | Version, engine, licences and credits. |
 
-## Tech stack
+## Screens
 
-| Layer | Technology |
+| Area | What you see |
 | --- | --- |
-| UI | Flutter 3.50.2 / Dart 3.14.2, Material UI |
-| State | `ChangeNotifier` controllers, inherited settings scope |
-| Native engine | Kotlin, `MethodChannel`, `EventChannel` |
-| Inference | ONNX Runtime Android |
-| Audio | `AudioTrack` streaming, Media3 playback |
-| MP3 | LAME encoder |
-| Backend | Cloudflare Workers (ES modules) |
-| Storage | Cloudflare D1 (SQLite), KV cache |
-| Bot | Telegram Bot API (webhook and inline keyboards) |
-| CI/CD | GitHub Actions, release-signed APK |
+| TTS | Editor, voice cards, quota and playback dock |
+| Recap | Live box player, subtitles, timeline and tools |
+| Settings | Preferences, AI and cloud, app, about |
+| About | App info, admin contact, credits |
 
-## Architecture
+> Screenshots are captured from the release build; see
+> [`docs/device-tests`](docs/device-tests) for the manual checklist.
 
-```
-Flutter UI
-  └─ controllers / providers
-       └─ MethodChannel
-            └─ Kotlin engine ── ONNX Runtime ── Nara voices ── ffmpeg export
+## Install
 
-Cloudflare Worker (server/)
-  ├─ D1: registrations, licences, payments
-  ├─ KV: caches
-  └─ Telegram admin bot: approval, payments, password reset
-```
+1. Download the latest APK from [Releases](https://github.com/amkyawdev/nara-offline-app/releases).
+2. Allow installation from unknown sources for your browser or file manager.
+3. Open the app and download a voice when prompted.
 
-Project layout:
+Requirements: Android 8.0 (API 26) or newer.
 
-```
-lib/                  Flutter app (features, controllers, services)
-android/              Native bridge, signing and Gradle config
-server/               Cloudflare Worker, D1/KV, Telegram bot and tests
-prototype/onboarding/ Offline HTML prototype of the Get Started page
-docs/                 Design maps, motion notes, checklists and auth states
-test/                 Flutter tests and golden images
-```
+## Build from source
 
-## Getting started
-
-Requirements: Flutter 3.50.2, Android SDK 36, JDK 17. Node 20+ only for the
-worker.
+Prerequisites: Flutter 3.50.2, Android SDK 36, JDK 17. Node 20+ is only needed for
+the worker.
 
 ```bash
 flutter pub get
 flutter analyze
 flutter test
-flutter run                 # device or emulator
+flutter run                  # device or emulator
 flutter build apk --release
 ```
 
@@ -100,10 +110,42 @@ npm run test:menus
 node --check worker.js
 ```
 
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Flutter UI] --> C[Controllers and providers]
+  C --> MC[MethodChannel]
+  MC --> K[Kotlin engine]
+  K --> ORT[ONNX Runtime]
+  K --> FF[ffmpeg export]
+  C -. optional .-> W[Cloudflare Worker]
+  W --> D1[(D1)]
+  W --> KV[(KV)]
+  W --> TG[Telegram admin bot]
+```
+
+The worker only handles activation, payments and account administration. All
+speech, editing and rendering work happens on the device.
+
+## Project structure
+
+```
+lib/                    Flutter app
+  app/                  theme, palette, shared widgets
+  core/                 settings, quota, storage, platform bridge
+  features/             tts, recap, image editor, voices, auth, settings, about
+android/                Kotlin bridge, Gradle, signing
+server/                 Cloudflare Worker, D1/KV schema, Telegram bot, tests
+prototype/onboarding/   Offline HTML prototype of the Get Started page
+docs/                   design maps, motion notes, checklists, auth states
+test/                   widget, unit and golden tests
+```
+
 ## Configuration
 
 The app reads its activation endpoint from a Dart define; the worker reads every
-credential from its environment. Names only — never commit values.
+credential from its environment. **Names only — never commit values.**
 
 | Name | Where it lives | Purpose |
 | --- | --- | --- |
@@ -117,69 +159,54 @@ credential from its environment. Names only — never commit values.
 | `CLOUDFLARE_ACCOUNT_ID` | CI secret | Cloudflare account |
 | `CHATANYWHERE_API_KEY` | Worker secret | Optional cloud AI helper |
 
-Set production secrets with `wrangler secret put` or the CI secret store.
-
-## Backend and activation
+## Activation
 
 1. The app registers an email and device id (`POST /api/register`).
 2. The admin approves the request in Telegram.
 3. The user receives a 6-digit code; `POST /api/verify` exchanges it for a
    licence bound to that device.
-4. Blocking, resetting or revoking is an admin action; the app checks the status
-   on launch.
-
-Payment review and password reset are handled in the same bot and are limited to
-the configured admin chat.
+4. Blocking, resetting or revoking is an admin action; the app checks status on
+   launch.
 
 ## Telegram admin bot
 
-The bot is admin-only. Other chats receive a short refusal and can use `/myid`
-to read their chat id. Use a private chat, not a group.
+Admin-only. Other chats receive a short refusal and can use `/myid`. Use a
+private chat, not a group.
 
 | Command | Behaviour |
 | --- | --- |
-| `/start`, `/help` | Bot help and command list |
-| `/users [status]` | Recent users with `USER_ID` |
-| `/free`, `/paid` | Trial and paid user lists |
+| `/start`, `/help` | Help and command list |
+| `/users [status]`, `/free`, `/paid` | User lists |
 | `/pending` | Pending registrations |
 | `/approve`, `/reject` | Pick a user, then approve or reject |
-| `/code` | Issue a new 30-minute code |
+| `/code`, `/reset` | Issue a new 30-minute code |
 | `/block`, `/unblock` | Revoke or restore access |
-| `/reset` | Clear the code, licence and device binding, then issue a new code |
 | `/stats`, `/logs` | Counts and recent admin actions |
-| `/myid` | Show the sender's chat id |
-| `/cancel` | Clear a pending selection |
-
-Action commands open a user list; select with `user 1`, `#1` or `1`. A pending
-selection expires after 10 minutes.
+| `/myid`, `/cancel` | Chat id and pending-selection reset |
 
 ## API reference
 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Health and configured-binding booleans |
-| `POST` | `/api/register` | Register email and device, returns `userId` |
-| `POST` | `/api/verify` | Verify email, user, code and device, returns a licence |
-| `POST` | `/api/status` | Status for an email, optionally with the stored licence |
+| `POST` | `/api/register` | Register email and device |
+| `POST` | `/api/verify` | Verify code and return a licence |
+| `POST` | `/api/status` | Account status for an email |
 | `POST` | `/tg/<secret>` | Telegram webhook |
 
-Register request and response:
-
 ```json
+// POST /api/register
 { "email": "user@example.com", "deviceId": "android-id" }
-```
 
-```json
+// 200
 { "ok": true, "status": "pending", "requestId": "a1b2c3d4e5f6", "userId": 7 }
 ```
 
-Verify request and response:
-
 ```json
+// POST /api/verify
 { "email": "user@example.com", "userId": 7, "code": "123456", "deviceId": "android-id" }
-```
 
-```json
+// 200
 { "ok": true, "status": "active", "userId": 7, "license": "<token>" }
 ```
 
@@ -187,29 +214,31 @@ A second device using the same code receives `409 device_mismatch`.
 
 ## Testing
 
-- `flutter test` — widget and unit tests across recap, TTS, settings, auth,
-  onboarding and goldens.
-- `node --test server/test/menus.test.js` — bot menu and plan validation.
-- `node --check server/worker.js` — worker syntax gate used by CI.
+```bash
+flutter test                                  # widget, unit and golden tests
+node --test server/test/menus.test.js         # bot menus and plan validation
+node --check server/worker.js                 # worker syntax gate
+```
 
-## Build and release
+## Release process
 
-- The `Release APK` workflow builds and publishes the APK on every push to
-  `main` and can be dispatched manually.
-- The `Deploy Worker` workflow deploys the worker after the required secrets
-  exist in the repository.
-- Deploy from CI only, and keep the previous worker version available for
-  rollback.
+1. Merge to `main`; the `Release APK` workflow builds, signs and publishes the
+   APK and attaches it to the release.
+2. The `Deploy Worker` workflow deploys the worker from CI after the required
+   secrets exist.
+3. Keep the previous worker version available for rollback, and never deploy
+   from a workstation with pasted credentials.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| No voice installed | Open Settings → Voices and download a voice |
-| MP3 sounds different | Set speed to 1.00×; use WAV for exact model output |
-| Cannot find an export | Check `Downloads/` — the app shows the saved path |
-| Activation pending | Wait for admin approval, then verify the 6-digit code |
+| No voice installed | Settings → Voices, download a voice |
+| MP3 sounds different | Use speed 1.00× or export WAV |
+| Export missing | Check `Downloads/`; the app shows the saved path |
+| Activation pending | Wait for admin approval, then verify the code |
 | Device locked | Contact the admin; reinstalling does not unlock a new account |
+| APK will not install | Uninstall the old build first, then install the release APK |
 
 ## Security
 
@@ -218,11 +247,18 @@ A second device using the same code receives `409 device_mismatch`.
 - Account email and user identifiers are masked in the UI.
 - Rotate any credential that was shared in a chat or committed by mistake.
 
+## Contributing
+
+- One concern per pull request; keep diffs small and reviewable.
+- Run `flutter analyze` and `flutter test` before opening a PR.
+- Describe the user-visible change and include screenshots for UI work.
+- Use conventional commit subjects (`feat:`, `fix:`, `docs:`, `test:`).
+
 ## Credits
 
-- Nara Mini v1 voices and model (Apache-2.0)
-- CMU Pronouncing Dictionary (BSD-2)
-- Noto Sans/Serif Myanmar and bundled subtitle fonts (OFL)
+- Nara Mini v1 voices and model — Apache-2.0
+- CMU Pronouncing Dictionary — BSD-2
+- Noto Sans/Serif Myanmar and bundled subtitle fonts — OFL
 - Flutter, ONNX Runtime and the packages listed in `pubspec.yaml`
 
 Verify each upstream licence before redistributing a build.
