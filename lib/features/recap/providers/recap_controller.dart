@@ -32,8 +32,8 @@ class RecapController extends ChangeNotifier {
     required this.activation,
     NaraEngine? engine,
     PlatformBridge? bridge,
-  })  : engine = engine ?? NaraEngine(),
-        _bridge = bridge ?? const PlatformBridge();
+  }) : engine = engine ?? NaraEngine(),
+       _bridge = bridge ?? const PlatformBridge();
 
   final StudioController studio;
   final QuotaService quota;
@@ -132,6 +132,7 @@ class RecapController extends ChangeNotifier {
   String translateModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   String translateEngine = 'auto';
   String asrEngine = 'whisper';
+
   /// `offline` = Tiny + NMT, `online` = Groq + ModelScope.
   String systemMode = 'offline';
   String geminiKey = '';
@@ -362,8 +363,9 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final QuotaResult allowed =
-        await quota.consume(QuotaFeature.subtitleExtract);
+    final QuotaResult allowed = await quota.consume(
+      QuotaFeature.subtitleExtract,
+    );
     if (!allowed.allowed) {
       error = 'ယနေ့ စာတန်းထိုး ဆွဲထုတ်ခွင့် ၅ ကြိမ် ပြည့်ပါပြီ။ မနက်ဖန် ပြန်ကြိုးစားပါ။';
       notifyListeners();
@@ -383,13 +385,15 @@ class RecapController extends ChangeNotifier {
       cues = found
           .asMap()
           .entries
-          .map((MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
-                index: entry.key + 1,
-                startMs: entry.value.startMs,
-                endMs: entry.value.endMs,
-                text: entry.value.text,
-                gender: entry.value.gender,
-              ))
+          .map(
+            (MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
+              index: entry.key + 1,
+              startMs: entry.value.startMs,
+              endMs: entry.value.endMs,
+              text: entry.value.text,
+              gender: entry.value.gender,
+            ),
+          )
           .toList(growable: false);
       srtName = 'Embedded subtitles';
       _selectCues();
@@ -422,7 +426,9 @@ class RecapController extends ChangeNotifier {
       return;
     }
     final RegExp myanmar = RegExp(r'[\u1000-\u109F]');
-    final int already = cues.where((SrtCue cue) => myanmar.hasMatch(cue.text)).length;
+    final int already = cues
+        .where((SrtCue cue) => myanmar.hasMatch(cue.text))
+        .length;
     if (already >= (cues.length * 0.6).ceil()) {
       notice = 'စာသားတွေ မြန်မာဘာသာ ဖြစ်နေပြီ — ဘာသာပြန် မလိုပါ။';
       notifyListeners();
@@ -473,13 +479,15 @@ class RecapController extends ChangeNotifier {
       cues = cues
           .asMap()
           .entries
-          .map((MapEntry<int, SrtCue> entry) => SrtCue(
-                index: entry.key + 1,
-                startMs: entry.value.startMs,
-                endMs: entry.value.endMs,
-                text: translated[entry.key],
-                gender: entry.value.gender,
-              ))
+          .map(
+            (MapEntry<int, SrtCue> entry) => SrtCue(
+              index: entry.key + 1,
+              startMs: entry.value.startMs,
+              endMs: entry.value.endMs,
+              text: translated[entry.key],
+              gender: entry.value.gender,
+            ),
+          )
           .toList(growable: false);
       _selectCues();
       notice = 'စာတန်းထိုးများကို မြန်မာလို ဘာသာပြန်ပြီးပါပြီ';
@@ -545,11 +553,13 @@ class RecapController extends ChangeNotifier {
         license: license,
         targetSeconds: targetSeconds.round(),
         cues: cues
-            .map((SrtCue cue) => RecapCueInput(
-                  startMs: cue.startMs,
-                  endMs: cue.endMs,
-                  text: cue.text,
-                ))
+            .map(
+              (SrtCue cue) => RecapCueInput(
+                startMs: cue.startMs,
+                endMs: cue.endMs,
+                text: cue.text,
+              ),
+            )
             .toList(growable: false),
       );
       recapScript = script;
@@ -571,16 +581,30 @@ class RecapController extends ChangeNotifier {
     cues = script.scenes
         .asMap()
         .entries
-        .map((entry) => SrtCue(
-              index: entry.key + 1,
-              startMs: entry.value.startMs,
-              endMs: entry.value.endMs,
-              text: entry.value.narration,
-            ))
+        .map(
+          (entry) => SrtCue(
+            index: entry.key + 1,
+            startMs: entry.value.startMs,
+            endMs: entry.value.endMs,
+            text: entry.value.narration,
+          ),
+        )
         .toList(growable: false);
     _selectCues();
     srtName = 'Recap script';
     notice = 'Recap script applied — ${cues.length} scenes';
+    notifyListeners();
+  }
+
+  /// Drops the imported video so the editor returns to its empty state.
+  void removeVideo() {
+    videoPath = null;
+    videoUri = null;
+    videoName = null;
+    videoSize = 0;
+    videoDurationMs = 0;
+    videoWidth = 0;
+    videoHeight = 0;
     notifyListeners();
   }
 
@@ -604,8 +628,9 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final QuotaResult allowed =
-        await quota.consume(QuotaFeature.subtitleExtract);
+    final QuotaResult allowed = await quota.consume(
+      QuotaFeature.subtitleExtract,
+    );
     if (!allowed.allowed) {
       error = 'ယနေ့ စာတန်းထိုး ဆွဲထုတ်ခွင့် ၅ ကြိမ် ပြည့်ပါပြီ။ မနက်ဖန် ပြန်ကြိုးစားပါ။';
       notifyListeners();
@@ -623,13 +648,17 @@ class RecapController extends ChangeNotifier {
           asrEngine == 'cloud') {
         final String? email = activation.email;
         final String? license = activation.license;
-        if (email == null || email.isEmpty || license == null || license.isEmpty) {
+        if (email == null ||
+            email.isEmpty ||
+            license == null ||
+            license.isEmpty) {
           await quota.refund(QuotaFeature.subtitleExtract);
           error = 'Cloud ASR အတွက် အကောင့် လိုင်စင် လိုအပ်ပါသည်။';
           return;
         }
-        final Directory work =
-            await Directory.systemTemp.createTemp('nara-asr-');
+        final Directory work = await Directory.systemTemp.createTemp(
+          'nara-asr-',
+        );
         try {
           // Extract only: demux the encoded audio track. No decode, no PCM.
           asrStage = 'အသံထုတ်နေပါသည်...';
@@ -673,20 +702,23 @@ class RecapController extends ChangeNotifier {
           cues = segments
               .asMap()
               .entries
-              .map((MapEntry<int, AsrSegment> entry) => SrtCue(
-                    index: entry.key + 1,
-                    startMs: entry.value.startMs,
-                    endMs: entry.value.endMs,
-                    text: entry.value.text,
-                    gender: entry.value.gender,
-                  ))
+              .map(
+                (MapEntry<int, AsrSegment> entry) => SrtCue(
+                  index: entry.key + 1,
+                  startMs: entry.value.startMs,
+                  endMs: entry.value.endMs,
+                  text: entry.value.text,
+                  gender: entry.value.gender,
+                ),
+              )
               .toList(growable: false);
           srtName = 'Whisper transcription';
           _selectCues();
           asrProgress = 1;
           asrStage = 'စာသားပြောင်းပြီးပါပြီ (100%)';
           _asrTicker?.cancel();
-          notice = '${cues.length} cues transcribed with '
+          notice =
+              '${cues.length} cues transcribed with '
               '${asrEngine == 'gemini' ? 'Gemini' : 'AI Whisper'}';
           return;
         } finally {
@@ -705,13 +737,15 @@ class RecapController extends ChangeNotifier {
           asrDownloading = false;
           if (!whisperReady) {
             await quota.refund(QuotaFeature.subtitleExtract);
-            error = 'Whisper Tiny မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
+            error =
+                'Whisper Tiny မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
             return;
           }
         }
         // Demux the encoded track first; Tiny decodes it to PCM internally.
-        final Directory work =
-            await Directory.systemTemp.createTemp('nara-whisper-');
+        final Directory work = await Directory.systemTemp.createTemp(
+          'nara-whisper-',
+        );
         String source = uri;
         try {
           asrStage = 'အသံထုတ်နေပါသည်...';
@@ -730,8 +764,10 @@ class RecapController extends ChangeNotifier {
         asrStage = 'စာသားပြောင်းနေပါသည်...';
         notifyListeners();
         _startAsrTicker();
-        final List<EmbeddedSubtitle> found =
-            await engine.transcribeVideo(source, engine: 'whisper');
+        final List<EmbeddedSubtitle> found = await engine.transcribeVideo(
+          source,
+          engine: 'whisper',
+        );
         try {
           await work.delete(recursive: true);
         } catch (_) {}
@@ -743,13 +779,15 @@ class RecapController extends ChangeNotifier {
         cues = found
             .asMap()
             .entries
-            .map((MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
-                  index: entry.key + 1,
-                  startMs: entry.value.startMs,
-                  endMs: entry.value.endMs,
-                  text: entry.value.text,
-                  gender: entry.value.gender,
-                ))
+            .map(
+              (MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
+                index: entry.key + 1,
+                startMs: entry.value.startMs,
+                endMs: entry.value.endMs,
+                text: entry.value.text,
+                gender: entry.value.gender,
+              ),
+            )
             .toList(growable: false);
         asrProgress = 1;
         asrStage = 'စာသားပြောင်းပြီးပါပြီ (100%)';
@@ -772,7 +810,9 @@ class RecapController extends ChangeNotifier {
 
   void _startAsrTicker() {
     _asrTicker?.cancel();
-    _asrTicker = Timer.periodic(const Duration(milliseconds: 400), (Timer timer) {
+    _asrTicker = Timer.periodic(const Duration(milliseconds: 400), (
+      Timer timer,
+    ) {
       if (asrProgress >= 0.95) {
         timer.cancel();
         return;
@@ -868,7 +908,8 @@ class RecapController extends ChangeNotifier {
       this.subtitleSize = subtitleSize.clamp(0.03, 0.10);
     }
     if (animation.isNotEmpty) subtitleAnimation = animation;
-    notice = 'Motion: ${motionCustom ? 'Custom' : preset.name} · '
+    notice =
+        'Motion: ${motionCustom ? 'Custom' : preset.name} · '
         '${(motionIntensity * 100).round()}%';
     notifyListeners();
   }
@@ -922,13 +963,15 @@ class RecapController extends ChangeNotifier {
     double intensity,
   ) {
     return base
-        .map((MotionKeyframe k) => MotionKeyframe(
-              time: k.time,
-              scale: 1 + (k.scale - 1) * intensity,
-              dx: k.dx * intensity,
-              dy: k.dy * intensity,
-              rotation: k.rotation * intensity,
-            ))
+        .map(
+          (MotionKeyframe k) => MotionKeyframe(
+            time: k.time,
+            scale: 1 + (k.scale - 1) * intensity,
+            dx: k.dx * intensity,
+            dy: k.dy * intensity,
+            rotation: k.rotation * intensity,
+          ),
+        )
         .toList(growable: false);
   }
 
@@ -937,9 +980,11 @@ class RecapController extends ChangeNotifier {
     final RecapPrompt? prompt = selectedPrompt;
     if (prompt != null) {
       selectedEffectIds = prompt.visualEffects
-          .where((String effect) =>
-              effect != 'layer_explode' &&
-              effects.any((RecapEffect e) => e.id == effect && e.available))
+          .where(
+            (String effect) =>
+                effect != 'layer_explode' &&
+                effects.any((RecapEffect e) => e.id == effect && e.available),
+          )
           .toSet();
       title = prompt.name;
       targetSeconds = _promptSeconds(prompt.duration);
@@ -953,8 +998,9 @@ class RecapController extends ChangeNotifier {
   double _promptSeconds(String duration) {
     final RegExpMatch? match = RegExp(r'(\d+)').firstMatch(duration);
     final int value = int.tryParse(match?.group(1) ?? '') ?? 3;
-    final int seconds =
-        duration.toLowerCase().contains('minute') ? value * 60 : value;
+    final int seconds = duration.toLowerCase().contains('minute')
+        ? value * 60
+        : value;
     return seconds.clamp(30, 600).toDouble();
   }
 
@@ -1133,12 +1179,7 @@ class RecapController extends ChangeNotifier {
 
   /// Update the touch layout for `subtitle`, `title` or `watermark`.
   /// `x`/`y` are normalised centres (0..1); `scale` multiplies the font size.
-  void setLayout(
-    String element, {
-    double? x,
-    double? y,
-    double? scale,
-  }) {
+  void setLayout(String element, {double? x, double? y, double? scale}) {
     switch (element) {
       case 'title':
         if (x != null) titleX = x.clamp(0.0, 1.0);
@@ -1240,22 +1281,25 @@ class RecapController extends ChangeNotifier {
       script = '';
       return;
     }
-    final List<SrtCue> source = (videoDurationMs > 0
-            ? cues
-                .where((SrtCue cue) => cue.startMs < videoDurationMs)
-                .map((SrtCue cue) => cue.endMs <= videoDurationMs
-                    ? cue
-                    : SrtCue(
-                        index: cue.index,
-                        startMs: cue.startMs,
-                        endMs: videoDurationMs,
-                        text: cue.text,
-                        gender: cue.gender,
-                      ))
-                .toList(growable: false)
-            : cues)
-        .where((SrtCue cue) => cue.endMs > cue.startMs + 50)
-        .toList(growable: false);
+    final List<SrtCue> source =
+        (videoDurationMs > 0
+                ? cues
+                      .where((SrtCue cue) => cue.startMs < videoDurationMs)
+                      .map(
+                        (SrtCue cue) => cue.endMs <= videoDurationMs
+                            ? cue
+                            : SrtCue(
+                                index: cue.index,
+                                startMs: cue.startMs,
+                                endMs: videoDurationMs,
+                                text: cue.text,
+                                gender: cue.gender,
+                              ),
+                      )
+                      .toList(growable: false)
+                : cues)
+            .where((SrtCue cue) => cue.endMs > cue.startMs + 50)
+            .toList(growable: false);
     final List<(int, int)> ranges = scenes
         .where((RecapScene scene) => scene.selected)
         .map((RecapScene scene) => (scene.startMs, scene.endMs))
@@ -1269,10 +1313,13 @@ class RecapController extends ChangeNotifier {
     final List<SrtCue> pool = ranges.isEmpty
         ? source
         : source
-            .where((SrtCue cue) => ranges.any(
-                ((int, int) range) =>
-                    cue.startMs >= range.$1 && cue.startMs < range.$2))
-            .toList(growable: false);
+              .where(
+                (SrtCue cue) => ranges.any(
+                  ((int, int) range) =>
+                      cue.startMs >= range.$1 && cue.startMs < range.$2,
+                ),
+              )
+              .toList(growable: false);
     if (pool.isEmpty) {
       selectedCues = const <SrtCue>[];
       script = '';
@@ -1322,8 +1369,9 @@ class RecapController extends ChangeNotifier {
     notice = null;
     notifyListeners();
     try {
-      final Directory folder =
-          await Directory.systemTemp.createTemp('nara-scenes-');
+      final Directory folder = await Directory.systemTemp.createTemp(
+        'nara-scenes-',
+      );
       final List<RecapScene> found = await engine.detectScenes(
         uri,
         folder.path,
@@ -1379,10 +1427,13 @@ class RecapController extends ChangeNotifier {
   /// Trim one scene, keeping it inside its neighbours and the video.
   void updateSceneRange(int index, int startMs, int endMs) {
     if (index < 0 || index >= scenes.length) return;
-    final int limit = videoDurationMs > 0 ? videoDurationMs : scenes[index].endMs;
+    final int limit = videoDurationMs > 0
+        ? videoDurationMs
+        : scenes[index].endMs;
     final int prevEnd = index > 0 ? scenes[index - 1].endMs : 0;
-    final int nextStart =
-        index < scenes.length - 1 ? scenes[index + 1].startMs : limit;
+    final int nextStart = index < scenes.length - 1
+        ? scenes[index + 1].startMs
+        : limit;
     final int maxStart = nextStart - 300;
     if (maxStart < prevEnd) return;
     int start = startMs.clamp(prevEnd, maxStart);
@@ -1416,13 +1467,16 @@ class RecapController extends ChangeNotifier {
   List<RecapRenderSpan> get _renderSpans {
     if (selectedCues.isNotEmpty) {
       return selectedCues
-          .map((SrtCue cue) => RecapRenderSpan(cue.startMs, cue.endMs, cue.text))
+          .map(
+            (SrtCue cue) => RecapRenderSpan(cue.startMs, cue.endMs, cue.text),
+          )
           .toList(growable: false);
     }
     return scenes
         .where((RecapScene scene) => scene.selected)
-        .map((RecapScene scene) =>
-            RecapRenderSpan(scene.startMs, scene.endMs, ''))
+        .map(
+          (RecapScene scene) => RecapRenderSpan(scene.startMs, scene.endMs, ''),
+        )
         .toList(growable: false);
   }
 
@@ -1430,7 +1484,8 @@ class RecapController extends ChangeNotifier {
     if (busy) return;
     final List<RecapRenderSpan> spans = _renderSpans;
     if (narrationEnabled && !studio.hasVoice && selectedCues.isNotEmpty) {
-      error = 'Narration အတွက် TTS အသံ pack တစ်ခု အရင်ရွေးပါ၊ '
+      error =
+          'Narration အတွက် TTS အသံ pack တစ်ခု အရင်ရွေးပါ၊ '
           'သို့မဟုတ် Nara အသံ ပိတ်ပြီး ထုတ်ပါ။';
       notifyListeners();
       return;
@@ -1502,7 +1557,8 @@ class RecapController extends ChangeNotifier {
         final int femaleCount = selectedCues
             .where((SrtCue cue) => cue.gender == 'female')
             .length;
-        final bool genderVoices = maleVoice != null &&
+        final bool genderVoices =
+            maleVoice != null &&
             femaleVoice != null &&
             maleVoice.id != femaleVoice.id &&
             maleCount > 0 &&
@@ -1513,22 +1569,27 @@ class RecapController extends ChangeNotifier {
           final List<TimelineCue> femaleTimeline = <TimelineCue>[];
           var cursor = 0;
           for (final SrtCue cue in selectedCues) {
-            final bool male = cue.gender == 'male' ||
+            final bool male =
+                cue.gender == 'male' ||
                 (cue.gender != 'female' && fallback == 'male');
             final List<PlannedChunk> planned = await studio.planTextForVoice(
               male ? maleVoice : femaleVoice,
               cue.text,
             );
             if (planned.isNotEmpty) {
-              (male ? maleTimeline : femaleTimeline).add(TimelineCue(
-                startMs: cursor,
-                chunks: planned
-                    .map((PlannedChunk chunk) => EncodedChunk(
+              (male ? maleTimeline : femaleTimeline).add(
+                TimelineCue(
+                  startMs: cursor,
+                  chunks: planned
+                      .map(
+                        (PlannedChunk chunk) => EncodedChunk(
                           tokens: chunk.tokens,
                           styleIndex: chunk.styleIndex,
-                        ))
-                    .toList(growable: false),
-              ));
+                        ),
+                      )
+                      .toList(growable: false),
+                ),
+              );
             }
             cursor += (cue.endMs - cue.startMs).clamp(1, 600000);
           }
@@ -1579,15 +1640,19 @@ class RecapController extends ChangeNotifier {
           for (final SrtCue cue in selectedCues) {
             final List<PlannedChunk> planned = studio.planText(cue.text);
             if (planned.isNotEmpty) {
-              timeline.add(TimelineCue(
-                startMs: cursor,
-                chunks: planned
-                    .map((PlannedChunk chunk) => EncodedChunk(
+              timeline.add(
+                TimelineCue(
+                  startMs: cursor,
+                  chunks: planned
+                      .map(
+                        (PlannedChunk chunk) => EncodedChunk(
                           tokens: chunk.tokens,
                           styleIndex: chunk.styleIndex,
-                        ))
-                    .toList(growable: false),
-              ));
+                        ),
+                      )
+                      .toList(growable: false),
+                ),
+              );
             }
             cursor += (cue.endMs - cue.startMs).clamp(1, 600000);
           }
@@ -1604,17 +1669,22 @@ class RecapController extends ChangeNotifier {
       }
 
       if (wantNarration && (narrationPath == null || narrationMs <= 0)) {
-        throw StateError('Nara အသံ မထုတ်နိုင်ပါ — TTS voice pack ကို ပြန်စစ်ပါ။');
+        throw StateError(
+          'Nara အသံ မထုတ်နိုင်ပါ — TTS voice pack ကို ပြန်စစ်ပါ။',
+        );
       }
       if (narrationEnabled && selectedCues.isEmpty) {
-        fallbackNotice = 'Nara အသံအတွက် စာသား (SRT) လိုပါတယ် — မူရင်းအသံနဲ့ ထုတ်ထားပါတယ်။';
+        fallbackNotice =
+            'Nara အသံအတွက် စာသား (SRT) လိုပါတယ် — မူရင်းအသံနဲ့ ထုတ်ထားပါတယ်။';
       }
       renderStage = copy ? 'Stream copy' : 'Rendering';
       renderProgress = 0.15;
       notifyListeners();
       final RecapResolution size = effectiveResolution;
-      final RecapResolution fallback720 =
-          recapResolutions.first.resolve(videoWidth, videoHeight);
+      final RecapResolution fallback720 = recapResolutions.first.resolve(
+        videoWidth,
+        videoHeight,
+      );
       Object? lastError;
       if (copy) {
         // NDK muxer: encoded samples are copied, nothing is decoded.
@@ -1623,11 +1693,13 @@ class RecapController extends ChangeNotifier {
             videoUri: uri,
             outputPath: '$dir/exports/recap-$stamp-copy.mp4',
             segments: spans
-                .map((RecapRenderSpan span) => RecapSegmentInput(
-                      startMs: span.startMs,
-                      endMs: span.endMs,
-                      text: span.text,
-                    ))
+                .map(
+                  (RecapRenderSpan span) => RecapSegmentInput(
+                    startMs: span.startMs,
+                    endMs: span.endMs,
+                    text: span.text,
+                  ),
+                )
                 .toList(growable: false),
             sourceWidth: videoWidth,
             sourceHeight: videoHeight,
@@ -1764,7 +1836,7 @@ class RecapController extends ChangeNotifier {
       error = text.contains('trackTypes')
           ? 'Recap render error (v$kAppVersion): Media3 sequence error.\n$text'
           : 'Recap ထုတ်၍ မရပါ (v$kAppVersion) - $text'
-              '${logPath.isEmpty ? '' : '\nLog: $logPath'}';
+                '${logPath.isEmpty ? '' : '\nLog: $logPath'}';
     } finally {
       busy = false;
       renderStage = '';
@@ -1796,8 +1868,7 @@ class RecapController extends ChangeNotifier {
       autoStage = '2/5 မူရင်း SRT သိမ်း';
       notifyListeners();
       originalSrtPath = await _writeCuesSrt(cues, 'original');
-      final bool paid =
-          activation.isPaymentApproved || activation.isAdmin;
+      final bool paid = activation.isPaymentApproved || activation.isAdmin;
       if (paid && systemMode == 'online') {
         autoStage = '3/5 Auto Script (recap SRT)';
         notifyListeners();
@@ -1830,9 +1901,7 @@ class RecapController extends ChangeNotifier {
       for (int index = 0; index < cues.length; index++) {
         final SrtCue cue = cues[index];
         buffer.writeln('${index + 1}');
-        buffer.writeln(
-          '${_srtClock(cue.startMs)} --> ${_srtClock(cue.endMs)}',
-        );
+        buffer.writeln('${_srtClock(cue.startMs)} --> ${_srtClock(cue.endMs)}');
         buffer.writeln(cue.text);
         buffer.writeln();
       }
@@ -1877,11 +1946,13 @@ class RecapController extends ChangeNotifier {
       videoUri: uri,
       outputPath: outputPath,
       segments: spans
-          .map((RecapRenderSpan span) => RecapSegmentInput(
-                startMs: span.startMs,
-                endMs: span.endMs,
-                text: span.text,
-              ))
+          .map(
+            (RecapRenderSpan span) => RecapSegmentInput(
+              startMs: span.startMs,
+              endMs: span.endMs,
+              text: span.text,
+            ),
+          )
           .toList(growable: false),
       width: width,
       height: height,
@@ -1938,23 +2009,20 @@ class RecapController extends ChangeNotifier {
     var index = 1;
     var cursor = 0;
     for (final SrtCue cue in selectedCues) {
-      final int duration =
-          (totalMs * cue.text.length / totalChars).round().clamp(1, totalMs);
+      final int duration = (totalMs * cue.text.length / totalChars)
+          .round()
+          .clamp(1, totalMs);
       final int end = (cursor + duration).clamp(cursor + 1, totalMs);
-      timed.add(SrtCue(
-        index: index++,
-        startMs: cursor,
-        endMs: end,
-        text: cue.text,
-      ));
+      timed.add(
+        SrtCue(index: index++, startMs: cursor, endMs: end, text: cue.text),
+      );
       cursor = end;
     }
-    final File file =
-        File('$dir/exports/recap-$stamp.${subtitleFormat.extension}');
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(
-      encodeSubtitle(timed, subtitleFormat, title: title),
+    final File file = File(
+      '$dir/exports/recap-$stamp.${subtitleFormat.extension}',
     );
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(encodeSubtitle(timed, subtitleFormat, title: title));
     return file.path;
   }
 
@@ -1982,11 +2050,13 @@ class RecapController extends ChangeNotifier {
       'narrationMs': narrationMs,
       'subtitleFormat': subtitleFormat.name,
       'segments': selectedCues
-          .map((SrtCue cue) => <String, Object?>{
-                'startMs': cue.startMs,
-                'endMs': cue.endMs,
-                'text': cue.text,
-              })
+          .map(
+            (SrtCue cue) => <String, Object?>{
+              'startMs': cue.startMs,
+              'endMs': cue.endMs,
+              'text': cue.text,
+            },
+          )
           .toList(growable: false),
     };
     final File file = File('$dir/exports/recap-$stamp.json');
@@ -2010,34 +2080,42 @@ class RecapController extends ChangeNotifier {
     if (result == null) throw StateError('No recap to save');
     final int stamp = DateTime.now().millisecondsSinceEpoch;
     final List<String> saved = <String>[];
-    saved.add(await engine.saveToDownloads(
-      path: result.path,
-      displayName: 'zero-recap-$stamp.mp4',
-      mimeType: 'video/mp4',
-    ));
+    saved.add(
+      await engine.saveToDownloads(
+        path: result.path,
+        displayName: 'zero-recap-$stamp.mp4',
+        mimeType: 'video/mp4',
+      ),
+    );
     final String? srt = srtPath;
     if (srt != null) {
-      saved.add(await engine.saveToDownloads(
-        path: srt,
-        displayName: 'zero-recap-$stamp.${subtitleFormat.extension}',
-        mimeType: subtitleFormat.mimeType,
-      ));
+      saved.add(
+        await engine.saveToDownloads(
+          path: srt,
+          displayName: 'zero-recap-$stamp.${subtitleFormat.extension}',
+          mimeType: subtitleFormat.mimeType,
+        ),
+      );
     }
     final String? original = originalSrtPath;
     if (original != null) {
-      saved.add(await engine.saveToDownloads(
-        path: original,
-        displayName: 'zero-recap-$stamp-original.srt',
-        mimeType: 'application/x-subrip',
-      ));
+      saved.add(
+        await engine.saveToDownloads(
+          path: original,
+          displayName: 'zero-recap-$stamp-original.srt',
+          mimeType: 'application/x-subrip',
+        ),
+      );
     }
     final String? job = jobPath;
     if (job != null) {
-      saved.add(await engine.saveToDownloads(
-        path: job,
-        displayName: 'zero-recap-$stamp.json',
-        mimeType: 'application/json',
-      ));
+      saved.add(
+        await engine.saveToDownloads(
+          path: job,
+          displayName: 'zero-recap-$stamp.json',
+          mimeType: 'application/json',
+        ),
+      );
     }
     return saved;
   }

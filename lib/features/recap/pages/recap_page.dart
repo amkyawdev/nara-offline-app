@@ -1467,155 +1467,161 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _videoCard(NaraPalette p, L10n l) {
+    final bool hasVideo = c.videoName != null;
+    final TextStyle caption = TextStyle(
+      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: p.muted,
+    );
     return _Card(
       p: p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _title(l, l.importVideo),
-          const SizedBox(height: 6),
-          Text(
-            l.recapAudioNote,
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 12,
-              height: 1.6,
-              color: p.muted,
-            ),
-          ),
-          const SizedBox(height: 6),
           Row(
             children: <Widget>[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: c.busy || c.pickingVideo ? null : c.pickVideo,
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    minimumSize: const Size(0, 32),
-                    textStyle: const TextStyle(fontSize: 12),
-                  ),
-                  icon: c.pickingVideo
-                      ? const SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.movie_outlined, size: 14),
-                  label: Text(
-                    c.pickingVideo
-                        ? '${l.importVideo}…'
-                        : (c.videoName ?? l.importVideo),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+              NaraSvg('movie', size: 16, color: p.teal),
+              const SizedBox(width: 6),
+              Expanded(child: _title(l, l.importVideo)),
+              _miniChip(
+                p,
+                c.systemMode == 'offline' ? l.featureOffline : l.online,
+                p.teal,
               ),
-              if (c.videoName != null) ...<Widget>[
-                const SizedBox(width: 8),
-                Text(
-                  _size(c.videoSize),
-                  style: TextStyle(fontSize: 11, color: p.muted),
-                ),
-              ],
-              if (c.videoUri != null) ...<Widget>[
-                const SizedBox(width: 4),
-                IconButton.filledTonal(
-                  onPressed: () => _openVideo(
-                    filePath: c.videoPath,
-                    contentUri: c.videoUri,
-                    title: c.videoName ?? l.importVideo,
-                  ),
-                  tooltip: l.watchVideo,
-                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                ),
-              ],
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Recap Time',
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: p.muted,
+          const SizedBox(height: 6),
+          if (!hasVideo) ...<Widget>[
+            Text(
+              l.videoEmptyBody,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 13,
+                height: 1.5,
+                color: p.muted,
+              ),
             ),
-          ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: c.busy || c.pickingVideo ? null : c.pickVideo,
+                icon: c.pickingVideo
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.movie_outlined, size: 18),
+                label: Text(l.importVideo),
+              ),
+            ),
+          ] else ...<Widget>[
+            Text(
+              c.videoName!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: p.ink,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${l.durationLabel}: ${_duration(c.videoDurationMs)} · '
+              '${l.sizeLabel}: ${_size(c.videoSize)}',
+              style: TextStyle(fontSize: 13, color: p.muted),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: c.busy || c.pickingVideo ? null : c.pickVideo,
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: Text(l.replace),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: c.busy ? null : c.removeVideo,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: Text(l.remove),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                SizedBox(
+                  height: 48,
+                  width: 48,
+                  child: IconButton.filledTonal(
+                    onPressed: c.videoUri == null
+                        ? null
+                        : () => _openVideo(
+                            filePath: c.videoPath,
+                            contentUri: c.videoUri,
+                            title: c.videoName ?? l.importVideo,
+                          ),
+                    tooltip: l.watchVideo,
+                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text('Recap Time', style: caption),
           const SizedBox(height: 4),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: <Widget>[
               for (final int minutes in const <int>[2, 3, 4, 5])
-                ChoiceChip(
-                  label: Text('$minutes ${l.minuteUnit}'),
-                  selected: c.targetSeconds.round() == minutes * 60,
-                  onSelected: c.busy
-                      ? null
-                      : (bool _) => c.setTargetSeconds(minutes * 60.0),
-                  visualDensity: VisualDensity.compact,
-                  labelStyle: const TextStyle(fontSize: 11.5),
+                SizedBox(
+                  height: 48,
+                  child: ChoiceChip(
+                    label: Text('$minutes ${l.minuteUnit}'),
+                    selected: c.targetSeconds.round() == minutes * 60,
+                    onSelected: c.busy
+                        ? null
+                        : (bool _) => c.setTargetSeconds(minutes * 60.0),
+                    labelStyle: const TextStyle(fontSize: 12),
+                  ),
                 ),
             ],
           ),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              Text(
-                'System',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: p.muted,
-                ),
+          SizedBox(
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: c.autoRunning || c.busy ? null : c.runAutoPipeline,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                textStyle: const TextStyle(fontSize: 13),
               ),
-              ChoiceChip(
-                label: Text(
-                  l.featureOffline,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                selected: c.systemMode == 'offline',
-                onSelected: c.busy ? null : (_) => c.setSystemMode('offline'),
-                visualDensity: VisualDensity.compact,
-              ),
-              ChoiceChip(
-                label: Text(l.online, style: const TextStyle(fontSize: 12)),
-                selected: c.systemMode == 'online',
-                onSelected: c.busy ? null : (_) => c.setSystemMode('online'),
-                visualDensity: VisualDensity.compact,
-              ),
-              SizedBox(
-                height: 30,
-                child: FilledButton.icon(
-                  onPressed: c.autoRunning || c.busy ? null : c.runAutoPipeline,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 30),
-                    textStyle: const TextStyle(fontSize: 10.5),
-                  ),
-                  icon: c.autoRunning
-                      ? const SizedBox(
-                          width: 13,
-                          height: 13,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.play_arrow_rounded, size: 16),
-                  label: Text(c.autoRunning ? 'Running…' : 'Run'),
-                ),
-              ),
-            ],
+              icon: c.autoRunning
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.play_arrow_rounded, size: 18),
+              label: Text(c.autoRunning ? 'Running…' : 'Run'),
+            ),
           ),
-          if (c.videoUri != null) ...<Widget>[
+          if (hasVideo) ...<Widget>[
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
+              height: 48,
               child: OutlinedButton.icon(
                 onPressed: () => _openVideo(
                   filePath: c.videoPath,
@@ -1644,18 +1650,43 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(child: _title(l, 'Subtitles')),
-              _miniChip(p, '${c.cues.length} cues', p.teal),
+              Expanded(child: _title(l, l.subtitlesTitle)),
+              _miniChip(p, l.cueCount(c.cues.length), p.teal),
+              const SizedBox(width: 4),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  onPressed: c.cues.isEmpty
+                      ? null
+                      : () async {
+                          await Clipboard.setData(
+                            ClipboardData(
+                              text: encodeSubtitle(c.cues, SubtitleFormat.srt),
+                            ),
+                          );
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(content: Text(l.copySrtDone)),
+                            );
+                        },
+                  tooltip: l.copySrt,
+                  icon: const Icon(Icons.copy_rounded, size: 20),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
-            'SRT ဖိုင်၊ ဗီဒီယိုရဲ့ CC သို့မဟုတ် အသံကနေ စာတန်းထုတ်ပါ။',
+            c.srtName ?? l.srtEmpty,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 10.5,
-              height: 1.5,
-              color: p.muted,
+              fontSize: 13,
+              color: c.srtName == null ? p.muted : p.ink,
             ),
           ),
           if (c.autoRunning) ...<Widget>[
@@ -1677,51 +1708,92 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ],
           const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: c.busy ? null : c.importSrt,
-                  style: _compactOutlined(),
-                  icon: const Icon(Icons.subtitles_outlined, size: 14),
-                  label: Text(
-                    c.srtName ?? l.importSrt,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+          SizedBox(
+            height: 48,
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: c.busy ? null : c.importSrt,
+                    icon: const Icon(Icons.subtitles_outlined, size: 18),
+                    label: Text(
+                      c.srtName == null ? l.importSrt : l.replace,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed:
-                      c.busy || c.videoUri == null || !_canExtractSubtitles
-                      ? null
-                      : c.extractEmbedded,
-                  style: _compactOutlined(),
-                  icon: Icon(
-                    _canExtractSubtitles
-                        ? Icons.closed_caption_outlined
-                        : Icons.lock_outline_rounded,
-                    size: 14,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          l.videoCc,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                            fontSize: 13,
+                            color: p.ink,
+                          ),
+                        ),
+                      ),
+                      Semantics(
+                        label: l.videoCc,
+                        toggled: c.originalSrtPath != null,
+                        child: Switch(
+                          value: c.originalSrtPath != null,
+                          onChanged:
+                              c.busy ||
+                                  c.videoUri == null ||
+                                  !_canExtractSubtitles
+                              ? null
+                              : (bool value) {
+                                  if (value) c.extractEmbedded();
+                                },
+                          activeTrackColor: p.teal,
+                        ),
+                      ),
+                    ],
                   ),
-                  label: Text(l.videoCc),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+          if (!_canExtractSubtitles) ...<Widget>[
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l.watermarkLocked,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 12,
+                      height: 1.5,
+                      color: p.muted,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: widget.activation.connectAdmin,
+                  child: Text(l.connectAdmin),
+                ),
+              ],
+            ),
+          ],
           if (c.originalSrtPath != null) ...<Widget>[
             const SizedBox(height: 4),
             Text(
-              'မူရင်းဘာသာ SRT သိမ်းပြီး — Save Output မှာ ပါမယ်။',
+              l.copySrtDone,
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 9.5,
+                fontSize: 12,
                 color: p.teal,
               ),
             ),
           ],
-          const SizedBox(height: 8),
           if (c.asrDownloading || c.asrStage.isNotEmpty) ...<Widget>[
             const SizedBox(height: 6),
             ClipRRect(
@@ -1735,7 +1807,7 @@ class _RecapPageState extends State<RecapPage> {
             Text(
               '${c.asrStage.isEmpty ? l.asrTranscribing : c.asrStage} '
               '${(c.asrProgress * 100).toStringAsFixed(0)}%',
-              style: TextStyle(fontSize: 10.5, color: p.muted),
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
           ],
           if (c.cues.isNotEmpty) ...<Widget>[
@@ -1846,12 +1918,6 @@ class _RecapPageState extends State<RecapPage> {
     minimumSize: const Size.fromHeight(30),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-  );
-
-  ButtonStyle _compactOutlined() => OutlinedButton.styleFrom(
-    minimumSize: const Size(0, 30),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    textStyle: const TextStyle(fontSize: 11),
   );
 
   ButtonStyle _compactText() => TextButton.styleFrom(

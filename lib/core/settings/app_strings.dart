@@ -542,6 +542,18 @@ class L10n {
   String get colourPurple => t('ခရမ်း', 'Purple');
   String get colourTransparent => t('အကြည်', 'Transparent');
   String get outputSize => t('ထွက်ရှိ ဗီဒီယို အရွယ်', 'Output size');
+  String get replace => t('လဲမည်', 'Replace');
+  String get remove => t('ဖျက်မည်', 'Remove');
+  String get durationLabel => t('ကြာချိန်', 'Duration');
+  String get sizeLabel => t('အရွယ်', 'Size');
+  String get videoEmptyTitle => t('ဗီဒီယို မရှိသေး', 'No video yet');
+  String get videoEmptyBody => t(
+    'Recap လုပ်ရန် ရုပ်ရှင် သို့မဟုတ် ဗီဒီယိုတစ်ခု ရွေးပါ',
+    'Pick a movie or clip to build the recap',
+  );
+  String get srtEmpty => t('SRT မရှိသေး', 'No SRT yet');
+  String cueCount(int count) => t('စာကြောင်း $count', '$count cues');
+  String get subtitlesTitle => t('စာတန်းထိုး', 'Subtitles');
   String get movieSizeTitle =>
       t('ရုပ်ရှင် အရွယ်နှင့် resolution', 'Movie size and resolution');
   String get aspectRatioLabel => t('အချိုး', 'Aspect ratio');

@@ -179,7 +179,15 @@ class RecapLivePreviewState extends State<RecapLivePreview>
   Future<void> _open() async {
     final String? path = widget.videoPath;
     final String? uri = widget.contentUri;
-    if ((path == null || path.isEmpty) && (uri == null || uri.isEmpty)) return;
+    if ((path == null || path.isEmpty) && (uri == null || uri.isEmpty)) {
+      final VideoPlayerController? old = _controller;
+      old?.removeListener(_tick);
+      old?.dispose();
+      _controller = null;
+      if (_error != null) _error = null;
+      if (mounted) setState(() {});
+      return;
+    }
     try {
       final VideoPlayerController next = await openPreviewVideo(
         path: path,
