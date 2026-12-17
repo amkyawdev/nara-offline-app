@@ -19,6 +19,8 @@
  * Bindings: NARA_DB (D1, falls back to DB) and optional NARA_KV (MX cache)
  */
 
+import * as Menus from './bot/menus.js';
+
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': 'no-store',
