@@ -31,17 +31,15 @@ class GetStartedPage extends StatelessWidget {
       if (email == null || !context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => RegisterPage(
-            controller: controller,
-            prefillEmail: email,
-          ),
+          builder: (_) =>
+              RegisterPage(controller: controller, prefillEmail: email),
         ),
       );
     } on Object catch (exception) {
       if (!context.mounted) return;
       final String text = '$exception';
-      final String message = text.contains('10') ||
-              text.toLowerCase().contains('developer_error')
+      final String message =
+          text.contains('10') || text.toLowerCase().contains('developer_error')
           ? context.l10n.googleSignInNeedsAndroidClient
           : '${context.l10n.googleSignInFailed}: $exception';
       ScaffoldMessenger.of(context)
@@ -56,98 +54,98 @@ class GetStartedPage extends StatelessWidget {
     return PaymentLock(
       activation: controller,
       child: Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
-              children: <Widget>[
-                _TopBar(l: l, controller: controller),
-                if (controller.deviceLocked) ...<Widget>[
-                  const SizedBox(height: 14),
-                  _LockCard(l: l, controller: controller),
-                ],
-                const SizedBox(height: 18),
-                _Hero(l: l),
-                const SizedBox(height: 20),
-                _FeatureGrid(l: l),
-                const SizedBox(height: 22),
-                _Steps(l: l),
-                const SizedBox(height: 24),
-                SizedBox(
-                  height: 54,
-                  child: FilledButton.icon(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
+                children: <Widget>[
+                  _TopBar(l: l, controller: controller),
+                  if (controller.deviceLocked) ...<Widget>[
+                    const SizedBox(height: 14),
+                    _LockCard(l: l, controller: controller),
+                  ],
+                  const SizedBox(height: 18),
+                  _Hero(l: l),
+                  const SizedBox(height: 20),
+                  _FeatureGrid(l: l),
+                  const SizedBox(height: 22),
+                  _Steps(l: l),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    height: 54,
+                    child: FilledButton.icon(
+                      onPressed: controller.deviceLocked
+                          ? null
+                          : () => _openRegister(context),
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                      label: Text(
+                        l.getStarted,
+                        style: TextStyle(
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: palette.gold,
+                        foregroundColor: palette.tealDeep,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: controller.deviceLocked
+                          ? null
+                          : () => _googleSignIn(context),
+                      icon: const Icon(Icons.account_circle_outlined),
+                      label: Text(
+                        l.continueWithGoogle,
+                        style: TextStyle(
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.teal,
+                        side: BorderSide(
+                          color: palette.teal.withValues(alpha: 0.3),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
                     onPressed: controller.deviceLocked
                         ? null
                         : () => _openRegister(context),
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: Text(
-                      l.getStarted,
+                    child: Text(
+                      l.alreadyHaveCode,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: palette.gold,
-                      foregroundColor: palette.tealDeep,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
+                        color: palette.muted,
+                        height: 1.6,
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 50,
-                  child: OutlinedButton.icon(
-                    onPressed: controller.deviceLocked
-                        ? null
-                        : () => _googleSignIn(context),
-                    icon: const Icon(Icons.account_circle_outlined),
-                    label: Text(
-                      l.continueWithGoogle,
-                      style: TextStyle(
-                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: palette.teal,
-                      side: BorderSide(
-                        color: palette.teal.withValues(alpha: 0.3),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                TextButton(
-                  onPressed: controller.deviceLocked
-                      ? null
-                      : () => _openRegister(context),
-                  child: Text(
-                    l.alreadyHaveCode,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      color: palette.muted,
-                      height: 1.6,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _Footer(l: l),
-              ],
+                  const SizedBox(height: 16),
+                  _Footer(l: l),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -364,8 +362,6 @@ class _Hero extends StatelessWidget {
             children: <Widget>[
               _HeroStat(value: '4', label: l.voicesTitle),
               const SizedBox(width: 22),
-              _HeroStat(value: 'WAV', label: 'MP3'),
-              const SizedBox(width: 22),
               _HeroStat(value: '100%', label: l.offline),
             ],
           ),
@@ -417,7 +413,7 @@ class _FeatureGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final bool singleColumn = constraints.maxWidth < 430;
+        final bool singleColumn = constraints.maxWidth < 320;
         final double width = singleColumn
             ? constraints.maxWidth
             : (constraints.maxWidth - 12) / 2;
@@ -533,11 +529,7 @@ class _Steps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final NaraPalette palette = context.palette;
-    final List<String> steps = <String>[
-      l.stepRegister,
-      l.stepCode,
-      l.stepUse,
-    ];
+    final List<String> steps = <String>[l.stepRegister, l.stepCode, l.stepUse];
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
@@ -549,8 +541,11 @@ class _Steps extends StatelessWidget {
         children: <Widget>[
           for (int i = 0; i < steps.length; i++) ...<Widget>[
             if (i > 0)
-              Icon(Icons.chevron_right_rounded,
-                  size: 18, color: palette.gold.withValues(alpha: 0.8)),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: palette.gold.withValues(alpha: 0.8),
+              ),
             Expanded(
               child: Column(
                 children: <Widget>[
