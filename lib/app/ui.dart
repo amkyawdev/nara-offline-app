@@ -32,8 +32,9 @@ class NaraHeroHeader extends StatelessWidget {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
     final List<Color> colors = gradient ?? <Color>[p.tealDeep, p.teal, p.gold];
-    final List<double>? stops =
-        colors.length == 3 ? const <double>[0, 0.58, 1] : null;
+    final List<double>? stops = colors.length == 3
+        ? const <double>[0, 0.58, 1]
+        : null;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -136,7 +137,11 @@ class _Mark extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: logoAsset != null
             ? Image.asset(logoAsset!, fit: BoxFit.cover)
-            : Icon(icon ?? Icons.auto_awesome_rounded, color: p.onTeal, size: 24),
+            : Icon(
+                icon ?? Icons.auto_awesome_rounded,
+                color: p.onTeal,
+                size: 24,
+              ),
       ),
     );
   }
@@ -207,11 +212,7 @@ class NaraCard extends StatelessWidget {
     if (onTap == null) return body;
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: body,
-      ),
+      child: InkWell(onTap: onTap, borderRadius: radius, child: body),
     );
   }
 }
@@ -305,15 +306,9 @@ class NaraPill extends StatelessWidget {
   }
 }
 
-
 /// Inline SVG icon. Assets live in `assets/svg/<name>.svg` and are tinted.
 class NaraSvg extends StatelessWidget {
-  const NaraSvg(
-    this.name, {
-    super.key,
-    this.size = 22,
-    this.color,
-  });
+  const NaraSvg(this.name, {super.key, this.size = 22, this.color});
 
   final String name;
   final double size;
@@ -578,19 +573,14 @@ class _NaraCollapsibleCardState extends State<NaraCollapsibleCard> {
                 ),
                 if (widget.trailing != null) widget.trailing!,
                 Icon(
-                  _open
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
+                  _open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                   size: 20,
                   color: p.muted,
                 ),
               ],
             ),
           ),
-          if (_open) ...<Widget>[
-            const SizedBox(height: 6),
-            widget.child,
-          ],
+          if (_open) ...<Widget>[const SizedBox(height: 6), widget.child],
         ],
       ),
     );
@@ -612,7 +602,8 @@ Future<T?> showNaraSheet<T>(
       final NaraPalette p = sheetContext.palette;
       return Container(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(sheetContext).size.height * (tall ? 0.92 : 0.76),
+          maxHeight:
+              MediaQuery.of(sheetContext).size.height * (tall ? 0.92 : 0.76),
         ),
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
@@ -702,6 +693,55 @@ class NaraSheetHeader extends StatelessWidget {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact inline message with an optional action.
+class NaraInlineNotice extends StatelessWidget {
+  const NaraInlineNotice({
+    super.key,
+    required this.message,
+    this.icon = Icons.info_outline_rounded,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String message;
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: p.gold.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.gold.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 18, color: p.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 13,
+                height: 1.5,
+                color: p.ink,
+              ),
+            ),
+          ),
+          if (actionLabel != null && onAction != null)
+            TextButton(onPressed: onAction, child: Text(actionLabel!)),
         ],
       ),
     );

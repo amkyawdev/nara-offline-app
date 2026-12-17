@@ -261,6 +261,16 @@ class L10n {
   // Generator
   String get generatorTitle => t('အသံထွက် စတူဒီယို', 'TTS Generator');
   String get generatorSubtitle => 'Nara Model Engine Offline';
+  String get noVoiceSelected => t('အသံ မရွေးရသေး', 'No voice selected');
+  String get srtLabel => 'SRT';
+  String get voices => t('အသံများ', 'Voices');
+  String get exportMenu => t('ထုတ်ယူမည်', 'Export');
+  String get clearMenu => t('ရှင်းလင်းမည်', 'Clear');
+  String get manageVoicesMenu => t('အသံများ စီမံမည်', 'Manage voices');
+  String get engineSlow => t(
+    'အသံစနစ် ဖွင့်ရန် အချိန်ကြာနေသည်။',
+    'The engine is taking longer than usual to start.',
+  );
   String get openingEngine => t('အသံစနစ် ဖွင့်နေသည်…', 'Starting the engine…');
   String get noVoiceTitle => t('အသံဖိုင် မရှိသေးပါ', 'No voice installed yet');
   String get noVoiceBody => t(

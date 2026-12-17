@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -126,7 +128,7 @@ class _StudioScreenState extends State<StudioScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: controller.initialising
-            ? const _OpeningView()
+            ? _OpeningView(controller: controller)
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
                 children: <Widget>[
@@ -237,28 +239,63 @@ class _PronunciationDebug extends StatelessWidget {
   }
 }
 
-class _OpeningView extends StatelessWidget {
-  const _OpeningView();
+class _OpeningView extends StatefulWidget {
+  const _OpeningView({required this.controller});
+
+  final StudioController controller;
+
+  @override
+  State<_OpeningView> createState() => _OpeningViewState();
+}
+
+class _OpeningViewState extends State<_OpeningView> {
+  Timer? _slowTimer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _slowTimer = Timer(const Duration(seconds: 10), () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: p.gold),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            l.openingEngine,
-            style: TextStyle(fontFamily: kMyanmarFont, color: p.muted),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 2.4, color: p.gold),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              l.openingEngine,
+              style: TextStyle(fontFamily: kMyanmarFont, color: p.muted),
+            ),
+            if (_slow) ...<Widget>[
+              const SizedBox(height: 16),
+              NaraInlineNotice(
+                message: l.engineSlow,
+                actionLabel: l.retry,
+                onAction: widget.controller.initialise,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -289,20 +326,43 @@ class _Header extends StatelessWidget {
         if (onBack != null)
           IconButton(
             onPressed: onBack,
-            tooltip: 'Back',
+            tooltip: l.back,
             icon: Icon(Icons.arrow_back_rounded, color: p.onTeal),
           ),
         IconButton(
-          onPressed: controller.planned.isEmpty || controller.busy
-              ? null
-              : onExport,
-          tooltip: l.exportBoth,
-          icon: Icon(Icons.download_rounded, color: p.onTeal),
-        ),
-        IconButton(
           onPressed: onManageVoices,
-          tooltip: l.manageVoicesTooltip,
-          icon: Icon(Icons.tune_rounded, color: p.onTeal),
+          tooltip: l.voices,
+          icon: Icon(Icons.record_voice_over_rounded, color: p.onTeal),
+        ),
+        PopupMenuButton<String>(
+          tooltip: l.more,
+          icon: Icon(Icons.more_vert_rounded, color: p.onTeal),
+          onSelected: (String value) {
+            switch (value) {
+              case 'export':
+                onExport();
+              case 'clear':
+                controller.clearText();
+              case 'voices':
+                onManageVoices();
+            }
+          },
+          itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+            PopupMenuItem<String>(
+              value: 'export',
+              enabled: controller.planned.isNotEmpty && !controller.busy,
+              child: Text(l.exportMenu),
+            ),
+            PopupMenuItem<String>(
+              value: 'clear',
+              enabled: controller.text.isNotEmpty && !controller.busy,
+              child: Text(l.clearMenu),
+            ),
+            PopupMenuItem<String>(
+              value: 'voices',
+              child: Text(l.manageVoicesMenu),
+            ),
+          ],
         ),
       ],
       footer: controller.installed.isEmpty
@@ -372,7 +432,7 @@ class _NoVoiceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
-    return _CardShell(
+    return NaraCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -427,7 +487,7 @@ class _EditorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
-    return _CardShell(
+    return NaraCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -546,7 +606,7 @@ class _ControlsCard extends StatelessWidget {
         : controller.speaking || controller.preparing
         ? l.speaking
         : l.play;
-    return _CardShell(
+    return NaraCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -564,7 +624,7 @@ class _ControlsCard extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                controller.voice?.name ?? '—',
+                controller.voice?.name ?? l.noVoiceSelected,
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -782,7 +842,7 @@ class _PlanCard extends StatelessWidget {
       0,
       (int sum, chunk) => sum + chunk.tokenCount,
     );
-    return _CardShell(
+    return NaraCard(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -798,7 +858,7 @@ class _PlanCard extends StatelessWidget {
                 value: '${controller.planned.first.styleIndex}',
               ),
               if (controller.hasSrt)
-                _Stat(label: 'SRT', value: '${controller.srtCues.length}'),
+                _Stat(label: l.srtLabel, value: '${controller.srtCues.length}'),
             ],
           ),
           if (controller.warnings != null) ...<Widget>[
@@ -883,23 +943,32 @@ class _Samples extends StatelessWidget {
           runSpacing: 8,
           children: <Widget>[
             for (final String sample in samplePassages)
-              ActionChip(
-                onPressed: () => controller.useSample(sample),
-                backgroundColor: p.card,
-                side: BorderSide(color: p.ink.withValues(alpha: 0.08)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                label: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 260),
-                  child: Text(
-                    sample.length > 34 ? '${sample.substring(0, 34)}…' : sample,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: kMyanmarFont,
-                      fontSize: 13.5,
-                      color: p.ink,
+              Semantics(
+                button: true,
+                label: sample,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ActionChip(
+                    onPressed: () => controller.useSample(sample),
+                    backgroundColor: p.card,
+                    side: BorderSide(color: p.ink.withValues(alpha: 0.08)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      child: Text(
+                        sample.length > 34
+                            ? '${sample.substring(0, 34)}…'
+                            : sample,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: kMyanmarFont,
+                          fontSize: 13,
+                          color: p.ink,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -928,37 +997,42 @@ class _History extends StatelessWidget {
         for (final String entry in controller.history)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: InkWell(
-              onTap: () => controller.useSample(entry),
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: p.card,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: p.ink.withValues(alpha: 0.06)),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.history_rounded, size: 16, color: p.muted),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        entry,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: kMyanmarFont,
-                          fontSize: 13.5,
-                          height: 1.6,
-                          color: p.ink,
+            child: Semantics(
+              button: true,
+              label: entry,
+              child: InkWell(
+                onTap: () => controller.useSample(entry),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.card,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: p.ink.withValues(alpha: 0.06)),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.history_rounded, size: 16, color: p.muted),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          entry,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: kMyanmarFont,
+                            fontSize: 13,
+                            height: 1.6,
+                            color: p.ink,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1015,18 +1089,4 @@ class _Pill extends StatelessWidget {
       ),
     );
   }
-}
-
-class _CardShell extends StatelessWidget {
-  const _CardShell({
-    required this.child,
-    this.padding = const EdgeInsets.all(12),
-  });
-
-  final Widget child;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) =>
-      NaraCard(padding: padding, child: child);
 }
