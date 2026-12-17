@@ -57,13 +57,26 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  /// Never show a full email; keep the domain for recognition.
+  String _maskEmail(String email) {
+    if (email.isEmpty) return '';
+    final int at = email.indexOf('@');
+    if (at <= 0) return '${email[0]}***';
+    return '${email[0]}***${email.substring(at)}';
+  }
+
+  /// Identifiers are shown as a short prefix only (security phase 5.3).
+  String _maskId(int id) {
+    final String value = id.toString();
+    return value.length <= 6 ? value : '${value.substring(0, 6)}…';
+  }
+
   Future<void> _saveGeminiKey() async {
     await context.appSettings.setGeminiKey(_geminiCtrl.text);
     if (!mounted) return;
     setState(() => _obscureGemini = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Gemini API key saved on this device.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(context.l10n.geminiSavedSnack)));
   }
 
   void dispose() {
@@ -103,17 +116,11 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _openDocs() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const DocsPage()),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const DocsPage()));
   }
 
-  Widget _quotaRow(
-    NaraPalette p,
-    L10n l,
-    String label,
-    QuotaFeature feature,
-  ) {
+  Widget _quotaRow(NaraPalette p, L10n l, String label, QuotaFeature feature) {
     final int used = widget.quota.used(feature);
     final int limit = widget.quota.limit(feature);
     final double fraction = limit <= 0 ? 0 : (used / limit).clamp(0.0, 1.0);
@@ -217,6 +224,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: l.settingsSubtitle,
                 ),
                 const SizedBox(height: 16),
+                _GroupHeader(label: l.settingsGroupPreferences),
+                const SizedBox(height: 8),
                 _SectionCard(
                   icon: Icons.palette_outlined,
                   title: l.appearance,
@@ -230,8 +239,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               Text(
                                 l.language,
                                 style: TextStyle(
-                                  fontFamily:
-                                      l.isMyanmar ? kMyanmarFont : null,
+                                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w600,
                                   color: p.ink,
@@ -241,8 +249,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               Text(
                                 l.languageDesc,
                                 style: TextStyle(
-                                  fontFamily:
-                                      l.isMyanmar ? kMyanmarFont : null,
+                                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
                                   fontSize: 12.5,
                                   height: 1.6,
                                   color: p.muted,
@@ -365,9 +372,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
+                _GroupHeader(label: l.settingsGroupAi),
+                const SizedBox(height: 8),
                 _SectionCard(
                   icon: Icons.cloud_done_outlined,
-                  title: 'Cloud AI (server-managed)',
+                  title: l.cloudAiTitle,
                   children: <Widget>[
                     Text(
                       'Whisper နှင့် ဘာသာပြန် (AI) ကို '
@@ -385,7 +394,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 14),
                 _SectionCard(
                   icon: Icons.key_outlined,
-                  title: 'Gemini API key (optional)',
+                  title: l.geminiTitle,
                   children: <Widget>[
                     TextField(
                       controller: _geminiCtrl,
@@ -395,9 +404,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         hintText: 'AIza…',
                         isDense: true,
                         suffixIcon: IconButton(
-                          onPressed: () => setState(
-                            () => _obscureGemini = !_obscureGemini,
-                          ),
+                          onPressed: () =>
+                              setState(() => _obscureGemini = !_obscureGemini),
                           icon: Icon(
                             _obscureGemini
                                 ? Icons.visibility_off_outlined
@@ -412,7 +420,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         FilledButton.tonalIcon(
                           onPressed: _saveGeminiKey,
                           icon: const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('Save key'),
+                          label: Text(l.saveKey),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -516,9 +524,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
+                _GroupHeader(label: l.settingsGroupApp),
+                const SizedBox(height: 8),
                 _SectionCard(
                   icon: Icons.system_update_rounded,
-                  title: 'Update',
+                  title: l.updateTitle,
                   children: <Widget>[
                     Text(
                       'လက်ရှိ ဗားရှင်း $kAppVersion',
@@ -534,13 +544,12 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: OutlinedButton.icon(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => UpdatePage(
-                              activation: widget.activation,
-                            ),
+                            builder: (_) =>
+                                UpdatePage(activation: widget.activation),
                           ),
                         ),
                         icon: const Icon(Icons.system_update_rounded, size: 18),
-                        label: const Text('Update စစ်ဆေးမည်'),
+                        label: Text(l.updateCheck),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.teal,
                           side: BorderSide(
@@ -588,9 +597,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: FilledButton.icon(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => PaymentPage(
-                              activation: widget.activation,
-                            ),
+                            builder: (_) =>
+                                PaymentPage(activation: widget.activation),
                           ),
                         ),
                         icon: const Icon(Icons.payment_rounded, size: 18),
@@ -644,18 +652,15 @@ class _SettingsPageState extends State<SettingsPage> {
                       label: l.registeredEmail,
                       value: widget.activation.email.isEmpty
                           ? '—'
-                          : widget.activation.email,
+                          : _maskEmail(widget.activation.email),
                     ),
                     _InfoRow(
-                      label: 'USER_ID',
+                      label: l.userIdLabel,
                       value: widget.activation.userId == null
                           ? '—'
-                          : '#${widget.activation.userId}',
+                          : _maskId(widget.activation.userId!),
                     ),
-                    _InfoRow(
-                      label: l.plan,
-                      value: widget.activation.planLabel,
-                    ),
+                    _InfoRow(label: l.plan, value: widget.activation.planLabel),
                     _InfoRow(
                       label: l.expiry,
                       value: widget.activation.expiryLabel,
@@ -688,13 +693,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
+                _GroupHeader(label: l.settingsGroupAbout),
+                const SizedBox(height: 8),
                 _SectionCard(
                   icon: Icons.info_outline_rounded,
                   title: l.aboutApp,
                   children: <Widget>[
                     _InfoRow(label: l.version, value: '2.0.0 (2)'),
-                    _InfoRow(label: l.engine, value: 'Nara Model Engine'),
-                    _InfoRow(label: l.license, value: 'Apache-2.0'),
+                    _InfoRow(label: l.engine, value: l.engineName),
+                    _InfoRow(label: l.license, value: l.appLicenseValue),
                     const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
@@ -736,6 +743,30 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: p.muted,
         ),
       ),
     );

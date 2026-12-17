@@ -21,7 +21,11 @@ class NaraApp extends StatelessWidget {
             debugShowCheckedModeBanner: false,
             theme: buildNaraTheme(),
             darkTheme: buildNaraDarkTheme(),
-            themeMode: settings.lightMode ? ThemeMode.light : ThemeMode.dark,
+            themeMode: switch (settings.themeMode) {
+              AppThemeMode.light => ThemeMode.light,
+              AppThemeMode.dark => ThemeMode.dark,
+              AppThemeMode.system => ThemeMode.system,
+            },
             home: const AuthGate(),
           ),
         );

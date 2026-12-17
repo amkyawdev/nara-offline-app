@@ -17,6 +17,54 @@ class L10n {
   String get appTagline => 'TTS · Motion · Movie · Recap';
   String get generator => t('အသံထွက်', 'TTS');
   String get settings => t('ဆက်တင်', 'Settings');
+  String get settingsGroupPreferences => t('ရွေးချယ်မှုများ', 'Preferences');
+  String get settingsGroupAi => t('AI နှင့် cloud', 'AI and cloud');
+  String get settingsGroupApp => t('အက်ပ်', 'App');
+  String get settingsGroupAbout => t('အကြောင်း', 'About');
+  String get themeLabel => t('အပြင်အဆင်', 'Theme');
+  String get themeSystem => t('စနစ်အတိုင်း', 'System');
+  String get themeLight => t('အလင်း', 'Light');
+  String get themeDark => t('အမှောင်', 'Dark');
+  String get themeDesc => t(
+    'စနစ်၊ အလင်း သို့မဟုတ် အမှောင် ရွေးပါ',
+    'Follow the system, or force light or dark.',
+  );
+  String get cloudAiTitle =>
+      t('Cloud AI (ဆာဗာ စီမံ)', 'Cloud AI (server-managed)');
+  String get cloudAiBody => t(
+    'AI သည် ဆာဗာပေါ်တွင် အလုပ်လုပ်ပြီး အကောင့် လိုအပ်သည်။',
+    'AI runs on the server and needs an active account.',
+  );
+  String get geminiTitle =>
+      t('Gemini API key (ရွေးချယ်နိုင်)', 'Gemini API key (optional)');
+  String get geminiBody => t(
+    'ကိုယ်ပိုင် Gemini key ဖြင့် AI ကို သုံးနိုင်သည်။ key ကို ဤစက်ပေါ်တွင်သာ သိမ်းသည်။',
+    'Use your own Gemini key. The key is stored on this device.',
+  );
+  String get geminiSaved => t('သိမ်းပြီး', 'Saved');
+  String get geminiSavedSnack => t(
+    'Gemini API key ကို ဤစက်တွင် သိမ်းပြီးပါပြီ။',
+    'Gemini API key saved on this device.',
+  );
+  String get saveKey => t('Key သိမ်းမည်', 'Save key');
+  String get removeKey => t('Key ဖျက်မည်', 'Remove key');
+  String get removeKeyBody => t(
+    'ဤစက်ပေါ်ရှိ Gemini key ကို ဖျက်မည်လား?',
+    'Remove the Gemini key stored on this device?',
+  );
+  String get showKey => t('Key ပြမည်', 'Show key');
+  String get hideKey => t('Key ဖျောက်မည်', 'Hide key');
+  String get updateTitle => t('Update', 'Update');
+  String get updateCheck => t('Update စစ်ဆေးမည်', 'Check for updates');
+  String get engineName => t('Nara မော်ဒယ် အင်ဂျင်', 'Nara Model Engine');
+  String get appLicenseValue => 'Apache-2.0';
+  String get creditsTitle => t('ခရက်ဒစ်များ', 'Credits');
+  String get openLicences =>
+      t('Open-source လိုင်စင်များ', 'Open-source licences');
+  String get userIdLabel => t('အသုံးပြုသူ ID', 'User ID');
+  String get signOutConfirm =>
+      t('အကောင့်မှ ထွက်မည်လား?', 'Sign out of this account?');
+
   String get docs => t('စာတမ်း', 'Docs');
   String get about => t('အကြောင်း', 'About');
   String get admin => t('Admin', 'Admin');

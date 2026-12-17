@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
@@ -76,9 +77,49 @@ class AboutPage extends StatelessWidget {
                         l.appTagline,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           letterSpacing: 0.2,
                           color: p.onTeal.withValues(alpha: 0.68),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Semantics(
+                        button: true,
+                        label: '${l.version} $kAppVersion',
+                        child: InkWell(
+                          onTap: () {
+                            Clipboard.setData(
+                              const ClipboardData(text: kAppVersion),
+                            );
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text('${l.version}: $kAppVersion'),
+                                ),
+                              );
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: p.onTeal.withValues(alpha: 0.30),
+                              ),
+                            ),
+                            child: Text(
+                              kAppVersion,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: p.onTeal,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -100,10 +141,13 @@ class AboutPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     _InfoRow(label: l.version, value: kAppVersion),
-                    _InfoRow(label: l.engine, value: 'Nara Model Engine'),
-                    _InfoRow(label: l.license, value: 'Apache-2.0'),
+                    _InfoRow(label: l.engine, value: l.engineName),
+                    _InfoRow(label: l.license, value: l.appLicenseValue),
                     _InfoRow(label: l.offline, value: l.yes),
-                    _InfoRow(label: l.language, value: l.isMyanmar ? 'မြန်မာ / English' : 'Myanmar / English'),
+                    _InfoRow(
+                      label: l.language,
+                      value: l.isMyanmar ? l.myanmar : l.english,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -135,7 +179,8 @@ class AboutPage extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: () => const PlatformBridge().openUrl(adminUrl),
+                        onPressed: () =>
+                            const PlatformBridge().openUrl(adminUrl),
                         icon: const Icon(Icons.open_in_new_rounded, size: 18),
                         label: Text(l.contactOnTikTok),
                         style: FilledButton.styleFrom(
