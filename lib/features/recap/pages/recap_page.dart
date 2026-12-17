@@ -1174,32 +1174,75 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _movieSettingsCard(NaraPalette p, L10n l) {
+    final RecapResolution size = c.effectiveResolution;
+    final String ratio = _aspectLabel(size.width, size.height);
+    final TextStyle caption = TextStyle(
+      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: p.muted,
+    );
     return _Card(
       p: p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _title(l, 'Movie size & resolution'),
+          _title(l, l.movieSizeTitle),
           const SizedBox(height: 6),
-          _dropdown(
-            p: p,
-            label: l.outputSize,
-            value: c.resolutionId,
-            items: recapResolutions
-                .map(
-                  (RecapResolution r) => DropdownMenuItem<String>(
-                    value: r.id,
-                    child: Text(r.label),
-                  ),
-                )
-                .toList(growable: false),
-            onChanged: c.busy ? null : c.setResolution,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(l.outputSize, style: caption),
+                    _dropdown(
+                      p: p,
+                      label: l.outputSize,
+                      value: c.resolutionId,
+                      items: recapResolutions
+                          .map(
+                            (RecapResolution r) => DropdownMenuItem<String>(
+                              value: r.id,
+                              child: Text(r.label),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: c.busy ? null : c.setResolution,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(l.aspectRatioLabel, style: caption),
+                    Container(
+                      height: 44,
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: p.cream,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: p.ink.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: Text(ratio, style: TextStyle(color: p.ink)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
-            '${l.outputSize}: ${c.effectiveResolution.label}'
-            ' · ${l.sourceOrientation}',
-            style: TextStyle(fontSize: 11, color: p.muted),
+            '${l.outputPixels(size.width, size.height)} · '
+            '${l.sourceOrientation}',
+            style: TextStyle(fontSize: 13, color: p.muted),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -1243,6 +1286,18 @@ class _RecapPageState extends State<RecapPage> {
         ],
       ),
     );
+  }
+
+  String _aspectLabel(int width, int height) {
+    if (width <= 0 || height <= 0) return '16:9';
+    int a = width;
+    int b = height;
+    while (b != 0) {
+      final int t = b;
+      b = a % b;
+      a = t;
+    }
+    return '${width ~/ a}:${height ~/ a}';
   }
 
   Widget _imageUploadCard(NaraPalette p, L10n l) {
@@ -2733,14 +2788,14 @@ class _RecapPageState extends State<RecapPage> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 11.5,
+                fontSize: 13,
                 height: 1.55,
                 color: p.muted,
               ),
             ),
             const SizedBox(height: 6),
             SizedBox(
-              height: 166,
+              height: 168,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: c.prompts.length,
@@ -2750,15 +2805,10 @@ class _RecapPageState extends State<RecapPage> {
                   final RecapPrompt prompt = c.prompts[index];
                   return _PromptTile(
                     p: p,
+                    l: l,
                     prompt: prompt,
                     selected: prompt.id == c.selectedPromptId,
-                    onTap: c.busy ? null : () => c.selectPrompt(prompt.id),
-                    onPreview: c.busy || prompt.demoVideo == null
-                        ? null
-                        : () => _openVideo(
-                            assetPath: 'assets/${prompt.demoVideo}',
-                            title: prompt.name,
-                          ),
+                    onTap: c.busy ? null : () => _applyPrompt(prompt),
                   );
                 },
               ),
@@ -2767,6 +2817,52 @@ class _RecapPageState extends State<RecapPage> {
         ],
       ),
     );
+  }
+
+  /// Applying a preset replaces the title, effects and subtitle style, so ask
+  /// first when the user already changed them.
+  Future<void> _applyPrompt(RecapPrompt prompt) async {
+    if (c.busy) return;
+    if (_promptValuesEdited()) {
+      final L10n l = context.l10n;
+      final bool? confirmed = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext context) => AlertDialog(
+          title: Text(l.applyPrompt(prompt.name)),
+          content: Text(l.applyPromptBody),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l.apply),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    c.selectPrompt(prompt.id);
+  }
+
+  bool _promptValuesEdited() {
+    final RecapPrompt? current = c.selectedPrompt;
+    if (current == null) return false;
+    final Set<String> expected = current.visualEffects
+        .where(
+          (String effect) =>
+              effect != 'layer_explode' &&
+              c.effects.any(
+                (RecapEffect item) => item.id == effect && item.available,
+              ),
+        )
+        .toSet();
+    final bool sameEffects =
+        expected.length == c.selectedEffectIds.length &&
+        expected.containsAll(c.selectedEffectIds);
+    return !sameEffects || c.title != current.name;
   }
 
   Widget _effectsCard(NaraPalette p, L10n l) {
@@ -3318,98 +3414,105 @@ class _RecapPageState extends State<RecapPage> {
 class _PromptTile extends StatelessWidget {
   const _PromptTile({
     required this.p,
+    required this.l,
     required this.prompt,
     required this.selected,
     required this.onTap,
-    required this.onPreview,
   });
 
   final NaraPalette p;
+  final L10n l;
   final RecapPrompt prompt;
   final bool selected;
   final VoidCallback? onTap;
-  final VoidCallback? onPreview;
 
   @override
   Widget build(BuildContext context) {
-    final Color fg = selected ? p.onTeal : p.ink;
-    return SizedBox(
-      width: 184,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            gradient: selected
-                ? LinearGradient(colors: <Color>[p.gold, p.teal])
-                : null,
-            color: selected ? null : p.ink.withValues(alpha: 0.03),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? p.gold : p.ink.withValues(alpha: 0.08),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: prompt.name,
+      child: SizedBox(
+        width: 180,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            decoration: BoxDecoration(
+              color: p.cream,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? p.gold : p.ink.withValues(alpha: 0.08),
+                width: selected ? 2 : 1,
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Icon(Icons.auto_awesome, size: 16, color: fg),
-                  const Spacer(),
-                  if (onPreview != null)
-                    SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: IconButton(
-                        onPressed: onPreview,
-                        padding: EdgeInsets.zero,
-                        iconSize: 18,
-                        icon: Icon(
-                          Icons.play_circle_outline_rounded,
-                          color: fg,
-                        ),
-                        tooltip: 'Demo',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(12),
+                  ),
+                  child: Container(
+                    height: 64,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: <Color>[
+                          p.teal.withValues(alpha: 0.22),
+                          p.gold.withValues(alpha: 0.28),
+                        ],
                       ),
                     ),
-                  if (selected) Icon(Icons.check_circle, size: 16, color: fg),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                prompt.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: fg,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                prompt.category.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 9.5,
-                  letterSpacing: 0.6,
-                  fontWeight: FontWeight.w700,
-                  color: fg.withValues(alpha: 0.75),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: Text(
-                  prompt.description,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    height: 1.45,
-                    color: fg.withValues(alpha: 0.85),
+                    child: Icon(
+                      Icons.movie_filter_rounded,
+                      size: 24,
+                      color: p.ink.withValues(alpha: 0.55),
+                      semanticLabel: l.promptThumbnail,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              prompt.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: p.ink,
+                              ),
+                            ),
+                          ),
+                          if (selected)
+                            Icon(Icons.check_circle, size: 18, color: p.teal),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        prompt.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                          fontSize: 11,
+                          height: 1.35,
+                          color: p.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

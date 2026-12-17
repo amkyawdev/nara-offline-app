@@ -542,6 +542,11 @@ class L10n {
   String get colourPurple => t('ခရမ်း', 'Purple');
   String get colourTransparent => t('အကြည်', 'Transparent');
   String get outputSize => t('ထွက်ရှိ ဗီဒီယို အရွယ်', 'Output size');
+  String get movieSizeTitle =>
+      t('ရုပ်ရှင် အရွယ်နှင့် resolution', 'Movie size and resolution');
+  String get aspectRatioLabel => t('အချိုး', 'Aspect ratio');
+  String outputPixels(int width, int height) => '$width x $height';
+
   String get recapTitleLabel => t('ခေါင်းစဉ်', 'Title');
   String get watermarkLabel => t('Watermark', 'Watermark');
   String get watermarkLocked => t(
@@ -566,6 +571,15 @@ class L10n {
   String get watchVideo => t('ဖွင့်ကြည့်မည်', 'Watch');
   String get effectsSelected => t('ရွေးထားသော effect', 'Effects selected');
   String get promptHint => t('Prompt တစ်ခု ရွေးပါ', 'Choose a prompt');
+  String applyPrompt(String name) => t('$name ကို သုံးမလား?', 'Apply $name?');
+  String get applyPromptBody => t(
+    'လက်ရှိ ခေါင်းစဉ်၊ effect နှင့် စာတန်းထိုး စတိုင်ကို အစားထိုးပါမည်။',
+    'This replaces your current title, effects and subtitle style.',
+  );
+  String get apply => t('သုံးမည်', 'Apply');
+  String get promptSelected => t('ရွေးထားသည်', 'Selected');
+  String get promptThumbnail => t('Prompt နမူနာ', 'Prompt thumbnail');
+
   String get cuesSelected => t('ရွေးထားသော အပိုင်း', 'Selected cues');
   String get quotaTitle => t('အခမဲ့ အသုံးပြုခွင့်', 'Free usage');
   String get premiumUnlimited =>
