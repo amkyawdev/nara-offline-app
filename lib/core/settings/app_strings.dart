@@ -559,6 +559,36 @@ class L10n {
     'Scene ကူးပြောင်းချိန် ဖျောက်ဖျက်မှု effect',
     'Cross-fades between scenes',
   );
+  String get textToolsTitle => t('စာသား ကိရိယာများ', 'Text tools');
+  String get textToolsSubtitle =>
+      t('ခေါင်းစဉ် · စာတန်းထိုး · စာသားထည့်', 'Title · Subtitles · Add text');
+  String get fontsLabel => t('ဖောင့်', 'Fonts');
+  String get borderShadow => t('ဘောင် / အရိပ်', 'Border / shadow');
+  String overlayOpacityLabel(String percent) =>
+      t('အလင်းအမှောင် $percent', 'Opacity $percent');
+  String get addTextOverlay => t('စာသား ထပ်ထည့်', 'Add text overlay');
+  String get imageToolsTitle => t('ပုံ ကိရိယာများ', 'Image tools');
+  String get uploadSheetTitle => t('တင်မှု', 'Upload');
+  String get uploadMovie => t('ရုပ်ရှင်', 'Movie');
+  String get uploadMovieBody => t('ဗီဒီယို တင်မည်', 'Import a video');
+  String get uploadSrt => t('SRT', 'SRT');
+  String get uploadSrtBody => t('စာတန်းထိုး တင်မည်', 'Import subtitles');
+  String get uploadAudio => t('အသံ', 'Audio');
+  String get uploadAudioBody => t('နောက်ခံ ဂီတ', 'Background music');
+  String get uploadVoice => t('အသံထွက်', 'Voice');
+  String get uploadVoiceBody => t('အသံ အသံဖမ်းမည်', 'Record a voice clip');
+  String get uploadImage => t('ပုံ', 'Image');
+  String get uploadImageBody => t('Overlay ပုံ', 'Overlay image');
+
+  String get uploadSheetSubtitle => t(
+    'ရုပ်ရှင် · SRT · အသံ · အသံထွက် · ပုံ',
+    'Movie · SRT · Audio · Voice · Image',
+  );
+  String get effectsTitle => t('Effects', 'Effects');
+  String get effectsPreviewNote => t(
+    'အရောင် grade များ live ပြသည်။ particle နှင့် transition များကို render တွင်ထည့်သည်။',
+    'Colour grades preview live; particles and transitions apply on render.',
+  );
   String get audioUploadTitle => t('အသံ တင်မှု', 'Audio upload');
   String get audioEmpty => t('နောက်ခံ ဂီတ မရှိသေး', 'No background music yet');
   String get imageUploadTitle =>

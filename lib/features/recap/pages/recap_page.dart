@@ -383,7 +383,7 @@ class _RecapPageState extends State<RecapPage> {
               const Spacer(),
               Text(
                 '${c.cues.length} cues',
-                style: TextStyle(fontSize: 9.5, color: p.muted),
+                style: TextStyle(fontSize: 11, color: p.muted),
               ),
               IconButton(
                 onPressed: c.busy ? null : () => _openWritingDialog(p, l),
@@ -409,7 +409,7 @@ class _RecapPageState extends State<RecapPage> {
             )
           else
             SizedBox(
-              height: 38,
+              height: 52,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: c.cues.length,
@@ -442,7 +442,7 @@ class _RecapPageState extends State<RecapPage> {
                         children: <Widget>[
                           Text(
                             '${index + 1}',
-                            style: TextStyle(fontSize: 7.5, color: p.muted),
+                            style: TextStyle(fontSize: 11, color: p.muted),
                           ),
                           Text(
                             cue.text,
@@ -450,7 +450,7 @@ class _RecapPageState extends State<RecapPage> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                              fontSize: 9.5,
+                              fontSize: 11,
                               color: p.ink,
                             ),
                           ),
@@ -491,7 +491,7 @@ class _RecapPageState extends State<RecapPage> {
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 minimumSize: const Size(0, 30),
-                textStyle: const TextStyle(fontSize: 9.5),
+                textStyle: const TextStyle(fontSize: 11),
               ),
               icon: const Icon(Icons.upload_rounded, size: 14),
               label: Text(l.add),
@@ -559,7 +559,7 @@ class _RecapPageState extends State<RecapPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w800,
               color: p.ink,
             ),
@@ -569,7 +569,7 @@ class _RecapPageState extends State<RecapPage> {
             maxLines: 2,
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 7.5, height: 1.25, color: p.muted),
+            style: TextStyle(fontSize: 11, height: 1.25, color: p.muted),
           ),
         ],
       ),
@@ -582,28 +582,29 @@ class _RecapPageState extends State<RecapPage> {
       builder: (BuildContext sheet) => ListView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
         children: <Widget>[
-          const NaraSheetHeader(
-            title: 'Upload',
-            subtitle: 'Movie · SRT · Audio · Voice · Image',
+          NaraSheetHeader(
+            title: l.uploadSheetTitle,
+            subtitle: l.uploadSheetSubtitle,
             svg: 'upload',
+            onClose: () => Navigator.of(sheet).pop(),
           ),
-          _uploadAction('Movie', 'movie', 'Import a video', () {
+          _uploadAction(l.uploadMovie, 'movie', l.uploadMovieBody, () {
             Navigator.of(sheet).pop();
             c.pickVideo();
           }),
-          _uploadAction('SRT', 'srt', 'Import subtitles', () {
+          _uploadAction(l.uploadSrt, 'srt', l.uploadSrtBody, () {
             Navigator.of(sheet).pop();
             c.importSrt();
           }),
-          _uploadAction('Audio', 'audio', 'Background music', () {
+          _uploadAction(l.uploadAudio, 'audio', l.uploadAudioBody, () {
             Navigator.of(sheet).pop();
             _pickAudio();
           }),
-          _uploadAction('Voice', 'voice', 'Record a voice clip', () {
+          _uploadAction(l.uploadVoice, 'voice', l.uploadVoiceBody, () {
             Navigator.of(sheet).pop();
             _recordVoice(p, l);
           }),
-          _uploadAction('Image', 'image', 'Overlay image', () {
+          _uploadAction(l.uploadImage, 'image', l.uploadImageBody, () {
             Navigator.of(sheet).pop();
             _pickImage();
           }),
@@ -619,13 +620,16 @@ class _RecapPageState extends State<RecapPage> {
     VoidCallback onTap,
   ) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: NaraSvgCard(
-        svg: svg,
-        title: title,
-        subtitle: subtitle,
-        dense: true,
-        onTap: onTap,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        height: 56,
+        child: NaraSvgCard(
+          svg: svg,
+          title: title,
+          subtitle: subtitle,
+          badgeSize: 24,
+          onTap: onTap,
+        ),
       ),
     );
   }
@@ -706,10 +710,11 @@ class _RecapPageState extends State<RecapPage> {
       builder: (BuildContext sheet) => ListView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
         children: <Widget>[
-          const NaraSheetHeader(
-            title: 'Text tools',
-            subtitle: 'Title · Subtitles · Add Text',
+          NaraSheetHeader(
+            title: l.textToolsTitle,
+            subtitle: l.textToolsSubtitle,
             svg: 'text',
+            onClose: () => Navigator.of(sheet).pop(),
           ),
           _titleTextCard(p, l),
           const SizedBox(height: 6),
@@ -718,9 +723,9 @@ class _RecapPageState extends State<RecapPage> {
           ..._subtitleControls(p, l),
           const SizedBox(height: 6),
           Text(
-            'Fonts',
+            l.fontsLabel,
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               color: p.muted,
             ),
@@ -729,9 +734,9 @@ class _RecapPageState extends State<RecapPage> {
           _fontPicker(p),
           const SizedBox(height: 6),
           Text(
-            'Size',
+            l.sizeLabel,
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               color: p.muted,
             ),
@@ -758,10 +763,7 @@ class _RecapPageState extends State<RecapPage> {
             onSelected: c.busy ? null : c.setTextColor,
           ),
           const SizedBox(height: 6),
-          Text(
-            'Border / shadow',
-            style: TextStyle(fontSize: 10, color: p.muted),
-          ),
+          Text(l.borderShadow, style: TextStyle(fontSize: 12, color: p.muted)),
           const SizedBox(height: 4),
           _colourChips(
             p: p,
@@ -778,9 +780,10 @@ class _RecapPageState extends State<RecapPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Overlay opacity: '
-            '${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
-            style: TextStyle(fontSize: 10, color: p.muted),
+            l.overlayOpacityLabel(
+              '${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
+            ),
+            style: TextStyle(fontSize: 12, color: p.muted),
           ),
           Slider(
             value: c.backgroundOpacity,
@@ -792,9 +795,9 @@ class _RecapPageState extends State<RecapPage> {
           if (widget.overlayEditor != null) ...<Widget>[
             const SizedBox(height: 6),
             Text(
-              'Add Text overlay',
+              l.addTextOverlay,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: p.muted,
               ),
@@ -819,40 +822,32 @@ class _RecapPageState extends State<RecapPage> {
       (0.060, 'M'),
       (0.075, 'L'),
     ];
-    return Row(
-      children: sizes
-          .map(((double, String) size) {
-            final bool on = (c.subtitleSize - size.$1).abs() < 0.004;
-            return Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: InkWell(
-                  onTap: c.busy ? null : () => c.setSubtitleSize(size.$1),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: on ? p.teal.withValues(alpha: 0.14) : p.cream,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: on ? p.teal : p.ink.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: Text(
-                      size.$2,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: on ? p.teal : p.muted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          })
-          .toList(growable: false),
+    final double current = sizes
+        .map(((double, String) size) => size.$1)
+        .reduce(
+          (double a, double b) =>
+              (a - c.subtitleSize).abs() <= (b - c.subtitleSize).abs() ? a : b,
+        );
+    return SizedBox(
+      height: 48,
+      child: SegmentedButton<double>(
+        segments: sizes
+            .map(
+              ((double, String) size) =>
+                  ButtonSegment<double>(value: size.$1, label: Text(size.$2)),
+            )
+            .toList(growable: false),
+        selected: <double>{current},
+        showSelectedIcon: false,
+        expandedInsets: EdgeInsets.zero,
+        style: const ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          textStyle: WidgetStatePropertyAll<TextStyle>(TextStyle(fontSize: 12)),
+        ),
+        onSelectionChanged: c.busy
+            ? null
+            : (Set<double> selection) => c.setSubtitleSize(selection.first),
+      ),
     );
   }
 
@@ -938,7 +933,7 @@ class _RecapPageState extends State<RecapPage> {
                             : (bool _) =>
                                   c.setTargetSeconds((minutes * 60).toDouble()),
                         visualDensity: VisualDensity.compact,
-                        labelStyle: const TextStyle(fontSize: 10.5),
+                        labelStyle: const TextStyle(fontSize: 12),
                       );
                     })
                     .toList(growable: false),
@@ -958,7 +953,7 @@ class _RecapPageState extends State<RecapPage> {
                           : const Icon(Icons.grid_view_rounded, size: 16),
                       label: Text(
                         c.detectingScenes ? 'Detecting…' : 'Detect scenes',
-                        style: const TextStyle(fontSize: 10.5),
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   ),
@@ -971,7 +966,7 @@ class _RecapPageState extends State<RecapPage> {
                       icon: const Icon(Icons.auto_awesome_rounded, size: 16),
                       label: const Text(
                         'Auto script',
-                        style: TextStyle(fontSize: 10.5),
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                   ),
@@ -1007,7 +1002,7 @@ class _RecapPageState extends State<RecapPage> {
                   color: p.ink,
                 ),
               ),
-              Text(subtitle, style: TextStyle(fontSize: 9, color: p.muted)),
+              Text(subtitle, style: TextStyle(fontSize: 11, color: p.muted)),
             ],
           ),
         ),
@@ -1104,7 +1099,7 @@ class _RecapPageState extends State<RecapPage> {
           child: Text(
             c.quota.unlimited ? '∞' : '$remaining/$limit',
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               color: p.teal,
             ),
@@ -1195,7 +1190,7 @@ class _RecapPageState extends State<RecapPage> {
       onToggle: (bool value) => _subtitleOpen = value,
       trailing: Text(
         '${c.cues.length} cues',
-        style: TextStyle(fontSize: 10, color: p.muted),
+        style: TextStyle(fontSize: 12, color: p.muted),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1216,13 +1211,13 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           _title(l, 'Text style'),
           const SizedBox(height: 6),
-          Text(l.subtitleFont, style: TextStyle(fontSize: 10, color: p.muted)),
+          Text(l.subtitleFont, style: TextStyle(fontSize: 12, color: p.muted)),
           const SizedBox(height: 5),
           _fontPicker(p),
           const SizedBox(height: 8),
           Text(
             l.textTransitions,
-            style: TextStyle(fontSize: 10, color: p.muted),
+            style: TextStyle(fontSize: 12, color: p.muted),
           ),
           const SizedBox(height: 5),
           _transitionCards(p, l),
@@ -2009,7 +2004,7 @@ class _RecapPageState extends State<RecapPage> {
               '🔒 Payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည် · Admin ကို ဆက်သွယ်ပါ။',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10.5,
+                fontSize: 12,
                 height: 1.4,
                 color: p.gold,
               ),
@@ -2030,7 +2025,7 @@ class _RecapPageState extends State<RecapPage> {
               '${(c.translateProgress * 100).toStringAsFixed(0)}%',
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10,
+                fontSize: 12,
                 color: p.muted,
               ),
             ),
@@ -2044,7 +2039,7 @@ class _RecapPageState extends State<RecapPage> {
                     'Offline NMT မော်ဒယ် ~317 MB',
                     style: TextStyle(
                       fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      fontSize: 10,
+                      fontSize: 12,
                       color: p.muted,
                     ),
                   ),
@@ -2076,7 +2071,7 @@ class _RecapPageState extends State<RecapPage> {
   ButtonStyle _compactText() => TextButton.styleFrom(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     minimumSize: const Size(0, 30),
-    textStyle: const TextStyle(fontSize: 10.5),
+    textStyle: const TextStyle(fontSize: 12),
   );
 
   Widget _miniChip(NaraPalette p, String label, Color color) {
@@ -2089,7 +2084,7 @@ class _RecapPageState extends State<RecapPage> {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           color: color,
         ),
@@ -2599,15 +2594,51 @@ class _RecapPageState extends State<RecapPage> {
       runSpacing: 8,
       children: <Widget>[
         for (var i = 0; i < options.length; i++)
-          ChoiceChip(
-            label: Text(labels[i], style: const TextStyle(fontSize: 11)),
+          Semantics(
+            button: true,
             selected: selected == options[i],
-            onSelected: onSelected == null
-                ? null
-                : (_) => onSelected(options[i]),
-            avatar: CircleAvatar(backgroundColor: Color(options[i]), radius: 7),
-            selectedColor: p.teal.withValues(alpha: 0.16),
-            checkmarkColor: p.teal,
+            label: labels[i],
+            child: SizedBox(
+              height: 48,
+              child: InkWell(
+                onTap: onSelected == null ? null : () => onSelected(options[i]),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: selected == options[i]
+                          ? p.teal
+                          : p.ink.withValues(alpha: 0.10),
+                      width: selected == options[i] ? 2 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(options[i]),
+                          border: Border.all(
+                            color: p.ink.withValues(alpha: 0.15),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(labels[i], style: const TextStyle(fontSize: 12)),
+                      if (selected == options[i]) ...<Widget>[
+                        const SizedBox(width: 4),
+                        Icon(Icons.check_rounded, size: 16, color: p.teal),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
       ],
     );
@@ -2635,7 +2666,7 @@ class _RecapPageState extends State<RecapPage> {
               Text(
                 c.narrationEnabled ? 'ON' : 'OFF',
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: c.narrationEnabled ? p.teal : p.muted,
                 ),
@@ -2659,7 +2690,7 @@ class _RecapPageState extends State<RecapPage> {
                       'အလိုက် narration ကို အလိုအလျောက် ပြောင်းပါမယ်။',
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 10.5,
+              fontSize: 12,
               height: 1.5,
               color: p.muted,
             ),
@@ -2727,7 +2758,7 @@ class _RecapPageState extends State<RecapPage> {
           Text(
             '${voices.length} voices · '
             '${c.narrationEnabled ? 'narration on' : 'narration off'}',
-            style: TextStyle(fontSize: 10.5, color: p.muted),
+            style: TextStyle(fontSize: 12, color: p.muted),
           ),
         ],
       ),
@@ -3305,15 +3336,17 @@ class _RecapPageState extends State<RecapPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Colour grades preview live; particles and transitions apply on render.',
-            style: TextStyle(fontSize: 10.5, color: p.muted),
+            l.effectsPreviewNote,
+            style: TextStyle(fontSize: 12, color: p.muted),
           ),
           if (_effectsOpen) ...<Widget>[
             const SizedBox(height: 6),
             LayoutBuilder(
               builder: (BuildContext context, BoxConstraints box) {
-                const double gap = 6;
-                final double width = (box.maxWidth - gap * 2) / 3;
+                const double gap = 8;
+                final int columns = box.maxWidth < 400 ? 2 : 3;
+                final double width =
+                    (box.maxWidth - gap * (columns - 1)) / columns;
                 return Wrap(
                   spacing: gap,
                   runSpacing: gap,
@@ -3332,7 +3365,7 @@ class _RecapPageState extends State<RecapPage> {
             Text(
               '${l.effectIntensity}: '
               '${(c.effectIntensity * 100).toStringAsFixed(0)}%',
-              style: TextStyle(fontSize: 11, color: p.muted),
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
             Slider(
               value: c.effectIntensity,
@@ -3373,14 +3406,14 @@ class _RecapPageState extends State<RecapPage> {
           borderRadius: BorderRadius.circular(10),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            height: 56,
+            height: 76,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             decoration: BoxDecoration(
               color: selected ? p.teal.withValues(alpha: 0.14) : p.cream,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: selected ? p.teal : p.ink.withValues(alpha: 0.08),
-                width: selected ? 1.6 : 1,
+                width: selected ? 2 : 1,
               ),
             ),
             child: Column(
@@ -3388,23 +3421,24 @@ class _RecapPageState extends State<RecapPage> {
               children: <Widget>[
                 NaraSvg(
                   _effectSvg(effect.id),
-                  size: 17,
+                  size: 24,
                   color: selected ? p.teal : p.muted,
                 ),
                 const SizedBox(height: 3),
                 Text(
                   effect.name,
-                  maxLines: 2,
+                  maxLines: 1,
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 8.5,
+                    fontSize: 12,
                     height: 1.15,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: FontWeight.w700,
                     color: selected ? p.teal : p.ink,
                   ),
                 ),
+                if (selected) Icon(Icons.check_circle, size: 14, color: p.teal),
               ],
             ),
           ),
@@ -3425,7 +3459,7 @@ class _RecapPageState extends State<RecapPage> {
               borderRadius: BorderRadius.circular(9),
               child: Container(
                 width: 64,
-                height: 32,
+                height: 56,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
@@ -3435,16 +3469,27 @@ class _RecapPageState extends State<RecapPage> {
                     width: on ? 2 : 1,
                   ),
                 ),
-                child: Text(
-                  'မင်္ဂလာပါ',
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: TextStyle(
-                    fontFamily: f.family,
-                    fontSize: 12,
-                    height: 1.15,
-                    color: p.ink,
-                  ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      'မင်္ဂလာပါ',
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(
+                        fontFamily: f.family,
+                        fontSize: 15,
+                        height: 1.1,
+                        color: p.ink,
+                      ),
+                    ),
+                    Text(
+                      f.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: p.muted),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -3470,20 +3515,31 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _transitionCards(NaraPalette p, L10n l) {
-    return Wrap(
-      spacing: 5,
-      runSpacing: 5,
-      children: _transitionOptions(l)
-          .map(
-            (MapEntry<String, String> option) => _TransitionCard(
-              palette: p,
-              animation: option.key,
-              label: option.value,
-              selected: c.subtitleAnimation == option.key,
-              onTap: c.busy ? null : () => c.setSubtitleAnimation(option.key),
-            ),
-          )
-          .toList(growable: false),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final int columns = constraints.maxWidth < 400 ? 2 : 3;
+        return GridView.count(
+          crossAxisCount: columns,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 1.6,
+          children: _transitionOptions(l)
+              .map(
+                (MapEntry<String, String> option) => _TransitionCard(
+                  palette: p,
+                  animation: option.key,
+                  label: option.value,
+                  selected: c.subtitleAnimation == option.key,
+                  onTap: c.busy
+                      ? null
+                      : () => c.setSubtitleAnimation(option.key),
+                ),
+              )
+              .toList(growable: false),
+        );
+      },
     );
   }
 
@@ -3613,7 +3669,7 @@ class _RecapPageState extends State<RecapPage> {
                           : l.streamCopyBody,
                       style: TextStyle(
                         fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                        fontSize: 10,
+                        fontSize: 12,
                         height: 1.5,
                         color: p.muted,
                       ),
@@ -4033,7 +4089,7 @@ class _ProcessingScriptState extends State<_ProcessingScript>
               ),
               Text(
                 stage.isEmpty ? '$percent%' : '$stage · $percent%',
-                style: TextStyle(fontSize: 10.5, color: p.muted),
+                style: TextStyle(fontSize: 12, color: p.muted),
               ),
             ],
           ),
@@ -4152,7 +4208,7 @@ class _CueTileState extends State<_CueTile> {
               Text(
                 '#${widget.index + 1}',
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: p.teal,
                 ),
@@ -4160,7 +4216,7 @@ class _CueTileState extends State<_CueTile> {
               const SizedBox(width: 6),
               Text(
                 '${_time(widget.cue.startMs)} → ${_time(widget.cue.endMs)}',
-                style: TextStyle(fontSize: 10.5, color: p.muted),
+                style: TextStyle(fontSize: 12, color: p.muted),
               ),
               const Spacer(),
             ],
@@ -4321,13 +4377,11 @@ class _TransitionCardState extends State<_TransitionCard>
           _play();
         },
         child: Container(
-          width: 64,
-          height: 32,
           clipBehavior: Clip.antiAlias,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: on ? p.teal.withValues(alpha: 0.12) : p.cream,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: on ? p.teal : p.muted.withValues(alpha: 0.25),
               width: on ? 2 : 1,
@@ -4339,17 +4393,27 @@ class _TransitionCardState extends State<_TransitionCard>
               return Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  _animatedText(on ? p.teal : p.ink),
+                  SizedBox(
+                    height: 28,
+                    child: Center(child: _animatedText(on ? p.teal : p.ink)),
+                  ),
                   const SizedBox(height: 2),
-                  Text(
-                    widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: TextStyle(
-                      fontSize: 6.5,
-                      letterSpacing: 0.02,
-                      color: p.muted,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      if (on) ...<Widget>[
+                        Icon(Icons.check_rounded, size: 14, color: p.teal),
+                        const SizedBox(width: 2),
+                      ],
+                      Flexible(
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: p.muted),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               );
