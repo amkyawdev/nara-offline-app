@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
-import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/preview_style.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';

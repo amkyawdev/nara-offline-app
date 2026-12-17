@@ -212,13 +212,19 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     }
   }
 
-  double get _aspect => previewAspectRatio(
-    outputWidth: widget.outputWidth,
-    outputHeight: widget.outputHeight,
-    sourceWidth: widget.sourceWidth,
-    sourceHeight: widget.sourceHeight,
-    controller: _controller,
-  );
+  double get _aspect {
+    final bool hasVideo =
+        (widget.videoPath?.isNotEmpty ?? false) ||
+        (widget.contentUri?.isNotEmpty ?? false);
+    if (!hasVideo) return 16 / 9;
+    return previewAspectRatio(
+      outputWidth: widget.outputWidth,
+      outputHeight: widget.outputHeight,
+      sourceWidth: widget.sourceWidth,
+      sourceHeight: widget.sourceHeight,
+      controller: _controller,
+    );
+  }
 
   void _tick() {
     final PreviewTickResult? tick = resolvePreviewTick(

@@ -491,16 +491,6 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ),
             const Spacer(),
-            TextButton.icon(
-              onPressed: c.busy ? null : () => _openUploadSheet(p, l),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                minimumSize: const Size(0, 30),
-                textStyle: const TextStyle(fontSize: 11),
-              ),
-              icon: const Icon(Icons.upload_rounded, size: 14),
-              label: Text(l.add),
-            ),
           ],
         ),
         const SizedBox(height: 2),
@@ -2448,41 +2438,6 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  void _openWritingDialog(NaraPalette p, L10n l) {
-    showNaraSheet<void>(
-      context,
-      tall: true,
-      builder: (BuildContext sheetContext) {
-        return AnimatedBuilder(
-          animation: c,
-          builder: (BuildContext context, Widget? _) {
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-              children: <Widget>[
-                NaraSheetHeader(
-                  title: l.subtitlesWriting,
-                  subtitle: 'တစ်ကြောင်းချင်း စာတန်းထိုး ပြင်ပါ',
-                  svg: 'subtitle',
-                ),
-                _cueEditor(p, l),
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text(l.savedNotice)));
-                  },
-                  icon: const Icon(Icons.save_rounded, size: 18),
-                  label: Text(l.saveEdits),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
   List<Widget> _subtitleControls(NaraPalette p, L10n l) {
     return <Widget>[
       Row(
@@ -2573,7 +2528,7 @@ class _RecapPageState extends State<RecapPage> {
       const SizedBox(height: 6),
       Text(
         '${l.subtitleSize}: ${(c.subtitleSize * 100).toStringAsFixed(1)}%',
-        style: TextStyle(fontSize: 12, color: p.muted),
+        style: TextStyle(fontSize: 11, color: p.muted),
       ),
       Slider(
         value: c.subtitleSize,
@@ -2616,7 +2571,7 @@ class _RecapPageState extends State<RecapPage> {
       const SizedBox(height: 8),
       Text(
         '${l.backgroundOpacity}: ${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
-        style: TextStyle(fontSize: 12, color: p.muted),
+        style: TextStyle(fontSize: 11, color: p.muted),
       ),
       Slider(
         value: c.backgroundOpacity,
@@ -2627,6 +2582,10 @@ class _RecapPageState extends State<RecapPage> {
       ),
     ];
   }
+
+  /// Subtitle editing lives in the Text tools sheet; the old writing sheet
+  /// (and its Save button) is no longer shown.
+  void _openWritingDialog(NaraPalette p, L10n l) => _openTextSheet(p, l);
 
   Widget _colourChips({
     required NaraPalette p,
