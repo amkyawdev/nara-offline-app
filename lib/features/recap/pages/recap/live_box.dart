@@ -28,6 +28,7 @@ class LivePreviewBinding {
     L10n l, {
     required bool overlayEditMode,
     String? headerTitle,
+    bool headerTouch = true,
   }) {
     final RecapController c = controller;
     final List<SrtCue> cues = c.cues;
@@ -105,7 +106,9 @@ class LivePreviewBinding {
       onOverlayLayerMenu: (OverlayItem item) =>
           overlayKey.currentState?.openLayers(item),
       headerTitle: headerTitle,
-      onMotionTouchChanged: c.busy ? null : c.setMotionTouchMode,
+      onMotionTouchChanged: headerTouch
+          ? (c.busy ? null : c.setMotionTouchMode)
+          : null,
       onEditSubtitles: () => onEditSubtitles(p, l),
       onOpenFull: () => onOpenFull(l),
     );
@@ -134,68 +137,15 @@ extension _LiveBoxSection on _RecapPageState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _layoutChips(p, l),
-          const SizedBox(height: 4),
-          _preview(p, l),
-        ],
-      ),
-    );
-  }
-
-  Widget _layoutChips(NaraPalette p, L10n l) {
-    const List<(String, String)> targets = <(String, String)>[
-      ('title', 'Title'),
-      ('subtitle', 'Subtitles'),
-      ('watermark', 'Watermark'),
-      ('logo', 'Logo'),
-      ('template', 'Text cover'),
-    ];
-    return Wrap(
-      spacing: 5,
-      runSpacing: 5,
-      children: targets
-          .map(((String, String) target) {
-            final bool on = c.layoutTarget == target.$1;
-            return InkWell(
-              onTap: c.busy ? null : () => _setLayoutTarget(target.$1),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                decoration: BoxDecoration(
-                  color: on ? p.teal : p.cream,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: on ? p.teal : p.ink.withValues(alpha: 0.08),
-                  ),
-                ),
+          Row(
+            children: <Widget>[
+              Icon(Icons.tune_rounded, size: 16, color: p.teal),
+              const SizedBox(width: 6),
+              Expanded(
                 child: Text(
-                  target.$2,
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                    color: on ? p.onTeal : p.muted,
-                  ),
-                ),
-              ),
-            );
-          })
-          .toList(growable: false),
-    );
-  }
-
-  Widget _liveTouchCard(NaraPalette p, L10n l) {
-    return _Card(
-      p: p,
-      child: Row(
-        children: <Widget>[
-          NaraSvg('motion', size: 16, color: p.teal),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Live view touch',
+                  '${l.editingLabel}: ${_layoutTargetLabel(l)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: l.isMyanmar ? kMyanmarFont : null,
                     fontSize: 12,
@@ -203,27 +153,90 @@ extension _LiveBoxSection on _RecapPageState {
                     color: p.ink,
                   ),
                 ),
-                Text(
-                  'ဖွင့်ထားရင် live view ကို ဆွဲ/ချဲ့/လှည့် လုပ်နိုင်တယ်',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 9.5,
-                    height: 1.3,
-                    color: p.muted,
-                  ),
+              ),
+              Semantics(
+                label: l.liveViewTouch,
+                toggled: c.motionTouchMode,
+                child: Switch(
+                  value: c.motionTouchMode,
+                  onChanged: c.busy ? null : c.setMotionTouchMode,
+                  activeTrackColor: p.teal,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          Switch(
-            value: c.motionTouchMode,
-            onChanged: c.busy ? null : c.setMotionTouchMode,
-            activeTrackColor: p.teal,
+          const SizedBox(height: 4),
+          _layoutChips(p, l),
+          const SizedBox(height: 4),
+          _TouchHint(
+            active: c.motionTouchMode,
+            hint: l.liveViewTouchHint,
+            child: _preview(p, l),
           ),
         ],
       ),
+    );
+  }
+
+  String _layoutTargetLabel(L10n l) => switch (c.layoutTarget) {
+    'title' => l.layoutTitle,
+    'watermark' => l.layoutWatermark,
+    'logo' => l.layoutLogo,
+    'template' => l.layoutTextCover,
+    _ => l.layoutSubtitle,
+  };
+
+  Widget _layoutChips(NaraPalette p, L10n l) {
+    final List<(String, String)> targets = <(String, String)>[
+      ('title', l.layoutTitle),
+      ('subtitle', l.layoutSubtitle),
+      ('watermark', l.layoutWatermark),
+      ('logo', l.layoutLogo),
+      ('template', l.layoutTextCover),
+    ];
+    return Wrap(
+      spacing: 5,
+      runSpacing: 5,
+      children: targets
+          .map(((String, String) target) {
+            final bool on = c.layoutTarget == target.$1;
+            return Semantics(
+              button: true,
+              selected: on,
+              label: target.$2,
+              child: InkWell(
+                onTap: c.busy ? null : () => _setLayoutTarget(target.$1),
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: on ? p.teal : p.cream,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: on ? p.teal : p.ink.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Text(
+                        target.$2,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                          color: on ? p.onTeal : p.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          })
+          .toList(growable: false),
     );
   }
 
@@ -234,10 +247,10 @@ extension _LiveBoxSection on _RecapPageState {
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 2, 2, 4),
           child: NaraSectionTitle(
-            title: 'Motion library',
+            title: l.motionLibrary,
             action: Text(
-              '4 categories',
-              style: TextStyle(fontSize: 10, color: p.muted),
+              l.motionCategoryCount(4),
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
           ),
         ),
@@ -251,6 +264,7 @@ extension _LiveBoxSection on _RecapPageState {
     l,
     overlayEditMode: _tool == 'recap',
     headerTitle: 'Live Box Player',
+    headerTouch: false,
   );
 
   Widget _liveCard(NaraPalette p, L10n l, {bool showActions = true}) {
@@ -278,12 +292,18 @@ extension _LiveBoxSection on _RecapPageState {
                   enabled: !c.busy,
                   tooltip: l.more,
                   onSelected: (String value) {
-                    switch (value) {
-                      case 'reset':
-                        c.resetLayout('subtitle');
-                        c.resetLayout('title');
-                        c.resetLayout('watermark');
-                    }
+                    if (value != 'reset') return;
+                    c.resetLayout('subtitle');
+                    c.resetLayout('title');
+                    c.resetLayout('watermark');
+                    // Logo and text cover reset through the overlay path the
+                    // Image tool uses, so there is one reset implementation.
+                    widget.overlayEditor?.snapSelected();
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(content: Text(l.resetAllLayouts)),
+                      );
                   },
                   itemBuilder: (BuildContext context) =>
                       <PopupMenuEntry<String>>[
@@ -299,16 +319,131 @@ extension _LiveBoxSection on _RecapPageState {
                           ),
                         ),
                       ],
-                  child: OutlinedButton.icon(
-                    onPressed: c.busy ? null : () {},
-                    style: _smallButtonStyle,
-                    icon: const Icon(Icons.more_horiz_rounded, size: 16),
-                    label: Text(l.more),
-                  ),
+                  child: _MoreMenuLabel(label: l.more, busy: c.busy),
                 ),
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows a short gesture hint over the preview after touch mode is enabled.
+class _TouchHint extends StatefulWidget {
+  const _TouchHint({
+    required this.active,
+    required this.hint,
+    required this.child,
+  });
+
+  final bool active;
+  final String hint;
+  final Widget child;
+
+  @override
+  State<_TouchHint> createState() => _TouchHintState();
+}
+
+class _TouchHintState extends State<_TouchHint> {
+  Timer? _timer;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _show();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TouchHint oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _show();
+  }
+
+  void _show() {
+    _timer?.cancel();
+    _visible = true;
+    _timer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _visible = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Stack(
+      children: <Widget>[
+        widget.child,
+        if (_visible)
+          Positioned(
+            left: 8,
+            top: 8,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: p.ink.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    widget.hint,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Visual label for the More menu; the menu owns the tap target.
+class _MoreMenuLabel extends StatelessWidget {
+  const _MoreMenuLabel({required this.label, required this.busy});
+
+  final String label;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: p.ink.withValues(alpha: busy ? 0.08 : 0.24)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.more_horiz_rounded,
+            size: 16,
+            color: busy ? p.muted : p.ink,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: busy ? p.muted : p.ink,
+            ),
+          ),
         ],
       ),
     );

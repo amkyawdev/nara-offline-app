@@ -119,7 +119,7 @@ class PreviewHeader extends StatelessWidget {
           ),
         ),
         if (onMotionTouchChanged != null) ...<Widget>[
-          Text('Touch', style: TextStyle(fontSize: 9.5, color: p.muted)),
+          Text(l.liveViewTouch, style: TextStyle(fontSize: 11, color: p.muted)),
           Switch(
             value: motionTouch ?? false,
             onChanged: onMotionTouchChanged,
@@ -190,11 +190,11 @@ class PreviewLayoutBar extends StatelessWidget {
                     ),
                     DropdownMenuItem<String>(
                       value: 'template',
-                      child: Text('Text cover'),
+                      child: Text(l.layoutTextCover),
                     ),
                     DropdownMenuItem<String>(
                       value: 'logo',
-                      child: Text('Logo'),
+                      child: Text(l.layoutLogo),
                     ),
                   ],
                   onChanged: (String? value) {

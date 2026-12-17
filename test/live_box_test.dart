@@ -1,8 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter/services.dart';
+
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
+import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/features/recap/pages/recap_page.dart';
+import 'package:nara_tts/features/recap/providers/recap_controller.dart';
+import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/preview_style.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
@@ -108,15 +116,75 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
-      _host(
-        cues: const <SrtCue>[],
-        fallbackText: '',
-        layoutTarget: 'logo',
-      ),
+      _host(cues: const <SrtCue>[], fallbackText: '', layoutTarget: 'logo'),
     );
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Logo'), findsOneWidget);
+    expect(find.text(L10n(AppLanguage.my).layoutLogo), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live box chips are 48dp and update the header', (
+    WidgetTester tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.myanmar.tts/engine_events'),
+          (MethodCall call) async => null,
+        );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('com.myanmar.tts/app'), (
+          MethodCall call,
+        ) async {
+          if (call.method == 'settingsGet') {
+            return <String, Object?>{'language': 'en', 'lightMode': 'true'};
+          }
+          return null;
+        });
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final AppSettings settings = AppSettings();
+    await settings.load();
+    final RecapController recap = RecapController(
+      studio: StudioController(),
+      quota: QuotaService(identity: 'test', license: 'test'),
+      activation: ActivationController(),
+    );
+    addTearDown(recap.dispose);
+    await tester.pumpWidget(
+      AppSettingsScope(
+        settings: settings,
+        child: MaterialApp(
+          theme: buildNaraTheme(),
+          home: RecapPage(
+            controller: recap,
+            activation: recap.activation,
+            showBack: false,
+            embedded: true,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 40 && recap.loading; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+
+    const L10n l = L10n(AppLanguage.en);
+    expect(
+      tester.getSize(find.widgetWithText(InkWell, l.layoutLogo)).height,
+      greaterThanOrEqualTo(48),
+    );
+    expect(find.text('${l.editingLabel}: ${l.layoutSubtitle}'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(InkWell, l.layoutLogo));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('${l.editingLabel}: ${l.layoutLogo}'), findsOneWidget);
+
     expect(tester.takeException(), isNull);
   });
 }

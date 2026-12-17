@@ -1091,8 +1091,6 @@ class _RecapPageState extends State<RecapPage> {
           _LiveBoxSection(this)._motionLibraryCard(p, l),
           const SizedBox(height: 6),
           _audioTimelineCard(p, l),
-          const SizedBox(height: 6),
-          _LiveBoxSection(this)._liveTouchCard(p, l),
         ];
       case RecapWorkspaceMode.movie:
         return <Widget>[
