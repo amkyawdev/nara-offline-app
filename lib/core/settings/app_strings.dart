@@ -447,6 +447,34 @@ class L10n {
   );
   String get liveViewTouchHint =>
       t('ဆွဲ / ချဲ့ / လှည့်', 'Drag / pinch / rotate');
+  String get add => t('ထည့်', 'Add');
+  String get online => t('အွန်လိုင်း', 'Online');
+  String get wiper => t('ကူးပြောင်းမှု', 'Wiper');
+  String get translate => t('ဘာသာပြန်', 'Translate');
+  String get videoCc => t('ဗီဒီယို CC', 'Video CC');
+  String get copySrt => t('SRT ကူးယူ', 'Copy SRT');
+  String get copySrtDone => t('SRT ကို ကူးယူပြီးပါပြီ', 'SRT copied');
+  String get musicVolume => t('ဂီတ အသံအတိုးအကျယ်', 'Music volume');
+  String get textColourLabel => t('စာသား အရောင်', 'Text colour');
+  String get systemLabel => t('စနစ်', 'System');
+  String get motionEditorTitle => t('Motion တည်းဖြတ်မှု', 'Motion editor');
+  String get motionEditorSubtitle => t(
+    'ခေါင်းစဉ် · စာတန်းထိုး · စာသား · လှုပ်ရှားမှု · Keyframes',
+    'Title · Subtitles · Text · Animation · Keyframes',
+  );
+  String get movieEditingTitle => t('ရုပ်ရှင် တည်းဖြတ်မှု', 'Movie editing');
+  String get movieEditingSubtitle => t(
+    'အရွယ် · Resolution · Effects · In / Out',
+    'Size · Resolution · Effects · In / Out',
+  );
+  String get recapEditorTitle => t('Recap တည်းဖြတ်မှု', 'Recap editor');
+  String get recapEditorSubtitle => t(
+    'SRT · ပုံ · အသံ · AI · Scene · အသံထွက်',
+    'SRT · Image · Audio · AI · Scenes · Voice',
+  );
+  String get renderTitle => t('Render', 'Render');
+  String get renderSubtitle =>
+      t('Recap ဗီဒီယိုကို ထုတ်ယူမည်', 'Export the finished recap video');
   String get motionLibrary => t('Motion စာကြည့်တိုက်', 'Motion library');
   String motionCategoryCount(int count) =>
       t('အမျိုးအစား $count ခု', '$count categories');

@@ -252,12 +252,12 @@ class _RecapPageState extends State<RecapPage> {
             ],
           ),
         ),
-        _modeChip(p, 'offline', 'Offline'),
+        _modeChip(p, 'offline', l.featureOffline),
         const SizedBox(width: 4),
-        _modeChip(p, 'online', 'Online'),
+        _modeChip(p, 'online', l.online),
         IconButton(
           onPressed: c.busy ? null : () => c.toggleEffect('scene_transitions'),
-          tooltip: 'Wiper',
+          tooltip: l.wiper,
           visualDensity: VisualDensity.compact,
           icon: Icon(
             Icons.swipe_rounded,
@@ -269,7 +269,7 @@ class _RecapPageState extends State<RecapPage> {
         ),
         IconButton(
           onPressed: c.busy ? null : c.translateCues,
-          tooltip: 'Translate',
+          tooltip: l.translate,
           visualDensity: VisualDensity.compact,
           icon: Icon(Icons.translate_rounded, size: 19, color: p.teal),
         ),
@@ -436,7 +436,7 @@ class _RecapPageState extends State<RecapPage> {
                 textStyle: const TextStyle(fontSize: 9.5),
               ),
               icon: const Icon(Icons.upload_rounded, size: 14),
-              label: const Text('Add'),
+              label: Text(l.add),
             ),
           ],
         ),
@@ -681,7 +681,10 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(height: 4),
           _sizeCards(p, l),
           const SizedBox(height: 6),
-          Text('Text colour', style: TextStyle(fontSize: 10, color: p.muted)),
+          Text(
+            l.textColourLabel,
+            style: TextStyle(fontSize: 12, color: p.muted),
+          ),
           const SizedBox(height: 4),
           _colourChips(
             p: p,
@@ -1054,19 +1057,18 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   String _editorTitle(L10n l) => switch (widget.mode) {
-    RecapWorkspaceMode.motion => 'Motion Editor',
-    RecapWorkspaceMode.movie => 'Movie Editing',
-    RecapWorkspaceMode.recap => 'Recap Editor',
-    RecapWorkspaceMode.render => 'Render',
+    RecapWorkspaceMode.motion => l.motionEditorTitle,
+    RecapWorkspaceMode.movie => l.movieEditingTitle,
+    RecapWorkspaceMode.recap => l.recapEditorTitle,
+    RecapWorkspaceMode.render => l.renderTitle,
     RecapWorkspaceMode.full => l.recapTitle,
   };
 
   String _editorSubtitle(L10n l) => switch (widget.mode) {
-    RecapWorkspaceMode.motion =>
-      'Title · Subtitles · Text · Animation · Keyframes',
-    RecapWorkspaceMode.movie => 'Size · Resolution · Effects · In / Out',
-    RecapWorkspaceMode.recap => 'SRT · Image · Audio · AI · Scenes · Voice',
-    RecapWorkspaceMode.render => 'Export the finished recap video',
+    RecapWorkspaceMode.motion => l.motionEditorSubtitle,
+    RecapWorkspaceMode.movie => l.movieEditingSubtitle,
+    RecapWorkspaceMode.recap => l.recapEditorSubtitle,
+    RecapWorkspaceMode.render => l.renderSubtitle,
     RecapWorkspaceMode.full => l.recapSubtitle,
   };
 
@@ -1323,8 +1325,8 @@ class _RecapPageState extends State<RecapPage> {
             Row(
               children: <Widget>[
                 Text(
-                  'Music volume',
-                  style: TextStyle(fontSize: 10.5, color: p.muted),
+                  l.musicVolume,
+                  style: TextStyle(fontSize: 12, color: p.muted),
                 ),
                 Expanded(
                   child: Slider(
@@ -1520,13 +1522,16 @@ class _RecapPageState extends State<RecapPage> {
                 ),
               ),
               ChoiceChip(
-                label: const Text('Offline', style: TextStyle(fontSize: 10.5)),
+                label: Text(
+                  l.featureOffline,
+                  style: const TextStyle(fontSize: 12),
+                ),
                 selected: c.systemMode == 'offline',
                 onSelected: c.busy ? null : (_) => c.setSystemMode('offline'),
                 visualDensity: VisualDensity.compact,
               ),
               ChoiceChip(
-                label: const Text('Online', style: TextStyle(fontSize: 10.5)),
+                label: Text(l.online, style: const TextStyle(fontSize: 12)),
                 selected: c.systemMode == 'online',
                 onSelected: c.busy ? null : (_) => c.setSystemMode('online'),
                 visualDensity: VisualDensity.compact,
@@ -1645,7 +1650,7 @@ class _RecapPageState extends State<RecapPage> {
                         : Icons.lock_outline_rounded,
                     size: 14,
                   ),
-                  label: const Text('Video CC'),
+                  label: Text(l.videoCc),
                 ),
               ),
             ],
@@ -1968,14 +1973,11 @@ class _RecapPageState extends State<RecapPage> {
                 TextButton.icon(
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: script.srt));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('SRT ကို copy လုပ်ပြီးပါပြီ။'),
-                      ),
-                    );
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(l.copySrtDone)));
                   },
                   icon: const Icon(Icons.copy_rounded, size: 14),
-                  label: const Text('Copy SRT', style: TextStyle(fontSize: 10)),
+                  label: Text(l.copySrt),
                 ),
               ],
             ),
