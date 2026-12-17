@@ -48,9 +48,9 @@ const EXPIRY_WARNING_DAYS = 3;
 // Subscription plans. Expiry is calculated from the approval time, not the
 // payment time, as requested.
 const PLANS = {
-  '1m': { days: 30, price: 3000, label: '၁ လ (ရက် ၃၀)' },
-  '3m': { days: 90, price: 5000, label: '၃ လ (ရက် ၉၀)' },
-  '6m': { days: 180, price: 25000, label: '၆ လ (ရက် ၁၈၀)' },
+  '1m': { days: 30, price: Menus.PLANS['1m'].price, label: '၁ လ (ရက် ၃၀)' },
+  '3m': { days: 90, price: Menus.PLANS['3m'].price, label: '၃ လ (ရက် ၉၀)' },
+  '6m': { days: 180, price: Menus.PLANS['6m'].price, label: '၆ လ (ရက် ၁၈၀)' },
 };
 
 // KBZPay account shown to users in the bot and the app.
@@ -1419,12 +1419,10 @@ async function handlePasswordResetRequest(request, env) {
         'အတည်ပြုရင် user ရဲ့ Password အသစ် အသုံးဝင်လာပါမည်။',
       ].join('\n'),
       {
-        reply_markup: {
-          inline_keyboard: [[
-            { text: '✅ Approve', callback_data: `pwreset:${row.user_id}` },
-            { text: '❌ Reject', callback_data: `pwresetno:${row.user_id}` },
-          ]],
-        },
+        reply_markup: Menus.approveRejectKeyboard(
+          `pwreset:${row.user_id}`,
+          `pwresetno:${row.user_id}`,
+        ),
       },
     );
   }
@@ -1811,18 +1809,33 @@ async function handleTelegram(request, env, url) {
       return json({ ok: true });
     }
     if (data.startsWith('payplan:')) {
+      const plan = data.split(':')[1];
+      if (!Menus.isPlanKey(plan)) {
+        await answerCallback(env, query.id, 'အစီအစဉ် မမှန်ပါ');
+        return json({ ok: true });
+      }
       const chatId = String(query.message?.chat?.id ?? actorId);
-      await handlePayPlanCallback(env, chatId, data.split(':')[1], query);
+      await handlePayPlanCallback(env, chatId, plan, query);
       return json({ ok: true });
     }
     if (data.startsWith('paycontinue:')) {
+      const plan = data.split(':')[1];
+      if (!Menus.isPlanKey(plan)) {
+        await answerCallback(env, query.id, 'အစီအစဉ် မမှန်ပါ');
+        return json({ ok: true });
+      }
       const chatId = String(query.message?.chat?.id ?? actorId);
-      await handlePayContinueCallback(env, chatId, data.split(':')[1], query);
+      await handlePayContinueCallback(env, chatId, plan, query);
       return json({ ok: true });
     }
     if (data.startsWith('payconfirm:')) {
+      const plan = data.split(':')[1];
+      if (!Menus.isPlanKey(plan)) {
+        await answerCallback(env, query.id, 'အစီအစဉ် မမှန်ပါ');
+        return json({ ok: true });
+      }
       const chatId = String(query.message?.chat?.id ?? actorId);
-      await handlePayConfirmCallback(env, chatId, data.split(':')[1], query);
+      await handlePayConfirmCallback(env, chatId, plan, query);
       return json({ ok: true });
     }
     if (data === 'paystop') {
@@ -1909,12 +1922,7 @@ async function handleTelegram(request, env, url) {
     }
     if (command === 'start' || command === 'help') {
       await sendMessage(env, chatId, userHelpText(chatId), {
-        reply_markup: {
-          inline_keyboard: [
-            [{ text: '💳 ငွေချေရန် (၁ လ / ၃ လ / ၆ လ)', callback_data: 'paymenu' }],
-            [{ text: '📞 Admin ဆက်သွယ်ရန်', url: 'https://t.me/amkyawdev' }],
-          ],
-        },
+        reply_markup: Menus.userKeyboard(),
       });
     } else {
       await sendMessage(
@@ -1922,7 +1930,7 @@ async function handleTelegram(request, env, url) {
         chatId,
         `ဤ bot သည် Zero Recap Admin အတွက်သာ ဖြစ်ပါသည်။\n` +
           `သင့် Chat ID: <code>${chatId}</code>\n` +
-          'Admin: @amkyaw.dev.1 (TikTok)',
+          `Admin: ${Menus.ADMIN_CONTACT_URL}`,
       );
     }
     return json({ ok: true });
@@ -1953,6 +1961,14 @@ async function handleTelegram(request, env, url) {
 
   const isCommand = message.text.trim().startsWith('/');
   if (!isCommand) {
+    if (message.text.trim() === Menus.ADMIN_BUTTON_CHAT_ID) {
+      await sendMessage(env, chatId, `Chat ID: <code>${chatId}</code>`);
+      return json({ ok: true });
+    }
+    if (message.text.trim() === Menus.ADMIN_BUTTON_PENDING) {
+      await sendPendingList(env, chatId);
+      return json({ ok: true });
+    }
     const session = await getSession(env, chatId);
     if (session) {
       const selectedUserId = parseUserSelection(message.text);
@@ -1972,6 +1988,11 @@ async function handleTelegram(request, env, url) {
 
   switch (command) {
     case 'start':
+    case 'menu':
+      await sendMessage(env, chatId, helpText(), {
+        reply_markup: Menus.adminKeyboard(),
+      });
+      return json({ ok: true });
     case 'help':
       await sendMessage(env, chatId, helpText());
       return json({ ok: true });
@@ -2324,6 +2345,34 @@ function paymentAccountText() {
   ].join('\n');
 }
 
+async function sendPendingList(env, chatId) {
+  const db = dbOf(env);
+  const { results } = await db.prepare(
+    "SELECT rowid AS user_id, email, created_at FROM registrations WHERE status = 'pending' ORDER BY created_at ASC LIMIT 20",
+  ).all();
+  const rows = results || [];
+  if (rows.length === 0) {
+    await sendMessage(env, chatId, 'စောင့်ဆိုင်းနေသော တောင်းဆိုမှု မရှိပါ။');
+    return;
+  }
+  const lines = ['📋 <b>စောင့်ဆိုင်းနေသော တောင်းဆိုမှုများ</b>', ''];
+  rows.forEach((row, index) => {
+    lines.push(`${index + 1}. <code>${escapeHtml(String(row.email || ''))}</code>`);
+    lines.push(`   👤 USER_ID: <code>${row.user_id}</code>`);
+    lines.push(`   🕒 ${formatDate(Number(row.created_at) || 0)} (MMT)`);
+  });
+  let chunk = '';
+  for (const line of lines) {
+    if ((chunk + '\n' + line).length > 3800) {
+      await sendMessage(env, chatId, chunk);
+      chunk = line;
+    } else {
+      chunk = chunk ? `${chunk}\n${line}` : line;
+    }
+  }
+  if (chunk) await sendMessage(env, chatId, chunk);
+}
+
 function payPlanText() {
   return [
     '💳 <b>ငွေချေရန်</b>',
@@ -2446,13 +2495,7 @@ function paymentApprovedUserText(email, userId, plan, expiry) {
 
 async function sendPayPlanChoices(env, chatId) {
   await sendMessage(env, chatId, payPlanText(), {
-    reply_markup: {
-      inline_keyboard: [[
-        { text: '၁ လ · 3,000 Ks', callback_data: 'payplan:1m' },
-        { text: '၃ လ · 5,000 Ks', callback_data: 'payplan:3m' },
-        { text: '၆ လ · 25,000 Ks', callback_data: 'payplan:6m' },
-      ]],
-    },
+    reply_markup: Menus.planKeyboard(),
   });
 }
 
@@ -2685,12 +2728,10 @@ async function finalizePayment(env, chatId, session) {
   const admin = String(env.ADMIN_CHAT_ID || '');
   if (admin) {
     const caption = paymentAdminText(row, session);
-    const keyboard = {
-      inline_keyboard: [[
-        { text: '✅ Approve', callback_data: `payapprove:${row.user_id}:${session.plan}` },
-        { text: '❌ Reject', callback_data: `payreject:${row.user_id}` },
-      ]],
-    };
+    const keyboard = Menus.approveRejectKeyboard(
+      `payapprove:${row.user_id}:${session.plan}`,
+      `payreject:${row.user_id}`,
+    );
     const sent = await sendPhoto(env, admin, session.screenshot, caption, {
       reply_markup: keyboard,
     });
@@ -3601,7 +3642,7 @@ function userHelpText(chatId) {
     `⚠️ ${escapeHtml(PAYMENT.note)}`,
     '',
     `သင့် Chat ID: <code>${chatId}</code>`,
-    'Admin: @amkyaw.dev.1 (TikTok)',
+    `Admin: ${Menus.ADMIN_CONTACT_URL}`,
   ].join('\n');
 }
 
