@@ -512,6 +512,8 @@ class L10n {
   String get layoutWatermark => t('ရေစာ', 'Watermark');
   String get layoutLogo => t('လိုဂို', 'Logo');
   String get layoutTextCover => t('စာသား ဖုံး', 'Text cover');
+  String get chooseEditingTarget =>
+      t('ဘယ်အရာကို ပြင်မလဲ ရွေးပါ', 'Choose what to edit');
   String get editingLabel => t('တည်းဖြတ်နေသည်', 'Editing');
   String get liveViewTouch => t('တိုက်ရိုက် ထိတွေ့မှု', 'Live view touch');
   String get liveViewTouchBody => t(

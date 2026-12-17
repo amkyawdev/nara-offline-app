@@ -142,31 +142,16 @@ extension _LiveBoxSection on _RecapPageState {
               Icon(Icons.tune_rounded, size: 16, color: p.teal),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  '${l.editingLabel}: ${_layoutTargetLabel(l)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
-                  ),
-                ),
-              ),
-              Semantics(
-                label: l.liveViewTouch,
-                toggled: c.motionTouchMode,
-                child: Switch(
-                  value: c.motionTouchMode,
-                  onChanged: c.busy ? null : c.setMotionTouchMode,
-                  activeTrackColor: p.teal,
+                child: _EditingTargetDropdown(
+                  palette: p,
+                  l10n: l,
+                  target: c.layoutTarget,
+                  busy: c.busy,
+                  onSelected: _setLayoutTarget,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          _layoutChips(p, l),
           const SizedBox(height: 4),
           _TouchHint(
             active: c.motionTouchMode,
@@ -175,68 +160,6 @@ extension _LiveBoxSection on _RecapPageState {
           ),
         ],
       ),
-    );
-  }
-
-  String _layoutTargetLabel(L10n l) => switch (c.layoutTarget) {
-    'title' => l.layoutTitle,
-    'watermark' => l.layoutWatermark,
-    'logo' => l.layoutLogo,
-    'template' => l.layoutTextCover,
-    _ => l.layoutSubtitle,
-  };
-
-  Widget _layoutChips(NaraPalette p, L10n l) {
-    final List<(String, String)> targets = <(String, String)>[
-      ('title', l.layoutTitle),
-      ('subtitle', l.layoutSubtitle),
-      ('watermark', l.layoutWatermark),
-      ('logo', l.layoutLogo),
-      ('template', l.layoutTextCover),
-    ];
-    return Wrap(
-      spacing: 5,
-      runSpacing: 5,
-      children: targets
-          .map(((String, String) target) {
-            final bool on = c.layoutTarget == target.$1;
-            return Semantics(
-              button: true,
-              selected: on,
-              label: target.$2,
-              child: InkWell(
-                onTap: c.busy ? null : () => _setLayoutTarget(target.$1),
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  height: 48,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: on ? p.teal : p.cream,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: on ? p.teal : p.ink.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: Text(
-                        target.$2,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                          color: on ? p.onTeal : p.muted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          })
-          .toList(growable: false),
     );
   }
 
@@ -258,7 +181,7 @@ extension _LiveBoxSection on _RecapPageState {
     l,
     overlayEditMode: _tool == 'recap',
     headerTitle: 'Live Box Player',
-    headerTouch: false,
+    headerTouch: true,
   );
 
   Widget _liveCard(NaraPalette p, L10n l, {bool showActions = true}) {
@@ -319,6 +242,96 @@ extension _LiveBoxSection on _RecapPageState {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Compact editing-target selector: 36 dp visible inside a 48 dp tap area.
+class _EditingTargetDropdown extends StatelessWidget {
+  const _EditingTargetDropdown({
+    required this.palette,
+    required this.l10n,
+    required this.target,
+    required this.busy,
+    required this.onSelected,
+  });
+
+  final NaraPalette palette;
+  final L10n l10n;
+  final String target;
+  final bool busy;
+  final ValueChanged<String> onSelected;
+
+  List<(String, String)> _targets() => <(String, String)>[
+    ('title', l10n.layoutTitle),
+    ('subtitle', l10n.layoutSubtitle),
+    ('watermark', l10n.layoutWatermark),
+    ('logo', l10n.layoutLogo),
+    ('template', l10n.layoutTextCover),
+  ];
+
+  String _label() {
+    for (final (String, String) target in _targets()) {
+      if (target.$1 == this.target) return target.$2;
+    }
+    return l10n.layoutSubtitle;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = palette;
+    final String label = _label();
+    return Semantics(
+      button: true,
+      value: label,
+      hint: l10n.chooseEditingTarget,
+      child: SizedBox(
+        height: 48,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: PopupMenuButton<String>(
+            enabled: !busy,
+            tooltip: l10n.chooseEditingTarget,
+            onSelected: onSelected,
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              for (final (String, String) option in _targets())
+                CheckedPopupMenuItem<String>(
+                  value: option.$1,
+                  checked: option.$1 == target,
+                  child: Text(option.$2),
+                ),
+            ],
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: p.cream,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: p.ink.withValues(alpha: 0.10)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      '${l10n.editingLabel}: $label',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: l10n.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down_rounded, size: 20),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
