@@ -49,6 +49,7 @@ class RecapLivePreview extends StatefulWidget {
     this.onMotionGesture,
     this.headerTitle,
     this.onMotionTouchChanged,
+    this.showHeaderTools = true,
   });
 
   final String? videoPath;
@@ -87,6 +88,9 @@ class RecapLivePreview extends StatefulWidget {
   /// Overrides the header label (for example "Live Box Player").
   final String? headerTitle;
   final ValueChanged<bool>? onMotionTouchChanged;
+
+  /// Hides the header tools icon (the live box keeps the header minimal).
+  final bool showHeaderTools;
 
   /// Moves/scales the selected overlay (normalised centre + size).
   final void Function(double cx, double cy, double w, double h)?
@@ -363,6 +367,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
         isPlaying: ready && player.value.isPlaying,
         onTogglePlay: ready ? _togglePlay : null,
         onEditSubtitles: widget.onEditSubtitles,
+        showEditSubtitles: widget.showHeaderTools,
         motionTouch: widget.motionTouch,
         onMotionTouchChanged: widget.onMotionTouchChanged,
         aspect: _aspect,

@@ -204,6 +204,10 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 type = "audio/*"
                 putExtra(
                     Intent.EXTRA_MIME_TYPES,
+                    arrayOf("audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/*"),
+                )
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
                     arrayOf("audio/wav", "audio/x-wav", "audio/wave"),
                 )
             }

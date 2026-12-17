@@ -71,6 +71,7 @@ class PreviewHeader extends StatelessWidget {
     required this.onEditSubtitles,
     this.motionTouch,
     this.onMotionTouchChanged,
+    this.showEditSubtitles = true,
   });
 
   final String? title;
@@ -79,6 +80,7 @@ class PreviewHeader extends StatelessWidget {
   final VoidCallback onEditSubtitles;
   final bool? motionTouch;
   final ValueChanged<bool>? onMotionTouchChanged;
+  final bool showEditSubtitles;
 
   @override
   Widget build(BuildContext context) {
@@ -126,15 +128,17 @@ class PreviewHeader extends StatelessWidget {
             activeTrackColor: p.teal,
           ),
         ],
-        const SizedBox(width: 6),
-        IconButton(
-          onPressed: onEditSubtitles,
-          tooltip: l.subtitleEditor,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.tune_rounded, size: 18, color: p.teal),
-        ),
+        if (showEditSubtitles) ...<Widget>[
+          const SizedBox(width: 6),
+          IconButton(
+            onPressed: onEditSubtitles,
+            tooltip: l.subtitleEditor,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.tune_rounded, size: 18, color: p.teal),
+          ),
+        ],
       ],
     );
   }

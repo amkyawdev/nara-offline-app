@@ -18,6 +18,7 @@ class PreviewView {
     required this.isPlaying,
     required this.onTogglePlay,
     required this.onEditSubtitles,
+    required this.showEditSubtitles,
     required this.motionTouch,
     required this.onMotionTouchChanged,
     required this.aspect,
@@ -50,6 +51,7 @@ class PreviewView {
   final bool isPlaying;
   final VoidCallback? onTogglePlay;
   final VoidCallback onEditSubtitles;
+  final bool showEditSubtitles;
   final bool motionTouch;
   final ValueChanged<bool>? onMotionTouchChanged;
   final double aspect;
@@ -95,6 +97,7 @@ class PreviewBody extends StatelessWidget {
           isPlaying: view.isPlaying,
           onTogglePlay: view.onTogglePlay,
           onEditSubtitles: view.onEditSubtitles,
+          showEditSubtitles: view.showEditSubtitles,
           motionTouch: view.motionTouch,
           onMotionTouchChanged: view.onMotionTouchChanged,
         ),
