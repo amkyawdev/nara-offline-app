@@ -169,9 +169,9 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   ButtonStyle get _smallButtonStyle => OutlinedButton.styleFrom(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    minimumSize: const Size(0, 32),
-    textStyle: const TextStyle(fontSize: 11.5),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    minimumSize: const Size(0, 44),
+    textStyle: const TextStyle(fontSize: 13.5),
   );
 
   @override
@@ -2106,9 +2106,9 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   ButtonStyle _compactText() => TextButton.styleFrom(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    minimumSize: const Size(0, 30),
-    textStyle: const TextStyle(fontSize: 12),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    minimumSize: const Size(0, 40),
+    textStyle: const TextStyle(fontSize: 13),
   );
 
   Widget _miniChip(NaraPalette p, String label, Color color) {
@@ -3995,7 +3995,7 @@ class _Card extends StatelessWidget {
   const _Card({
     required this.p,
     required this.child,
-    this.padding = const EdgeInsets.all(10),
+    this.padding = const EdgeInsets.all(12),
   });
 
   final NaraPalette p;

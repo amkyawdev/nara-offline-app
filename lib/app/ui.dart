@@ -254,7 +254,7 @@ class NaraSectionTitle extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 14,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
               color: p.ink,
             ),
@@ -672,7 +672,7 @@ class NaraSheetHeader extends StatelessWidget {
                       title,
                       style: TextStyle(
                         fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                        fontSize: 14,
+                        fontSize: 17,
                         fontWeight: FontWeight.w800,
                         color: p.ink,
                       ),
@@ -684,7 +684,7 @@ class NaraSheetHeader extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                          fontSize: 10,
+                          fontSize: 13,
                           color: p.muted,
                         ),
                       ),
