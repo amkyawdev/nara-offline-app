@@ -70,6 +70,8 @@ class RecapLivePreview extends StatefulWidget {
     this.onOverlayReset,
     this.motionTouch = false,
     this.onMotionGesture,
+    this.headerTitle,
+    this.onMotionTouchChanged,
   });
 
   final String? videoPath;
@@ -123,6 +125,10 @@ class RecapLivePreview extends StatefulWidget {
   final bool motionTouch;
   final void Function(double scale, double dx, double dy, double rotation)?
       onMotionGesture;
+
+  /// Overrides the header label (for example "Live Box Player").
+  final String? headerTitle;
+  final ValueChanged<bool>? onMotionTouchChanged;
 
   /// Moves/scales the selected overlay (normalised centre + size).
   final void Function(double cx, double cy, double w, double h)? onOverlayLayout;
@@ -461,26 +467,6 @@ class RecapLivePreviewState extends State<RecapLivePreview>
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
-    final bool hasVideo = (widget.videoPath?.isNotEmpty ?? false) ||
-        (widget.contentUri?.isNotEmpty ?? false);
-    if (!hasVideo) {
-      return Container(
-        height: 150,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          l.livePreview,
-          style: TextStyle(
-            fontFamily: l.isMyanmar ? kMyanmarFont : null,
-            fontSize: 12,
-            color: p.muted,
-          ),
-        ),
-      );
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -490,7 +476,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                l.liveEditing,
+                widget.headerTitle ?? l.liveEditing,
                 style: TextStyle(
                   fontFamily: l.isMyanmar ? kMyanmarFont : null,
                   fontSize: 15,
@@ -502,6 +488,41 @@ class RecapLivePreviewState extends State<RecapLivePreview>
               l.previewAutoFit,
               style: TextStyle(fontSize: 10.5, color: p.muted),
             ),
+            IconButton(
+              onPressed: () {
+                final VideoPlayerController? player = _controller;
+                if (player == null || !player.value.isInitialized) return;
+                if (player.value.isPlaying) {
+                  player.pause();
+                } else {
+                  player.play();
+                }
+                _restartHide();
+                setState(() {});
+              },
+              tooltip: 'Play / pause',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                (_controller?.value.isPlaying ?? false)
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+                size: 20,
+                color: p.teal,
+              ),
+            ),
+            if (widget.onMotionTouchChanged != null) ...<Widget>[
+              Text(
+                'Touch',
+                style: TextStyle(fontSize: 9.5, color: p.muted),
+              ),
+              Switch(
+                value: widget.motionTouch,
+                onChanged: widget.onMotionTouchChanged,
+                activeTrackColor: p.teal,
+              ),
+            ],
             const SizedBox(width: 6),
             IconButton(
               onPressed: widget.onEditSubtitles,
@@ -636,7 +657,32 @@ class RecapLivePreviewState extends State<RecapLivePreview>
               Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  const Center(child: CircularProgressIndicator()),
+                  if ((widget.videoPath?.isNotEmpty ?? false) ||
+                      (widget.contentUri?.isNotEmpty ?? false))
+                    const Center(child: CircularProgressIndicator())
+                  else
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Icon(
+                            Icons.movie_outlined,
+                            color: Colors.white54,
+                            size: 28,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            l.livePreview,
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                              fontFamily:
+                                  l.isMyanmar ? kMyanmarFont : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (widget.overlayEditor != null)
                     AnimatedBuilder(
                       animation: widget.overlayEditor!,

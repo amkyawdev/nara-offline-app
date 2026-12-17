@@ -303,52 +303,52 @@ class _RecapPageState extends State<RecapPage> {
     return NaraCard(
       padding: const EdgeInsets.all(8),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              NaraSvg('play', size: 16, color: p.teal),
-              const SizedBox(width: 6),
-              Text(
-                'Live Box Player',
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: p.ink,
-                ),
+          _layoutChips(p, l),
+          const SizedBox(height: 4),
+          _preview(p, l),
+        ],
+      ),
+    );
+  }
+
+  Widget _layoutChips(NaraPalette p, L10n l) {
+    const List<(String, String)> targets = <(String, String)>[
+      ('title', 'Title'),
+      ('subtitle', 'Subtitles'),
+      ('watermark', 'Watermark'),
+      ('logo', 'Logo'),
+      ('template', 'Text cover'),
+    ];
+    return Wrap(
+      spacing: 5,
+      runSpacing: 5,
+      children: targets.map(((String, String) target) {
+        final bool on = c.layoutTarget == target.$1;
+        return InkWell(
+          onTap: c.busy ? null : () => _setLayoutTarget(target.$1),
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            decoration: BoxDecoration(
+              color: on ? p.teal : p.cream,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: on ? p.teal : p.ink.withValues(alpha: 0.08),
               ),
-              const Spacer(),
-              Text('Touch', style: TextStyle(fontSize: 9.5, color: p.muted)),
-              Switch(
-                value: c.motionTouchMode,
-                onChanged: c.busy ? null : c.setMotionTouchMode,
-                activeTrackColor: p.teal,
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              width: double.infinity,
-              height: 320,
-              color: const Color(0xFF0B0714),
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: c.effectiveResolution.width /
-                      c.effectiveResolution.height,
-                  child: _preview(p, l),
-                ),
+            ),
+            child: Text(
+              target.$2,
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                color: on ? p.onTeal : p.muted,
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Drag / pinch / rotate on the preview to edit',
-            style: TextStyle(fontSize: 9, color: p.muted),
-          ),
-        ],
-      ),
+        );
+      }).toList(growable: false),
     );
   }
 
@@ -1559,6 +1559,8 @@ class _RecapPageState extends State<RecapPage> {
       },
       onOverlayLayerMenu: (OverlayItem item) =>
           _overlayKey.currentState?.openLayers(item),
+      headerTitle: 'Live Box Player',
+      onMotionTouchChanged: c.busy ? null : c.setMotionTouchMode,
       onEditSubtitles: () => _openWritingDialog(p, l),
       onOpenFull: () => _openVideo(
         filePath: c.videoPath,
