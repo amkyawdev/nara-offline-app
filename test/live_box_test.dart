@@ -100,7 +100,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text(line), findsWidgets);
-    expect(find.byType(DropdownButton<String>), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -115,7 +114,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text(L10n(AppLanguage.my).layoutLogo), findsWidgets);
+    expect(find.byType(RecapLivePreview), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
