@@ -130,22 +130,24 @@ class _RecapPageState extends State<RecapPage> {
     return '${(bytes / 1024).toStringAsFixed(0)} KB';
   }
 
-  void _openVideo({
+  Future<void> _openVideo({
     String? filePath,
     String? contentUri,
     String? assetPath,
     required String title,
-  }) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+  }) async {
+    final int? position = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
         builder: (_) => VideoPreviewPage(
           title: title,
           filePath: filePath,
           contentUri: contentUri,
           assetPath: assetPath,
+          initialPositionMs: _previewKey.currentState?.positionMs ?? 0,
         ),
       ),
     );
+    if (position != null) _previewKey.currentState?.seekTo(position);
   }
 
   double get _autoProgress {
@@ -220,85 +222,141 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _recapTopBar(NaraPalette p, L10n l) {
-    return Row(
+    return Column(
       children: <Widget>[
-        NaraSvgBadge(svg: 'recap', size: 34),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Recap Studio',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: p.ink,
+        Row(
+          children: <Widget>[
+            NaraSvgBadge(svg: 'recap', size: 34),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Recap Studio',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: p.ink,
+                    ),
+                  ),
+                  Text(
+                    c.videoName ?? l.featureOffline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                      fontSize: 11,
+                      color: p.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: IconButton(
+                onPressed: c.busy ? null : () => _openWiperSheet(p, l),
+                tooltip: l.wiper,
+                icon: Icon(
+                  Icons.swipe_rounded,
+                  size: 20,
+                  color: c.selectedEffectIds.contains('scene_transitions')
+                      ? p.teal
+                      : p.muted,
                 ),
               ),
-              Text(
-                c.videoName ?? 'Offline editor',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 9.5,
-                  color: p.muted,
-                ),
+            ),
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: IconButton(
+                onPressed: c.busy ? null : c.translateCues,
+                tooltip: l.translate,
+                icon: Icon(Icons.translate_rounded, size: 20, color: p.teal),
               ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 48,
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            segments: <ButtonSegment<String>>[
+              ButtonSegment<String>(
+                value: 'offline',
+                label: Text(l.featureOffline),
+              ),
+              ButtonSegment<String>(value: 'online', label: Text(l.online)),
             ],
+            selected: <String>{c.systemMode},
+            showSelectedIcon: false,
+            expandedInsets: EdgeInsets.zero,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              textStyle: WidgetStatePropertyAll<TextStyle>(
+                TextStyle(fontSize: 12),
+              ),
+            ),
+            onSelectionChanged: c.busy
+                ? null
+                : (Set<String> selection) => c.setSystemMode(selection.first),
           ),
-        ),
-        _modeChip(p, 'offline', l.featureOffline),
-        const SizedBox(width: 4),
-        _modeChip(p, 'online', l.online),
-        IconButton(
-          onPressed: c.busy ? null : () => c.toggleEffect('scene_transitions'),
-          tooltip: l.wiper,
-          visualDensity: VisualDensity.compact,
-          icon: Icon(
-            Icons.swipe_rounded,
-            size: 19,
-            color: c.selectedEffectIds.contains('scene_transitions')
-                ? p.teal
-                : p.muted,
-          ),
-        ),
-        IconButton(
-          onPressed: c.busy ? null : c.translateCues,
-          tooltip: l.translate,
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.translate_rounded, size: 19, color: p.teal),
         ),
       ],
     );
   }
 
-  Widget _modeChip(NaraPalette p, String mode, String label) {
-    final bool on = c.systemMode == mode;
-    return InkWell(
-      onTap: c.busy ? null : () => c.setSystemMode(mode),
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        decoration: BoxDecoration(
-          color: on ? p.teal : p.cream,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: on ? p.teal : p.ink.withValues(alpha: 0.08),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 8.5,
-            fontWeight: FontWeight.w700,
-            color: on ? p.onTeal : p.muted,
-          ),
-        ),
+  void _openWiperSheet(NaraPalette p, L10n l) {
+    showNaraSheet<void>(
+      context,
+      builder: (BuildContext sheet) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setLocal) {
+          final bool on = c.selectedEffectIds.contains('scene_transitions');
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                NaraSheetHeader(
+                  title: l.wiper,
+                  subtitle: l.wiperBody,
+                  svg: 'effects',
+                  onClose: () => Navigator.of(sheet).pop(),
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.wiper),
+                  subtitle: Text(l.wiperBody),
+                  value: on,
+                  activeTrackColor: p.teal,
+                  onChanged: c.busy
+                      ? null
+                      : (bool value) {
+                          c.toggleEffect('scene_transitions');
+                          setLocal(() {});
+                        },
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(sheet).pop(),
+                    child: Text(l.close),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -1304,75 +1362,176 @@ class _RecapPageState extends State<RecapPage> {
     final bool paid =
         widget.activation.isPaymentApproved || widget.activation.isAdmin;
     final ImageEditorController? editor = widget.overlayEditor;
+    final OverlayItem? selected = editor?.selected;
     return NaraCollapsibleCard(
-      title: 'Image / Logo upload',
+      title: l.imageUploadTitle,
       svg: 'image',
       initiallyOpen: false,
       trailing: editor == null
           ? null
           : Text(
               '${editor.overlays.length}',
-              style: TextStyle(fontSize: 10, color: p.muted),
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
       child: !paid
           ? Text(
-              'Image editor ကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည်။ '
-              'Admin ကို ဆက်သွယ်ပါ။',
+              l.imageLocked,
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 11,
+                fontSize: 13,
                 height: 1.5,
                 color: p.muted,
               ),
             )
           : editor == null
           ? Text(
-              'Image editor မရနိုင်ပါ။',
-              style: TextStyle(fontSize: 11.5, color: p.muted),
+              l.imageUnavailable,
+              style: TextStyle(fontSize: 13, color: p.muted),
             )
-          : OverlayToolsPanel(
-              key: _overlayKey,
-              controller: editor,
-              onIntroAdded: () => _previewKey.currentState?.seekToStart(),
-              onTargetChanged: _setLayoutTarget,
-              layoutTarget: c.layoutTarget,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Container(
+                      width: 64,
+                      height: 48,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: p.ink.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: selected == null || selected.path.isEmpty
+                          ? Icon(
+                              selected == null
+                                  ? Icons.image_outlined
+                                  : Icons.text_fields_rounded,
+                              color: p.muted,
+                              size: 20,
+                            )
+                          : Image.file(
+                              File(selected.path),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Icon(
+                                Icons.image_outlined,
+                                color: p.muted,
+                                size: 20,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        selected == null ? l.imageEmpty : selected.kind.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: p.muted),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        onPressed: c.busy ? null : _pickImage,
+                        icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                        label: Text(
+                          editor.overlays.isEmpty ? l.addImage : l.replace,
+                        ),
+                      ),
+                    ),
+                    if (selected != null)
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: c.busy ? null : editor.deleteSelected,
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                          ),
+                          label: Text(l.remove),
+                        ),
+                      ),
+                    SizedBox(
+                      height: 48,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => _openImageSheet(p, l),
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: Text(l.openImageEditor),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                OverlayToolsPanel(
+                  key: _overlayKey,
+                  controller: editor,
+                  onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+                  onTargetChanged: _setLayoutTarget,
+                  layoutTarget: c.layoutTarget,
+                ),
+              ],
             ),
     );
   }
 
   Widget _audioUploadCard(NaraPalette p, L10n l) {
     return NaraCollapsibleCard(
-      title: 'Audio upload',
+      title: l.audioUploadTitle,
       svg: 'audio',
       initiallyOpen: c.audioPath != null,
       trailing: c.audioName == null
           ? null
           : Text(
               '${(c.audioSize / (1024 * 1024)).toStringAsFixed(1)} MB',
-              style: TextStyle(fontSize: 10, color: p.muted),
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
+          Text(
+            c.audioName ?? l.audioEmpty,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 13,
+              color: c.audioName == null ? p.muted : p.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: <Widget>[
-              Expanded(
-                child: Text(
-                  c.audioName ?? 'Background music မရှိသေးပါ။',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: p.muted),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: c.busy ? null : _pickAudio,
+                  icon: const Icon(Icons.audio_file_rounded, size: 18),
+                  label: Text(c.audioName == null ? l.importVideo : l.replace),
                 ),
               ),
-              FilledButton.tonalIcon(
-                onPressed: c.busy ? null : _pickAudio,
-                style: _compactFilled(),
-                icon: const Icon(Icons.audio_file_rounded, size: 16),
-                label: Text(
-                  c.audioName == null ? 'Upload' : 'Change',
-                  style: const TextStyle(fontSize: 11),
+              if (c.audioPath != null)
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: c.busy
+                        ? null
+                        : () async {
+                            c.removeAudio();
+                            await _wavePlayer.stopPlayer();
+                            if (mounted) setState(() {});
+                          },
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: Text(l.remove),
+                  ),
                 ),
-              ),
             ],
           ),
           if (c.audioPath != null) ...<Widget>[
@@ -1381,7 +1540,7 @@ class _RecapPageState extends State<RecapPage> {
               children: <Widget>[
                 Text(
                   l.musicVolume,
-                  style: TextStyle(fontSize: 12, color: p.muted),
+                  style: TextStyle(fontSize: 13, color: p.muted),
                 ),
                 Expanded(
                   child: Slider(
@@ -1393,7 +1552,7 @@ class _RecapPageState extends State<RecapPage> {
                 ),
                 Text(
                   '${(c.musicVolume * 100).round()}%',
-                  style: TextStyle(fontSize: 10.5, color: p.muted),
+                  style: TextStyle(fontSize: 12, color: p.muted),
                 ),
               ],
             ),
@@ -1816,8 +1975,8 @@ class _RecapPageState extends State<RecapPage> {
               spacing: 6,
               runSpacing: 6,
               children: <Widget>[
-                _miniChip(p, '♂ $male', p.teal),
-                _miniChip(p, '♀ $female', p.gold),
+                _miniChip(p, l.genderMaleCount(male), p.teal),
+                _miniChip(p, l.genderFemaleCount(female), p.gold),
                 _miniChip(p, '${c.selectedCount} selected', p.muted),
               ],
             ),
@@ -1914,12 +2073,6 @@ class _RecapPageState extends State<RecapPage> {
     );
   }
 
-  ButtonStyle _compactFilled() => FilledButton.styleFrom(
-    minimumSize: const Size.fromHeight(30),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-  );
-
   ButtonStyle _compactText() => TextButton.styleFrom(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     minimumSize: const Size(0, 30),
@@ -1948,11 +2101,22 @@ class _RecapPageState extends State<RecapPage> {
     final bool paid =
         widget.activation.isPaymentApproved || widget.activation.isAdmin;
     final RecapScript? script = c.recapScript;
-    final String preview = script == null
-        ? ''
-        : (script.srt.length > 900
-              ? '${script.srt.substring(0, 900)}…'
-              : script.srt);
+    final (String, Color) status = c.scriptError != null
+        ? (l.scriptStatusError, p.gold)
+        : c.scriptGenerating
+        ? (l.scriptStatusWriting, p.gold)
+        : script != null
+        ? (l.scriptStatusReady, p.teal)
+        : (l.scriptStatusIdle, p.muted);
+    const List<String> scriptStages = <String>[
+      'Studying the story',
+      'Writing scenes',
+      'Checking cues',
+      'Finalising',
+    ];
+    final int stageIndex = c.scriptStage.isEmpty
+        ? 0
+        : scriptStages.indexOf(c.scriptStage).clamp(0, scriptStages.length - 1);
     return _Card(
       p: p,
       child: Column(
@@ -1960,25 +2124,16 @@ class _RecapPageState extends State<RecapPage> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Expanded(child: _title(l, '၁။ Auto Script (AI)')),
-              if (c.scriptGenerating)
-                _miniChip(
-                  p,
-                  c.scriptStage.isEmpty ? 'Writing…' : c.scriptStage,
-                  p.gold,
-                )
-              else if (script != null)
-                _miniChip(p, '${script.scenes.length} scenes', p.teal),
+              Expanded(child: _title(l, l.autoScriptTitle)),
+              _miniChip(p, status.$1, status.$2),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'Movie ကို လေ့လာပြီး recap narration ရေးပါမယ်။ '
-            'Whisper transcript သို့မဟုတ် SRT ကို အခြေခံတယ်။ '
-            'Translate မလုပ်ခင် ဒါကို အရင် လုပ်ပါ။',
+            l.autoScriptBody,
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 10.5,
+              fontSize: 13,
               height: 1.5,
               color: p.muted,
             ),
@@ -1986,80 +2141,63 @@ class _RecapPageState extends State<RecapPage> {
           if (!paid) ...<Widget>[
             const SizedBox(height: 6),
             Text(
-              '🔒 Payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည် · Admin ကို ဆက်သွယ်ပါ။',
+              l.scriptLocked,
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10.5,
+                fontSize: 13,
                 height: 1.4,
                 color: p.gold,
               ),
             ),
           ],
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed:
-                      c.scriptGenerating || c.busy || c.cues.isEmpty || !paid
-                      ? null
-                      : c.generateRecapScript,
-                  icon: c.scriptGenerating
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.auto_awesome_rounded, size: 18),
-                  style: _compactFilled(),
-                  label: Text(
-                    script == null ? 'Auto Script ရေးမည်' : 'ပြန်ရေးမည်',
+          if (c.scriptGenerating) ...<Widget>[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: const LinearProgressIndicator(minHeight: 3),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    c.scriptStage.isEmpty
+                        ? l.scriptStatusWriting
+                        : c.scriptStage,
                     style: TextStyle(
                       fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      fontSize: 11.5,
+                      fontSize: 13,
+                      color: p.ink,
                     ),
                   ),
                 ),
-              ),
-              if (script != null) ...<Widget>[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: c.busy ? null : c.applyRecapScript,
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    style: _compactFilled(),
-                    label: Text(
-                      'Narration အနေနဲ့ သုံး',
-                      style: TextStyle(
-                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ),
+                Text(
+                  l.stepCounter(stageIndex + 1, scriptStages.length),
+                  style: TextStyle(fontSize: 12, color: p.muted),
                 ),
               ],
-            ],
-          ),
+            ),
+          ],
           if (c.scriptError != null) ...<Widget>[
             const SizedBox(height: 6),
             Text(
               c.scriptError!,
               style: TextStyle(
                 fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                fontSize: 10,
+                fontSize: 13,
                 height: 1.4,
                 color: p.gold,
               ),
             ),
           ],
           if (script != null) ...<Widget>[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             if (script.title.isNotEmpty)
               Text(
                 script.title,
                 style: TextStyle(
                   fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 13,
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
                   color: p.ink,
                 ),
@@ -2069,9 +2207,11 @@ class _RecapPageState extends State<RecapPage> {
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   script.logline,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 10.5,
+                    fontSize: 13,
                     height: 1.4,
                     fontStyle: FontStyle.italic,
                     color: p.muted,
@@ -2079,56 +2219,149 @@ class _RecapPageState extends State<RecapPage> {
                 ),
               ),
             const SizedBox(height: 6),
+            Text(
+              script.srt,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 13,
+                height: 1.55,
+                color: p.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
             Row(
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    'SRT preview',
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.muted,
-                    ),
+                SizedBox(
+                  height: 48,
+                  child: TextButton.icon(
+                    onPressed: () => _openScriptSheet(script),
+                    icon: const Icon(Icons.open_in_full_rounded, size: 18),
+                    label: Text(l.scriptExpand),
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: script.srt));
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text(l.copySrtDone)));
-                  },
-                  icon: const Icon(Icons.copy_rounded, size: 14),
-                  label: Text(l.copySrt),
+                SizedBox(
+                  height: 48,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: script.srt));
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(SnackBar(content: Text(l.copySrtDone)));
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: Text(l.copySrt),
+                  ),
                 ),
               ],
             ),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxHeight: 180),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: p.cream,
-                borderRadius: BorderRadius.circular(10),
+            Text(
+              '${script.engine} · ${script.model}',
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: FilledButton.tonalIcon(
+                    onPressed:
+                        c.scriptGenerating || c.busy || c.cues.isEmpty || !paid
+                        ? null
+                        : c.generateRecapScript,
+                    icon: c.scriptGenerating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, size: 18),
+                    label: Text(
+                      script == null ? l.scriptGenerate : l.scriptRewrite,
+                      style: TextStyle(
+                        fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ),
               ),
+              if (script != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      onPressed: c.busy ? null : c.applyRecapScript,
+                      icon: const Icon(Icons.check_rounded, size: 18),
+                      label: Text(
+                        l.scriptApply,
+                        style: TextStyle(
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openScriptSheet(RecapScript script) {
+    final L10n l = context.l10n;
+    showNaraSheet<void>(
+      context,
+      tall: true,
+      builder: (BuildContext sheet) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            NaraSheetHeader(
+              title: l.scriptSheetTitle,
+              subtitle: script.title.isEmpty ? script.model : script.title,
+              svg: 'recap',
+              onClose: () => Navigator.of(sheet).pop(),
+            ),
+            const SizedBox(height: 8),
+            Flexible(
               child: SingleChildScrollView(
-                child: Text(
-                  preview,
+                child: SelectableText(
+                  script.srt,
                   style: TextStyle(
                     fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 10.5,
-                    height: 1.55,
-                    color: p.ink,
+                    fontSize: 13,
+                    height: 1.6,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              '${script.engine} · ${script.model}',
-              style: TextStyle(fontSize: 9.5, color: p.muted),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: script.srt));
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(content: Text(l.copySrtDone)));
+                },
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: Text(l.copySrt),
+              ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -2166,7 +2399,8 @@ class _RecapPageState extends State<RecapPage> {
           cue: cue,
           myanmar: l.isMyanmar,
           onText: (String value) => c.updateCueText(index, value),
-          onGender: (String? gender) => c.setCueGender(index, gender),
+          onGender: (String? gender) =>
+              c.setCueGender(index, gender == 'auto' ? null : gender),
         ),
       ],
     );
@@ -2509,59 +2743,118 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Future<void> _editSceneRange(RecapScene scene, int index) async {
+    final L10n l = context.l10n;
+    final NaraPalette p = context.palette;
     final int limit = c.videoDurationMs > 0 ? c.videoDurationMs : scene.endMs;
-    double start = scene.startMs.toDouble();
-    double end = scene.endMs.toDouble();
-    await showDialog<void>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.70),
-      builder: (BuildContext dialogContext) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter setLocal) => AlertDialog(
-          title: const Text('Scene ချိန်ညှိ'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text('${_sceneTime(start.round())} – ${_sceneTime(end.round())}'),
-              RangeSlider(
-                min: 0,
-                max: limit.toDouble().clamp(1, double.infinity),
-                values: RangeValues(
-                  start.clamp(0, limit.toDouble()),
-                  end.clamp(0, limit.toDouble()),
+    final TextEditingController startCtrl = TextEditingController(
+      text: _sceneTime(scene.startMs),
+    );
+    final TextEditingController endCtrl = TextEditingController(
+      text: _sceneTime(scene.endMs),
+    );
+    await showNaraSheet<void>(
+      context,
+      builder: (BuildContext sheet) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setLocal) {
+          int startMs = _parseSceneTime(startCtrl.text, scene.startMs);
+          int endMs = _parseSceneTime(endCtrl.text, scene.endMs);
+          final int durationMs = (endMs - startMs).clamp(0, limit);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                NaraSheetHeader(
+                  title: l.sceneEditTitle,
+                  subtitle: l.sceneTimeRange(scene.clock),
+                  svg: 'movie',
+                  onClose: () => Navigator.of(sheet).pop(),
                 ),
-                labels: RangeLabels(
-                  _sceneTime(start.round()),
-                  _sceneTime(end.round()),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: startCtrl,
+                        onChanged: (String _) => setLocal(() {}),
+                        decoration: InputDecoration(
+                          labelText: l.startFrame,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: endCtrl,
+                        onChanged: (String _) => setLocal(() {}),
+                        decoration: InputDecoration(
+                          labelText: l.endFrame,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                onChanged: (RangeValues values) => setLocal(() {
-                  start = values.start;
-                  end = values.end;
-                }),
-              ),
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+                const SizedBox(height: 8),
+                Text(
+                  l.durationValue(_duration(durationMs)),
+                  style: TextStyle(fontSize: 13, color: p.muted),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: () {
+                      final int start = _parseSceneTime(
+                        startCtrl.text,
+                        scene.startMs,
+                      ).clamp(0, limit);
+                      final int end = _parseSceneTime(
+                        endCtrl.text,
+                        scene.endMs,
+                      ).clamp(0, limit);
+                      if (end - start < 300) return;
+                      c.updateSceneRange(index, start, end);
+                      Navigator.of(sheet).pop();
+                    },
+                    child: Text(l.save),
+                  ),
+                ),
+              ],
             ),
-            FilledButton(
-              onPressed: () {
-                c.updateSceneRange(index, start.round(), end.round());
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
+    startCtrl.dispose();
+    endCtrl.dispose();
+  }
+
+  int _parseSceneTime(String value, int fallback) {
+    final List<String> parts = value.trim().split(':');
+    if (parts.isEmpty || parts.length > 2) return fallback;
+    final int? first = int.tryParse(parts.first.trim());
+    if (first == null) return fallback;
+    if (parts.length == 1) return first * 1000;
+    final int? second = int.tryParse(parts.last.trim());
+    if (second == null) return fallback;
+    return (first * 60 + second) * 1000;
   }
 
   Future<void> _splitScene(RecapScene scene, int index) async {
     final int min = scene.startMs + 300;
     final int max = scene.endMs - 300;
     if (max <= min) return;
+    final L10n l = context.l10n;
     double at = ((scene.startMs + scene.endMs) / 2).clamp(
       min.toDouble(),
       max.toDouble(),
@@ -2571,10 +2864,16 @@ class _RecapPageState extends State<RecapPage> {
       barrierColor: Colors.black.withValues(alpha: 0.70),
       builder: (BuildContext dialogContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setLocal) => AlertDialog(
-          title: const Text('Scene ခွဲ'),
+          title: Text(l.sceneSplitTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
+              Text(
+                l.sceneSplitBody,
+                style: TextStyle(fontSize: 13, height: 1.5),
+              ),
+              const SizedBox(height: 8),
               Text(_sceneTime(at.round())),
               Slider(
                 min: min.toDouble(),
@@ -2588,14 +2887,14 @@ class _RecapPageState extends State<RecapPage> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+              child: Text(l.cancel),
             ),
             FilledButton(
               onPressed: () {
                 c.splitScene(index, at.round());
                 Navigator.pop(dialogContext);
               },
-              child: const Text('Split'),
+              child: Text(l.splitScene),
             ),
           ],
         ),
@@ -2607,60 +2906,118 @@ class _RecapPageState extends State<RecapPage> {
     final int selected = c.scenes
         .where((RecapScene scene) => scene.selected)
         .length;
+    final int totalMs = c.scenes
+        .where((RecapScene scene) => scene.selected)
+        .fold<int>(0, (int sum, RecapScene scene) => sum + scene.durationMs);
     return _Card(
       p: p,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _title(l, 'Scenes'),
-          const SizedBox(height: 8),
           Row(
             children: <Widget>[
-              Expanded(
-                child: Text(
-                  c.scenes.isEmpty
-                      ? 'Detect scenes to choose which parts go into the recap.'
-                      : '${c.scenes.length} scenes · $selected selected',
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 12,
-                    height: 1.5,
-                    color: p.muted,
-                  ),
+              Expanded(child: _title(l, l.scenesTitle)),
+              if (c.scenes.isNotEmpty)
+                TextButton(
+                  onPressed: () => _openScenesSheet(p, l),
+                  child: Text(l.viewAllScenes),
                 ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (c.scenes.isEmpty) ...<Widget>[
+            Text(
+              l.scenesEmptyBody,
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 13,
+                height: 1.5,
+                color: p.muted,
               ),
-              const SizedBox(width: 8),
-              FilledButton.tonalIcon(
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
                 onPressed: c.detectingScenes ? null : c.detectScenes,
                 icon: c.detectingScenes
                     ? const SizedBox(
-                        width: 14,
-                        height: 14,
+                        width: 16,
+                        height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.grid_view_rounded, size: 17),
-                label: Text(c.detectingScenes ? 'Detecting…' : 'Detect'),
+                    : const Icon(Icons.grid_view_rounded, size: 18),
+                label: Text(c.detectingScenes ? l.detect : l.detectScenes),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Scene sensitivity',
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 12,
-                    color: p.ink,
+            ),
+          ] else ...<Widget>[
+            Text(
+              '${l.scenesSummary(c.scenes.length, selected)} · '
+              '${l.sceneTotal(_duration(totalMs))}',
+              style: TextStyle(
+                fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                fontSize: 13,
+                height: 1.5,
+                color: p.muted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final int minutes in const <int>[2, 3, 4, 5])
+                  SizedBox(
+                    height: 48,
+                    child: ChoiceChip(
+                      label: Text('$minutes ${l.minuteUnit}'),
+                      selected: c.targetSeconds.round() == minutes * 60,
+                      onSelected: c.busy
+                          ? null
+                          : (bool _) => c.setTargetSeconds(minutes * 60.0),
+                      labelStyle: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: <Widget>[
+                SizedBox(
+                  height: 48,
+                  child: TextButton(
+                    onPressed: c.busy ? null : () => c.setAllScenes(true),
+                    child: Text(l.selectAll),
                   ),
                 ),
-              ),
-              Text(
-                '${(c.sceneThreshold * 100).round()}%',
-                style: TextStyle(fontSize: 11.5, color: p.muted),
-              ),
-            ],
+                SizedBox(
+                  height: 48,
+                  child: TextButton(
+                    onPressed: c.busy ? null : () => c.setAllScenes(false),
+                    child: Text(l.clearSelection),
+                  ),
+                ),
+                const Spacer(),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: c.detectingScenes ? null : c.detectScenes,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(l.detectScenes),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            l.sceneSensitivity,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 13,
+              color: p.ink,
+            ),
           ),
           Slider(
             value: c.sceneThreshold,
@@ -2669,23 +3026,13 @@ class _RecapPageState extends State<RecapPage> {
             divisions: 24,
             onChanged: c.detectingScenes ? null : c.setSceneThreshold,
           ),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Max scenes',
-                  style: TextStyle(
-                    fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                    fontSize: 12,
-                    color: p.ink,
-                  ),
-                ),
-              ),
-              Text(
-                '${c.sceneMax}',
-                style: TextStyle(fontSize: 11.5, color: p.muted),
-              ),
-            ],
+          Text(
+            l.maxScenes,
+            style: TextStyle(
+              fontFamily: l.isMyanmar ? kMyanmarFont : null,
+              fontSize: 13,
+              color: p.ink,
+            ),
           ),
           Slider(
             value: c.sceneMax.toDouble(),
@@ -2696,129 +3043,127 @@ class _RecapPageState extends State<RecapPage> {
                 ? null
                 : (double value) => c.setSceneMax(value.round()),
           ),
-          if (c.scenes.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 6),
-            Row(
-              children: <Widget>[
-                TextButton(
-                  onPressed: c.busy ? null : () => c.setAllScenes(true),
-                  child: const Text('Select all'),
-                ),
-                TextButton(
-                  onPressed: c.busy ? null : () => c.setAllScenes(false),
-                  child: const Text('Clear'),
-                ),
-              ],
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: c.scenes
-                  .asMap()
-                  .entries
-                  .map(
-                    (MapEntry<int, RecapScene> entry) =>
-                        _sceneTile(p, entry.key, entry.value),
-                  )
-                  .toList(growable: false),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _sceneTile(NaraPalette p, int index, RecapScene scene) {
-    return SizedBox(
-      width: 132,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  void _openScenesSheet(NaraPalette p, L10n l) {
+    showNaraSheet<void>(
+      context,
+      tall: true,
+      builder: (BuildContext sheet) => Column(
         children: <Widget>[
-          Stack(
-            children: <Widget>[
-              GestureDetector(
-                onTap: c.busy ? null : () => c.toggleScene(index),
-                child: Container(
-                  height: 74,
-                  width: double.infinity,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: p.cream,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: scene.selected
-                          ? p.teal
-                          : p.muted.withValues(alpha: 0.25),
-                      width: scene.selected ? 2 : 1,
-                    ),
-                  ),
-                  child: scene.thumbPath.isEmpty
-                      ? Center(
-                          child: Icon(Icons.movie_outlined, color: p.muted),
-                        )
-                      : Image.file(
-                          File(scene.thumbPath),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Center(
-                            child: Icon(Icons.movie_outlined, color: p.muted),
-                          ),
-                        ),
-                ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: NaraSheetHeader(
+              title: l.scenesTitle,
+              subtitle: l.scenesSummary(
+                c.scenes.length,
+                c.scenes.where((RecapScene scene) => scene.selected).length,
               ),
-              Positioned(
-                top: 2,
-                right: 2,
-                child: GestureDetector(
-                  onTap: c.busy ? null : () => c.deleteScene(index),
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: Colors.black54,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.close_rounded,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              if (scene.selected)
-                Positioned(
-                  left: 4,
-                  bottom: 4,
-                  child: Icon(
-                    Icons.check_circle_rounded,
-                    size: 17,
-                    color: p.teal,
-                  ),
-                ),
-            ],
+              svg: 'movie',
+              onClose: () => Navigator.of(sheet).pop(),
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(scene.clock, style: TextStyle(fontSize: 10.5, color: p.muted)),
-          Row(
-            children: <Widget>[
-              IconButton(
-                onPressed: c.busy ? null : () => _editSceneRange(scene, index),
-                icon: const Icon(Icons.tune_rounded, size: 16),
-                tooltip: 'Trim',
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          Expanded(
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (BuildContext context, Widget? _) => ListView.separated(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                itemCount: c.scenes.length,
+                separatorBuilder: (BuildContext _, int __) =>
+                    const SizedBox(height: 8),
+                itemBuilder: (BuildContext context, int index) =>
+                    _sceneRow(p, l, index, c.scenes[index]),
               ),
-              IconButton(
-                onPressed: c.busy || scene.durationMs < 700
-                    ? null
-                    : () => _splitScene(scene, index),
-                icon: const Icon(Icons.content_cut_rounded, size: 16),
-                tooltip: 'Split',
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sceneRow(NaraPalette p, L10n l, int index, RecapScene scene) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: p.cream,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: scene.selected ? p.teal : p.ink.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          GestureDetector(
+            onTap: c.busy ? null : () => c.toggleScene(index),
+            child: Container(
+              width: 64,
+              height: 48,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: p.ink.withValues(alpha: 0.06),
               ),
-            ],
+              child: scene.thumbPath.isEmpty
+                  ? Icon(Icons.movie_outlined, color: p.muted, size: 20)
+                  : Image.file(
+                      File(scene.thumbPath),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          Icon(Icons.movie_outlined, color: p.muted, size: 20),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  scene.clock,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
+                ),
+                Text(
+                  l.durationValue(_duration(scene.durationMs)),
+                  style: TextStyle(fontSize: 12, color: p.muted),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              onPressed: c.busy ? null : () => _editSceneRange(scene, index),
+              tooltip: l.trimScene,
+              icon: const Icon(Icons.tune_rounded, size: 20),
+            ),
+          ),
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              onPressed: c.busy || scene.durationMs < 700
+                  ? null
+                  : () => _splitScene(scene, index),
+              tooltip: l.splitScene,
+              icon: const Icon(Icons.content_cut_rounded, size: 20),
+            ),
+          ),
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              onPressed: c.busy ? null : () => c.deleteScene(index),
+              tooltip: l.remove,
+              icon: const Icon(Icons.delete_outline_rounded, size: 20),
+            ),
           ),
         ],
       ),
@@ -3634,7 +3979,7 @@ class _ProcessingScriptState extends State<_ProcessingScript>
   void initState() {
     super.initState();
     _timer = Timer.periodic(const Duration(milliseconds: 1300), (_) {
-      if (!mounted || widget.stages.isEmpty) return;
+      if (!mounted || !_visible || widget.stages.isEmpty) return;
       setState(() => _index = (_index + 1) % widget.stages.length);
     });
   }
@@ -3646,8 +3991,20 @@ class _ProcessingScriptState extends State<_ProcessingScript>
     super.dispose();
   }
 
+  bool _visible = true;
+
   @override
   Widget build(BuildContext context) {
+    final bool visible =
+        TickerMode.of(context) && (ModalRoute.of(context)?.isCurrent ?? true);
+    if (visible != _visible) {
+      _visible = visible;
+      if (visible) {
+        _spin.repeat();
+      } else {
+        _spin.stop();
+      }
+    }
     final NaraPalette p = context.palette;
     final String script = widget.stages.isEmpty
         ? ''
@@ -3738,22 +4095,40 @@ class _CueTileState extends State<_CueTile> {
     return '$minutes:${rest.toString().padLeft(2, '0')}';
   }
 
-  Widget _genderDot(String value, IconData icon, Color color) {
-    final bool on = widget.cue.gender == value;
-    return GestureDetector(
-      onTap: widget.onGender == null ? null : () => widget.onGender!(value),
-      child: Container(
-        width: 24,
-        height: 20,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: on ? color.withValues(alpha: 0.16) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: on ? color : widget.p.ink.withValues(alpha: 0.10),
+  Widget _genderPicker(NaraPalette p) {
+    final L10n l = L10n(widget.myanmar ? AppLanguage.my : AppLanguage.en);
+    return SizedBox(
+      height: 48,
+      child: SegmentedButton<String>(
+        segments: <ButtonSegment<String>>[
+          ButtonSegment<String>(
+            value: 'auto',
+            icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+            label: Text(l.genderAuto),
           ),
+          ButtonSegment<String>(
+            value: 'male',
+            icon: const Icon(Icons.male_rounded, size: 16),
+            label: Text(l.genderMale),
+          ),
+          ButtonSegment<String>(
+            value: 'female',
+            icon: const Icon(Icons.female_rounded, size: 16),
+            label: Text(l.genderFemale),
+          ),
+        ],
+        selected: <String>{widget.cue.gender ?? 'auto'},
+        showSelectedIcon: false,
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          textStyle: const WidgetStatePropertyAll<TextStyle>(
+            TextStyle(fontSize: 12),
+          ),
+          minimumSize: const WidgetStatePropertyAll<Size>(Size(0, 44)),
         ),
-        child: Icon(icon, size: 13, color: on ? color : widget.p.muted),
+        onSelectionChanged: widget.onGender == null
+            ? null
+            : (Set<String> selection) => widget.onGender!(selection.first),
       ),
     );
   }
@@ -3788,11 +4163,10 @@ class _CueTileState extends State<_CueTile> {
                 style: TextStyle(fontSize: 10.5, color: p.muted),
               ),
               const Spacer(),
-              _genderDot('male', Icons.male_rounded, p.teal),
-              const SizedBox(width: 4),
-              _genderDot('female', Icons.female_rounded, p.gold),
             ],
           ),
+          const SizedBox(height: 6),
+          _genderPicker(p),
           TextField(
             controller: _text,
             focusNode: _focus,

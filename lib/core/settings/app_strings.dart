@@ -543,6 +543,82 @@ class L10n {
   String get colourTransparent => t('အကြည်', 'Transparent');
   String get outputSize => t('ထွက်ရှိ ဗီဒီယို အရွယ်', 'Output size');
   String get replace => t('လဲမည်', 'Replace');
+  String get autoScriptTitle => t('၁။ Auto Script (AI)', '1. Auto script (AI)');
+  String get autoScriptBody => t(
+    'ရုပ်ရှင်ကို လေ့လာပြီး recap narration ရေးပါမည်။ Whisper transcript '
+        'သို့မဟုတ် SRT ကို အခြေခံသည်။ Translate မလုပ်ခင် ဒါကို အရင်လုပ်ပါ။',
+    'Studies the movie and writes the recap narration from the Whisper '
+        'transcript or the SRT. Do this before Translate.',
+  );
+  String get scriptLocked => t(
+    'Payment ချေပြီးသူများသာ အသုံးပြုနိုင်ပါသည် · Admin ကို ဆက်သွယ်ပါ။',
+    'Available after payment · Contact the admin',
+  );
+  String get playbackSpeed => t('အမြန်နှုန်း', 'Speed');
+  String get wiperBody => t(
+    'Scene ကူးပြောင်းချိန် ဖျောက်ဖျက်မှု effect',
+    'Cross-fades between scenes',
+  );
+  String get audioUploadTitle => t('အသံ တင်မှု', 'Audio upload');
+  String get audioEmpty => t('နောက်ခံ ဂီတ မရှိသေး', 'No background music yet');
+  String get imageUploadTitle =>
+      t('ပုံ / လိုဂို တင်မှု', 'Image / logo upload');
+  String get imageEmpty => t('ပုံ မရှိသေး', 'No image yet');
+  String get addImage => t('ပုံ ထည့်', 'Add image');
+  String get openImageEditor => t('ပုံ တည်းဖြတ်မှု', 'Open image editor');
+  String get imageLocked => t(
+    'ပုံ တည်းဖြတ်မှုကို payment ချေပြီးသူများသာ အသုံးပြုနိုင်သည်။ '
+        'Admin ကို ဆက်သွယ်ပါ။',
+    'The image editor is available after payment. Contact the admin.',
+  );
+  String get imageUnavailable =>
+      t('ပုံ တည်းဖြတ်မှု မရနိုင်ပါ', 'Image editor unavailable');
+  String get scenesTitle => t('Scene များ', 'Scenes');
+  String get scenesEmptyBody => t(
+    'Recap ထဲထည့်မည့် အပိုင်းများ ရွေးရန် scene များကို ရှာပါ။',
+    'Detect scenes to choose which parts go into the recap.',
+  );
+  String scenesSummary(int scenes, int selected) => t(
+    'Scene $scenes ခု · ရွေးထား $selected',
+    '$scenes scenes · $selected selected',
+  );
+  String sceneTotal(String value) => t('စုစုပေါင်း $value', 'Total $value');
+  String get detectScenes => t('Scene ရှာမည်', 'Detect scenes');
+  String get detect => t('ရှာမည်', 'Detect');
+  String get viewAllScenes => t('အားလုံးကြည့်', 'View all');
+  String get selectAll => t('အားလုံးရွေး', 'Select all');
+  String get clearSelection => t('ရွေးမှု ရှင်းမည်', 'Clear');
+  String get sceneSensitivity =>
+      t('Scene အာရုံခံနိုင်မှု', 'Scene sensitivity');
+  String get maxScenes => t('Scene အများဆုံး', 'Max scenes');
+  String get trimScene => t('ချိန်ညှိ', 'Trim');
+  String get splitScene => t('ခွဲမည်', 'Split');
+  String get sceneEditTitle => t('Scene ချိန်ညှိ', 'Edit scene range');
+  String get sceneSplitTitle => t('Scene ခွဲမည်', 'Split scene');
+  String get sceneSplitBody => t(
+    'ရွေးထားတဲ့ အမှတ်မှာ ဒီ scene ကို နှစ်ပိုင်းခွဲပါမည်။',
+    'This splits the scene in two at the chosen point.',
+  );
+  String durationValue(String value) => t('ကြာချိန် $value', 'Duration $value');
+  String sceneTimeRange(String value) => t('လက်ရှိ $value', 'Current $value');
+  String get genderAuto => t('အလိုအလျောက်', 'Auto');
+  String get genderMale => t('ယောက်ျား', 'Male');
+  String get genderFemale => t('မိန်းမ', 'Female');
+  String genderMaleCount(int count) => t('$count ယောက်ျား', '$count male');
+  String genderFemaleCount(int count) => t('$count မိန်းမ', '$count female');
+  String get scriptStatusIdle => t('မစရသေး', 'Idle');
+  String get scriptStatusWriting => t('ရေးနေသည်', 'Writing');
+  String get scriptStatusReady => t('အသင့်', 'Ready');
+  String get scriptStatusError => t('အမှား', 'Error');
+  String get scriptGenerate => t('Auto Script ရေးမည်', 'Generate script');
+  String get scriptRewrite => t('ပြန်ရေးမည်', 'Rewrite');
+  String get scriptApply => t('Narration အနေနဲ့ သုံး', 'Use as narration');
+  String get scriptExpand => t('ချဲ့ကြည့်', 'Expand');
+  String get scriptPreviewLabel => t('Script အစမ်း', 'Script preview');
+  String get scriptSheetTitle => t('Script တည်းဖြတ်မှု', 'Script editor');
+  String stepCounter(int step, int total) =>
+      t('အဆင့် $step / $total', 'Step $step of $total');
+
   String get remove => t('ဖျက်မည်', 'Remove');
   String get durationLabel => t('ကြာချိန်', 'Duration');
   String get sizeLabel => t('အရွယ်', 'Size');

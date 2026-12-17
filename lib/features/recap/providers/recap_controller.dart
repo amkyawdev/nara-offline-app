@@ -596,6 +596,14 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drops the background track.
+  void removeAudio() {
+    audioPath = null;
+    audioName = null;
+    audioSize = 0;
+    notifyListeners();
+  }
+
   /// Drops the imported video so the editor returns to its empty state.
   void removeVideo() {
     videoPath = null;

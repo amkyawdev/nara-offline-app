@@ -298,6 +298,18 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     widget.onLayout(widget.layoutTarget, result.x, result.y, result.scale);
   }
 
+  /// Current playback position, or zero before the clip is ready.
+  int get positionMs => _controller?.value.position.inMilliseconds ?? 0;
+
+  /// Moves the preview to [positionMs] without starting playback.
+  void seekTo(int positionMs) {
+    final VideoPlayerController? video = _controller;
+    if (video == null || !video.value.isInitialized) return;
+    video.seekTo(Duration(milliseconds: positionMs.clamp(0, 1 << 31)));
+    _controls.restart();
+    setState(() {});
+  }
+
   /// Jumps to the first frame so intro cards can be seen and edited.
   void seekToStart() {
     final VideoPlayerController? video = _controller;
