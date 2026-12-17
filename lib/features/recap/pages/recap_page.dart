@@ -3528,7 +3528,7 @@ class _RecapPageState extends State<RecapPage> {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          childAspectRatio: 1.15,
+          childAspectRatio: 1.0,
           children: _transitionOptions(l)
               .map(
                 (MapEntry<String, String> option) => _TransitionCard(
@@ -4317,7 +4317,7 @@ class _TransitionCardState extends State<_TransitionCard>
           : _sample,
       maxLines: 1,
       overflow: TextOverflow.clip,
-      style: TextStyle(fontSize: 8, fontWeight: FontWeight.w700, color: color),
+      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
     );
     switch (widget.animation) {
       case 'none':
@@ -4399,7 +4399,7 @@ class _TransitionCardState extends State<_TransitionCard>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   SizedBox(
-                    height: 28,
+                    height: 56,
                     child: Center(child: _animatedText(on ? p.teal : p.ink)),
                   ),
                   const SizedBox(height: 2),
@@ -4407,7 +4407,7 @@ class _TransitionCardState extends State<_TransitionCard>
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       if (on) ...<Widget>[
-                        Icon(Icons.check_rounded, size: 14, color: p.teal),
+                        Icon(Icons.check_rounded, size: 16, color: p.teal),
                         const SizedBox(width: 2),
                       ],
                       Flexible(
@@ -4415,7 +4415,7 @@ class _TransitionCardState extends State<_TransitionCard>
                           widget.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: p.muted),
+                          style: TextStyle(fontSize: 13, color: p.muted),
                         ),
                       ),
                     ],
