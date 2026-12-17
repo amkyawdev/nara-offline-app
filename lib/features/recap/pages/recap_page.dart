@@ -709,95 +709,25 @@ class _RecapPageState extends State<RecapPage> {
   void _openTextSheet(NaraPalette p, L10n l) {
     showNaraSheet<void>(
       context,
-      builder: (BuildContext sheet) => ListView(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-        children: <Widget>[
-          NaraSheetHeader(
-            title: l.textToolsTitle,
-            subtitle: l.textToolsSubtitle,
-            svg: 'text',
-            onClose: () => Navigator.of(sheet).pop(),
-          ),
-          _titleTextCard(p, l),
-          const SizedBox(height: 6),
-          _cueEditor(p, l),
-          const SizedBox(height: 6),
-          ..._subtitleControls(p, l),
-          const SizedBox(height: 6),
-          Text(
-            l.fontsLabel,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: p.muted,
+      builder: (BuildContext sheet) => AnimatedBuilder(
+        animation: c,
+        builder: (BuildContext context, Widget? _) => ListView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          children: <Widget>[
+            NaraSheetHeader(
+              title: l.textToolsTitle,
+              subtitle: l.textToolsSubtitle,
+              svg: 'text',
+              onClose: () => Navigator.of(sheet).pop(),
             ),
-          ),
-          const SizedBox(height: 4),
-          _fontPicker(p),
-          const SizedBox(height: 6),
-          Text(
-            l.sizeLabel,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: p.muted,
-            ),
-          ),
-          const SizedBox(height: 4),
-          _sizeCards(p, l),
-          const SizedBox(height: 6),
-          Text(
-            l.textColourLabel,
-            style: TextStyle(fontSize: 12, color: p.muted),
-          ),
-          const SizedBox(height: 4),
-          _colourChips(
-            p: p,
-            l: l,
-            selected: c.textColor,
-            options: <int>[0xFFFFFFFF, 0xFFFFE066, 0xFF000000, 0xFFC4B5FD],
-            labels: <String>[
-              l.colourWhite,
-              l.colourYellow,
-              l.colourBlack,
-              l.colourPurple,
-            ],
-            onSelected: c.busy ? null : c.setTextColor,
-          ),
-          const SizedBox(height: 6),
-          Text(l.borderShadow, style: TextStyle(fontSize: 12, color: p.muted)),
-          const SizedBox(height: 4),
-          _colourChips(
-            p: p,
-            l: l,
-            selected: c.outlineColor,
-            options: <int>[0xFF000000, 0xFFFFFFFF, 0xFF5B21B6, 0xFF7C3AED],
-            labels: <String>[
-              l.colourBlack,
-              l.colourWhite,
-              l.colourPurple,
-              l.colourPurple,
-            ],
-            onSelected: c.busy ? null : c.setOutlineColor,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            l.overlayOpacityLabel(
-              '${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
-            ),
-            style: TextStyle(fontSize: 12, color: p.muted),
-          ),
-          Slider(
-            value: c.backgroundOpacity,
-            min: 0,
-            max: 1,
-            divisions: 10,
-            onChanged: c.busy ? null : c.setBackgroundOpacity,
-          ),
-          if (widget.overlayEditor != null) ...<Widget>[
+            _titleTextCard(p, l),
+            const SizedBox(height: 6),
+            _cueEditor(p, l),
+            const SizedBox(height: 6),
+            ..._subtitleControls(p, l),
             const SizedBox(height: 6),
             Text(
-              l.addTextOverlay,
+              l.fontsLabel,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -805,15 +735,91 @@ class _RecapPageState extends State<RecapPage> {
               ),
             ),
             const SizedBox(height: 4),
-            OverlayToolsPanel(
-              key: _overlayKey,
-              controller: widget.overlayEditor!,
-              onIntroAdded: () => _previewKey.currentState?.seekToStart(),
-              onTargetChanged: _setLayoutTarget,
-              layoutTarget: c.layoutTarget,
+            _fontPicker(p),
+            const SizedBox(height: 6),
+            Text(
+              l.sizeLabel,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: p.muted,
+              ),
             ),
+            const SizedBox(height: 4),
+            _sizeCards(p, l),
+            const SizedBox(height: 6),
+            Text(
+              l.textColourLabel,
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
+            const SizedBox(height: 4),
+            _colourChips(
+              p: p,
+              l: l,
+              selected: c.textColor,
+              options: <int>[0xFFFFFFFF, 0xFFFFE066, 0xFF000000, 0xFFC4B5FD],
+              labels: <String>[
+                l.colourWhite,
+                l.colourYellow,
+                l.colourBlack,
+                l.colourPurple,
+              ],
+              onSelected: c.busy ? null : c.setTextColor,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l.borderShadow,
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
+            const SizedBox(height: 4),
+            _colourChips(
+              p: p,
+              l: l,
+              selected: c.outlineColor,
+              options: <int>[0xFF000000, 0xFFFFFFFF, 0xFF5B21B6, 0xFF7C3AED],
+              labels: <String>[
+                l.colourBlack,
+                l.colourWhite,
+                l.colourPurple,
+                l.colourPurple,
+              ],
+              onSelected: c.busy ? null : c.setOutlineColor,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l.overlayOpacityLabel(
+                '${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
+              ),
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
+            Slider(
+              value: c.backgroundOpacity,
+              min: 0,
+              max: 1,
+              divisions: 10,
+              onChanged: c.busy ? null : c.setBackgroundOpacity,
+            ),
+            if (widget.overlayEditor != null) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                l.addTextOverlay,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: p.muted,
+                ),
+              ),
+              const SizedBox(height: 4),
+              OverlayToolsPanel(
+                key: _overlayKey,
+                controller: widget.overlayEditor!,
+                onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+                onTargetChanged: _setLayoutTarget,
+                layoutTarget: c.layoutTarget,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -857,29 +863,32 @@ class _RecapPageState extends State<RecapPage> {
     final ImageEditorController? editor = widget.overlayEditor;
     showNaraSheet<void>(
       context,
-      builder: (BuildContext sheet) => ListView(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-        children: <Widget>[
-          NaraSheetHeader(
-            title: l.imageToolsTitle,
-            subtitle: l.imageToolsSubtitle,
-            svg: 'image',
-            onClose: () => Navigator.of(sheet).pop(),
-          ),
-          if (editor == null)
-            Text(
-              'Image editor မရနိုင်ပါ။',
-              style: TextStyle(fontSize: 11, color: p.muted),
-            )
-          else
-            OverlayToolsPanel(
-              key: _overlayKey,
-              controller: editor,
-              onIntroAdded: () => _previewKey.currentState?.seekToStart(),
-              onTargetChanged: _setLayoutTarget,
-              layoutTarget: c.layoutTarget,
+      builder: (BuildContext sheet) => AnimatedBuilder(
+        animation: c,
+        builder: (BuildContext context, Widget? _) => ListView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          children: <Widget>[
+            NaraSheetHeader(
+              title: l.imageToolsTitle,
+              subtitle: l.imageToolsSubtitle,
+              svg: 'image',
+              onClose: () => Navigator.of(sheet).pop(),
             ),
-        ],
+            if (editor == null)
+              Text(
+                'Image editor မရနိုင်ပါ။',
+                style: TextStyle(fontSize: 11, color: p.muted),
+              )
+            else
+              OverlayToolsPanel(
+                key: _overlayKey,
+                controller: editor,
+                onIntroAdded: () => _previewKey.currentState?.seekToStart(),
+                onTargetChanged: _setLayoutTarget,
+                layoutTarget: c.layoutTarget,
+              ),
+          ],
+        ),
       ),
     );
   }
