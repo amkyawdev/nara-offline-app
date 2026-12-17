@@ -1,52 +1,64 @@
 # Zero Recap Offline App
 
-An offline-first Android studio for Burmese speech, movie recaps and short-form
-video editing. Text-to-speech, subtitle handling and rendering run on the device
-after a one-time model download; the optional activation service and admin bot
-run on Cloudflare Workers.
+Offline-first Android studio for Burmese speech, movie recaps and short-form
+video editing. Models download once; after that, speech, subtitle handling and
+rendering run entirely on the device. An optional Cloudflare Worker provides
+account activation and the Telegram admin bot.
 
-**Version 3.0.1 (20041)** · Apache-2.0 · Flutter 3.50.2 / Dart 3.14
+`Flutter 3.50.2` · `Dart 3.14` · `Android 8.0+ (minSdk 26)` · `Apache-2.0`
 
-## Highlights
+---
 
-- **Offline TTS** — four Nara Mini v1 voices (two female, two male), Burmese
-  text normalisation, English letter-to-sound fallback and WAV/MP3 export.
-- **Recap Studio** — import a movie and an SRT, write or generate a script,
-  edit subtitles, titles, watermarks and overlays, then render a narrated clip.
-- **Motion and Movie editors** — keyframes, transitions, effects, aspect and
-  resolution presets, timeline scrubbing and a full-screen player.
-- **On-device privacy** — text and media never leave the phone; only the
-  optional activation and AI helper calls reach the network.
-- **Activation** — email registration, admin approval, 6-digit verification and
-  device locking, handled by the Telegram bot in `server/`.
+## Contents
 
-## Architecture
+- [Features](#features)
+- [Screens](#screens)
+- [Install](#install)
+- [Build from source](#build-from-source)
+- [Configuration](#configuration)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [Architecture](#architecture)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Credits](#credits)
+- [License](#license)
 
-```
-Flutter UI  ->  controllers/providers  ->  MethodChannel  ->  Kotlin engine
-                                                              |-- ONNX Runtime
-                                                              |-- Nara voices
-                                                              `-- ffmpeg export
-Cloudflare Worker (server/)  ->  D1 (registrations, licences) + KV (cache)
-                             `->  Telegram admin bot (approval, payments)
-```
+---
 
-| Layer | Location |
+## Features
+
+| Area | What it does |
 | --- | --- |
-| App UI, controllers, services | `lib/` |
-| Native engine bridge | `android/` |
-| Activation API and Telegram bot | `server/` |
-| Design tokens and shared widgets | `lib/app/` |
-| Strings (Burmese and English) | `lib/core/settings/app_strings.dart` |
-| Tests | `test/`, `server/test/` |
+| **Offline TTS** | Four Nara Mini v1 voices (two female, two male), Burmese normalisation, English letter-to-sound fallback, WAV/MP3 export. |
+| **Recap Studio** | Import a movie and an SRT, write or generate a script, edit cues, titles, watermarks and overlays, then render a narrated clip. |
+| **Motion editor** | Text transitions, keyframes, overlays and a live preview pinned as the main screen. |
+| **Movie editor** | Aspect and resolution presets, effects, in/out points and stream-copy export. |
+| **Privacy** | Text and media stay on the device; only activation and optional AI helper calls use the network. |
+| **Activation** | Email registration, admin approval, 6-digit verification, device locking and trial limits. |
+| **Localisation** | Burmese (default) and English for every screen. |
 
-## Requirements
+## Screens
 
-- Flutter 3.50.2 (Dart 3.14), Android SDK 36, JDK 17
-- Node.js 20+ for the worker and its tests
-- A Cloudflare account only if you deploy your own activation service
+The app ships these top-level areas:
 
-## Build and test
+- **TTS** — text editor, voice cards, quota meter and a fixed action dock.
+- **Recap** — pinned live preview, subtitle stream, timeline, tool tray and
+  render system.
+- **Settings** — preferences, AI and cloud, app and about groups.
+- **About** — version, engine, licences and credits.
+
+## Install
+
+1. Download the latest APK from the [Releases](https://github.com/amkyawdev/nara-offline-app/releases) page.
+2. Allow installation from unknown sources for your browser or file manager.
+3. Install and open the app, then download a voice when prompted.
+
+The release workflow publishes the APK for every push to `main`.
+
+## Build from source
+
+Requirements: Flutter 3.50.2, Android SDK 36, JDK 17.
 
 ```bash
 flutter pub get
@@ -55,19 +67,19 @@ flutter test
 flutter build apk --release
 ```
 
-The worker:
+The worker (optional, for your own activation service):
 
 ```bash
 cd server
 npm ci
-npm test              # existing worker tests
-npm run test:menus    # menu and plan unit tests
+npm test
+npm run test:menus
 node --check worker.js
 ```
 
 ## Configuration
 
-The app reads its activation endpoint from a Dart define; the worker reads every
+The app reads its activation endpoint from a Dart define. The worker reads every
 credential from its environment. **Names only — never commit values.**
 
 | Name | Where it lives | Purpose |
@@ -78,42 +90,60 @@ credential from its environment. **Names only — never commit values.**
 | `TELEGRAM_BOT_TOKEN` | Worker secret | Bot authentication |
 | `ADMIN_CHAT_ID` | Worker secret | Chat allowed to run admin commands |
 | `TG_WEBHOOK_SECRET` | Worker secret | Webhook path and header secret |
-| `CLOUDFLARE_API_TOKEN` | CI secret | Worker deploy |
+| `CLOUDFLARE_API_TOKEN` | CI secret | Worker deployment |
 | `CLOUDFLARE_ACCOUNT_ID` | CI secret | Cloudflare account |
 | `CHATANYWHERE_API_KEY` | Worker secret | Optional cloud AI helper |
 
-Local development uses placeholder values; production secrets are set through
-`wrangler secret put` or the CI secret store. See `.env.example`-style guidance
-in `server/README.md` and never paste real values into issues or chat.
+Production secrets belong in `wrangler secret put` or the CI secret store, never
+in the repository, issues or chat.
 
-## Activation flow
+## Testing
 
-1. The app registers an email and device id (`POST /api/register`).
-2. The bot notifies the admin, who approves or rejects the request.
-3. The user receives a 6-digit code; `POST /api/verify` exchanges it for a
-   licence bound to that device.
-4. Revoking, blocking or resetting a licence is an admin action; the app checks
-   the status on launch.
+- `flutter test` — 130+ widget and unit tests (recap, TTS, settings, auth,
+  onboarding, goldens).
+- `node --test server/test/menus.test.js` — bot menu and plan validation.
+- `node --check server/worker.js` — worker syntax gate used by CI.
 
-Payment and password-reset handling live in the worker and are documented for
-maintainers in `server/README.md`. No credentials, activation codes or licence
-tokens are ever shown in the app UI or logs.
+## Project structure
 
-## Deployment
+```
+lib/                  Flutter app (features, controllers, services)
+android/              Native bridge, signing and Gradle config
+server/               Cloudflare Worker, D1/KV, Telegram bot and tests
+prototype/onboarding/ Offline HTML prototype of the Get Started page
+docs/                 Design maps, motion notes, checklists and auth states
+test/                 Flutter tests and golden images
+```
 
-- The app APK is built and published by the `Release APK` GitHub Actions
-  workflow on pushes to `main`.
-- The worker is deployed by the `Deploy Worker` workflow (`workflow_dispatch`)
-  after the required secrets exist in the repository.
-- Deploy from CI only. Do not deploy from a workstation with pasted keys, and
-  keep the previous worker version available for rollback.
+## Architecture
+
+```
+Flutter UI
+  └─ controllers / providers
+       └─ MethodChannel
+            └─ Kotlin engine ── ONNX Runtime ── Nara voices ── ffmpeg export
+
+Cloudflare Worker (server/)
+  ├─ D1: registrations, licences, payments
+  ├─ KV: caches
+  └─ Telegram admin bot: approval, payments, password reset
+```
 
 ## Security
 
-- Secrets are stored only in Worker secrets and the CI secret store.
+- No secrets in source, logs, tests or issue text.
 - The webhook verifies a path secret and the Telegram secret-token header.
 - Account email and user identifiers are masked in the UI.
-- Rotate any credential that was ever shared in a chat or committed by mistake.
+- Rotate any credential that was shared in a chat or committed by mistake.
+- Deploy the worker from CI only; keep the previous version available for
+  rollback.
+
+## Contributing
+
+1. Create a branch from `main`.
+2. Keep changes small and reviewable; one concern per commit.
+3. Run `flutter analyze` and `flutter test` before opening a pull request.
+4. Describe the user-visible change and include screenshots for UI work.
 
 ## Credits
 
@@ -122,8 +152,7 @@ tokens are ever shown in the app UI or logs.
 - Noto Sans/Serif Myanmar and bundled subtitle fonts (OFL)
 - Flutter, ONNX Runtime and the packages listed in `pubspec.yaml`
 
-Licence texts are included with the models and fonts they cover; verify each
-upstream licence before redistributing a build.
+Verify each upstream licence before redistributing a build.
 
 ## License
 
