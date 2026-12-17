@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,7 @@ import 'package:nara_tts/features/payment/payment_page.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
+import 'package:nara_tts/features/tts/services/nara_frontend.dart';
 import 'package:nara_tts/shared/models/voices.dart';
 import 'package:nara_tts/features/player/player_page.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
@@ -126,61 +128,111 @@ class _StudioScreenState extends State<StudioScreen> {
         child: controller.initialising
             ? const _OpeningView()
             : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
-                    children: <Widget>[
-                      _Header(
-                        controller: controller,
-                        onManageVoices: _openVoices,
-                        onExport: _download,
-                        onBack: widget.showBack
-                            ? () => Navigator.of(context).maybePop()
-                            : null,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
+                children: <Widget>[
+                  _Header(
+                    controller: controller,
+                    onManageVoices: _openVoices,
+                    onExport: _download,
+                    onBack: widget.showBack
+                        ? () => Navigator.of(context).maybePop()
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
+                  if (!controller.hasVoice)
+                    _NoVoiceCard(onManageVoices: _openVoices)
+                  else ...<Widget>[
+                    _EditorCard(controller: controller, textField: _textField),
+                    const SizedBox(height: 8),
+                    Text(
+                      widget.quota.unlimited
+                          ? '${context.l10n.quotaTitle}: '
+                                '${context.l10n.premiumUnlimited}'
+                          : '${context.l10n.quotaTitle}: '
+                                '${widget.quota.remaining(QuotaFeature.tts)} / '
+                                '${widget.quota.limit(QuotaFeature.tts)}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: context.palette.muted,
                       ),
-                      const SizedBox(height: 16),
-                      if (!controller.hasVoice)
-                        _NoVoiceCard(onManageVoices: _openVoices)
-                      else ...<Widget>[
-                        _EditorCard(
-                          controller: controller,
-                          textField: _textField,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          widget.quota.unlimited
-                              ? '${context.l10n.quotaTitle}: '
-                                  '${context.l10n.premiumUnlimited}'
-                              : '${context.l10n.quotaTitle}: '
-                                  '${widget.quota.remaining(QuotaFeature.tts)} / '
-                                  '${widget.quota.limit(QuotaFeature.tts)}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: context.palette.muted,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _ControlsCard(
-                          controller: controller,
-                          onPlay: _playWithQuota,
-                          onExport: _exportWithQuota,
-                        ),
-                        if (controller.planned.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 14),
-                          _PlanCard(controller: controller),
-                        ],
-                      ],
-                      const SizedBox(height: 22),
-                      _Samples(controller: controller),
-                      if (controller.history.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 22),
-                        _History(controller: controller),
+                    ),
+                    const SizedBox(height: 8),
+                    _ControlsCard(
+                      controller: controller,
+                      onPlay: _playWithQuota,
+                      onExport: _exportWithQuota,
+                    ),
+                    if (controller.planned.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 14),
+                      _PlanCard(controller: controller),
+                      if (kDebugMode) ...<Widget>[
+                        const SizedBox(height: 14),
+                        _PronunciationDebug(controller: controller),
                       ],
                     ],
-                  ),
+                  ],
+                  const SizedBox(height: 22),
+                  _Samples(controller: controller),
+                  if (controller.history.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 22),
+                    _History(controller: controller),
+                  ],
+                ],
+              ),
       ),
     );
     if (widget.embedded) return body;
-    return Scaffold(
-      body: SafeArea(bottom: false, child: body),
+    return Scaffold(body: SafeArea(bottom: false, child: body));
+  }
+}
+
+/// Developer-only view of what the text pipeline produced. Kept out of
+/// release builds; English on purpose so support can copy it verbatim.
+class _PronunciationDebug extends StatelessWidget {
+  const _PronunciationDebug({required this.controller});
+
+  final StudioController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final PlannedChunk first = controller.planned.first;
+    return NaraCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Pronunciation diagnostics (debug)',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: p.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          _debugRow('Input', controller.text),
+          _debugRow('Normalized', first.text),
+          _debugRow('Phonemes', first.phonemes),
+          _debugRow('Rejected', controller.warnings ?? '—'),
+        ],
+      ),
+    );
+  }
+
+  Widget _debugRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          ),
+          SelectableText(value, style: const TextStyle(fontSize: 12)),
+        ],
+      ),
     );
   }
 }
@@ -241,8 +293,9 @@ class _Header extends StatelessWidget {
             icon: Icon(Icons.arrow_back_rounded, color: p.onTeal),
           ),
         IconButton(
-          onPressed:
-              controller.planned.isEmpty || controller.busy ? null : onExport,
+          onPressed: controller.planned.isEmpty || controller.busy
+              ? null
+              : onExport,
           tooltip: l.exportBoth,
           icon: Icon(Icons.download_rounded, color: p.onTeal),
         ),
@@ -417,14 +470,15 @@ class _EditorCard extends StatelessWidget {
                 onPressed: controller.text.isEmpty
                     ? null
                     : () => Clipboard.setData(
-                          ClipboardData(text: controller.text),
-                        ),
+                        ClipboardData(text: controller.text),
+                      ),
                 icon: const Icon(Icons.copy_rounded, size: 16),
                 label: Text(l.copy),
               ),
               TextButton.icon(
-                onPressed:
-                    controller.text.isEmpty ? null : controller.clearText,
+                onPressed: controller.text.isEmpty
+                    ? null
+                    : controller.clearText,
                 icon: const Icon(Icons.close_rounded, size: 16),
                 label: Text(l.clear),
               ),
@@ -490,8 +544,8 @@ class _ControlsCard extends StatelessWidget {
     final String playLabel = controller.rendering
         ? l.rendering
         : controller.speaking || controller.preparing
-            ? l.speaking
-            : l.play;
+        ? l.speaking
+        : l.play;
     return _CardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -627,8 +681,7 @@ class _ControlsCard extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed:
-                  busy || controller.planned.isEmpty ? null : onExport,
+              onPressed: busy || controller.planned.isEmpty ? null : onExport,
               icon: controller.rendering
                   ? const SizedBox(
                       width: 15,
@@ -764,9 +817,8 @@ class _PlanCard extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              onPressed: () => Clipboard.setData(
-                ClipboardData(text: controller.debugInfo),
-              ),
+              onPressed: () =>
+                  Clipboard.setData(ClipboardData(text: controller.debugInfo)),
               icon: const Icon(Icons.copy_rounded, size: 15),
               label: Text(l.debugInfo),
             ),
@@ -880,7 +932,10 @@ class _History extends StatelessWidget {
               onTap: () => controller.useSample(entry),
               borderRadius: BorderRadius.circular(14),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: p.card,
                   borderRadius: BorderRadius.circular(14),
@@ -972,5 +1027,6 @@ class _CardShell extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) => NaraCard(padding: padding, child: child);
+  Widget build(BuildContext context) =>
+      NaraCard(padding: padding, child: child);
 }

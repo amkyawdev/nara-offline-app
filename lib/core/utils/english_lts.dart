@@ -92,6 +92,7 @@ const Map<String, String> _exceptions = <String, String>{
   'is': 'ɪz',
   'it': 'ɪt',
   'language': 'læŋɡwɪdʒ',
+  'lut': 'lʌt',
   'model': 'mɑdəl',
   'my': 'maɪ',
   'myanmar': 'mjɑnmɑr',
@@ -99,6 +100,7 @@ const Map<String, String> _exceptions = <String, String>{
   'no': 'noʊ',
   'not': 'nɑt',
   'offline': 'ɔflaɪn',
+  'ok': 'oʊkeɪ',
   'okay': 'oʊkeɪ',
   'on': 'ɑn',
   'one': 'wʌn',
@@ -196,7 +198,124 @@ const Map<String, String> _letters = <String, String>{
   'z': 'z',
 };
 
+/// Spoken names of the Latin letters, in the model's IPA alphabet.
+const Map<String, String> _letterNames = <String, String>{
+  'a': 'eɪ',
+  'b': 'biː',
+  'c': 'siː',
+  'd': 'diː',
+  'e': 'iː',
+  'f': 'ɛf',
+  'g': 'ʤiː',
+  'h': 'eɪʧ',
+  'i': 'aɪ',
+  'j': 'ʤeɪ',
+  'k': 'keɪ',
+  'l': 'ɛl',
+  'm': 'ɛm',
+  'n': 'ɛn',
+  'o': 'oʊ',
+  'p': 'piː',
+  'q': 'kjuː',
+  'r': 'ɑːr',
+  's': 'ɛs',
+  't': 'tiː',
+  'u': 'juː',
+  'v': 'viː',
+  'w': 'dʌbəljuː',
+  'x': 'ɛks',
+  'y': 'waɪ',
+  'z': 'ziː',
+};
+
+/// Initialisms that must be spelled even though the lowercase form is a word
+/// (`us`, `it`, `ai`), or that no letter rule pronounces correctly.
+const Set<String> _spellAsLetters = <String>{
+  'ai',
+  'api',
+  'ar',
+  'av1',
+  'cpu',
+  'css',
+  'dns',
+  'eu',
+  'gif',
+  'gpu',
+  'gps',
+  'h264',
+  'html',
+  'http',
+  'https',
+  'id',
+  'ip',
+  'it',
+  'jpg',
+  'js',
+  'json',
+  'lcd',
+  'led',
+  'mp3',
+  'mp4',
+  'mpeg',
+  'os',
+  'pc',
+  'pdf',
+  'png',
+  'ram',
+  'sms',
+  'srt',
+  'ssa',
+  'tv',
+  'ui',
+  'uk',
+  'url',
+  'us',
+  'usb',
+  'ux',
+  'vr',
+  'vtt',
+};
+
+/// Acronyms the voice should read as a word rather than letter by letter.
+const Set<String> _sayAsWord = <String>{
+  'aids',
+  'laser',
+  'nasa',
+  'nato',
+  'ok',
+  'radar',
+  'scuba',
+  'unesco',
+  'unicef',
+};
+
+/// True when [word] is written in capitals and should be spelled out.
+bool _isAcronym(String word) {
+  final String letters = word.replaceAll(RegExp('[^A-Za-z]'), '');
+  if (letters.length < 2 || letters.length > 5) return false;
+  if (letters != letters.toUpperCase()) return false;
+  final String lower = letters.toLowerCase();
+  if (_sayAsWord.contains(lower)) return false;
+  if (_spellAsLetters.contains(lower)) return true;
+  final bool knownWord =
+      _cmudict.containsKey(lower) ||
+      _exceptions.containsKey(lower) ||
+      _preferred.containsKey(lower);
+  return !knownWord;
+}
+
+/// Spells [word] one letter at a time, e.g. API -> "A P I".
+String _spellLetters(String word) {
+  final List<String> names = <String>[];
+  for (final String letter in word.toLowerCase().split('')) {
+    final String? name = _letterNames[letter];
+    if (name != null) names.add(_modelPhonemes(name));
+  }
+  return names.join(' ');
+}
+
 String _letterToSound(String word) {
+  if (_isAcronym(word)) return _spellLetters(word);
   var w = word.toLowerCase().replaceAll(RegExp("[^a-z']"), '');
   if (w.isEmpty) return '';
   final String? preferred = _preferred[w];
@@ -245,6 +364,10 @@ String _speakRun(String run) {
 }
 
 /// Replace Latin runs with approximate phonemes, leaving Burmese untouched.
+///
+/// Digits belong to `verbalizeNumbers`, which the planner runs first; any digit
+/// that reaches this step has no phoneme and is dropped instead of leaking an
+/// unknown token into the model input.
 String replaceEnglishRuns(String text) {
   if (!_latin.hasMatch(text)) return text;
   final StringBuffer out = StringBuffer();
@@ -255,5 +378,9 @@ String replaceEnglishRuns(String text) {
     last = match.end;
   }
   out.write(text.substring(last));
-  return out.toString().replaceAll(RegExp('  +'), ' ').trim();
+  return out
+      .toString()
+      .replaceAll(RegExp('[0-9]'), '')
+      .replaceAll(RegExp('  +'), ' ')
+      .trim();
 }
