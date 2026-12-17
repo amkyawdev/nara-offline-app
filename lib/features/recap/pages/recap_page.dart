@@ -199,12 +199,16 @@ class _RecapPageState extends State<RecapPage> {
                     padding: EdgeInsets.only(top: 6),
                     child: LinearProgressIndicator(minHeight: 2),
                   ),
+                // The live box is the main screen: pinned above the scroll area
+                // so the preview never scrolls away.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                  child: _LiveBoxSection(this)._liveBox(p, l),
+                ),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 16),
                     children: <Widget>[
-                      _LiveBoxSection(this)._liveBox(p, l),
-                      const SizedBox(height: 6),
                       _subtitleStreamBox(p, l),
                       const SizedBox(height: 6),
                       _timelineBox(p, l),
@@ -385,7 +389,7 @@ class _RecapPageState extends State<RecapPage> {
               const Spacer(),
               Text(
                 '${c.cues.length} cues',
-                style: TextStyle(fontSize: 11, color: p.muted),
+                style: TextStyle(fontSize: 12, color: p.muted),
               ),
               IconButton(
                 onPressed: c.busy ? null : () => _openWritingDialog(p, l),
@@ -443,7 +447,7 @@ class _RecapPageState extends State<RecapPage> {
                         children: <Widget>[
                           Text(
                             '${index + 1}',
-                            style: TextStyle(fontSize: 11, color: p.muted),
+                            style: TextStyle(fontSize: 12, color: p.muted),
                           ),
                           Text(
                             cue.text,
@@ -662,7 +666,7 @@ class _RecapPageState extends State<RecapPage> {
                 ),
                 Text(
                   isRecording ? 'Recording…' : 'Ready',
-                  style: TextStyle(fontSize: 11, color: p.muted),
+                  style: TextStyle(fontSize: 12, color: p.muted),
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
@@ -888,7 +892,7 @@ class _RecapPageState extends State<RecapPage> {
             if (editor == null)
               Text(
                 'Image editor မရနိုင်ပါ။',
-                style: TextStyle(fontSize: 11, color: p.muted),
+                style: TextStyle(fontSize: 12, color: p.muted),
               )
             else
               OverlayToolsPanel(
@@ -2425,7 +2429,7 @@ class _RecapPageState extends State<RecapPage> {
             Expanded(child: _title(l, l.cueEditor)),
             Text(
               '${index + 1} / ${c.cues.length}',
-              style: TextStyle(fontSize: 11, color: p.muted),
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
           ],
         ),
@@ -2569,7 +2573,7 @@ class _RecapPageState extends State<RecapPage> {
       const SizedBox(height: 6),
       Text(
         '${l.subtitleSize}: ${(c.subtitleSize * 100).toStringAsFixed(1)}%',
-        style: TextStyle(fontSize: 11, color: p.muted),
+        style: TextStyle(fontSize: 12, color: p.muted),
       ),
       Slider(
         value: c.subtitleSize,
@@ -2612,7 +2616,7 @@ class _RecapPageState extends State<RecapPage> {
       const SizedBox(height: 8),
       Text(
         '${l.backgroundOpacity}: ${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
-        style: TextStyle(fontSize: 11, color: p.muted),
+        style: TextStyle(fontSize: 12, color: p.muted),
       ),
       Slider(
         value: c.backgroundOpacity,
@@ -3363,7 +3367,7 @@ class _RecapPageState extends State<RecapPage> {
                 Expanded(child: _title(l, l.effectsMotion)),
                 Text(
                   '${l.effectsSelected}: ${c.selectedEffectIds.length}',
-                  style: TextStyle(fontSize: 11, color: p.muted),
+                  style: TextStyle(fontSize: 12, color: p.muted),
                 ),
                 const SizedBox(width: 4),
                 Icon(
@@ -3528,7 +3532,7 @@ class _RecapPageState extends State<RecapPage> {
                       f.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: p.muted),
+                      style: TextStyle(fontSize: 12, color: p.muted),
                     ),
                   ],
                 ),
@@ -3558,14 +3562,14 @@ class _RecapPageState extends State<RecapPage> {
   Widget _transitionCards(NaraPalette p, L10n l) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final int columns = constraints.maxWidth < 400 ? 2 : 3;
+        const int columns = 2;
         return GridView.count(
           crossAxisCount: columns,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          childAspectRatio: 1.6,
+          childAspectRatio: 1.15,
           children: _transitionOptions(l)
               .map(
                 (MapEntry<String, String> option) => _TransitionCard(
@@ -4452,7 +4456,7 @@ class _TransitionCardState extends State<_TransitionCard>
                           widget.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: p.muted),
+                          style: TextStyle(fontSize: 12, color: p.muted),
                         ),
                       ),
                     ],

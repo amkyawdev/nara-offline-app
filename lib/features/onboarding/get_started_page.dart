@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/app/version.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/pages/account_page.dart';
@@ -136,6 +137,16 @@ class GetStartedPage extends StatelessWidget {
                         fontFamily: l.isMyanmar ? kMyanmarFont : null,
                         color: palette.muted,
                         height: 1.6,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Center(
+                    child: Text(
+                      'Zero Recap · v$kAppVersion',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: palette.muted.withValues(alpha: 0.8),
                       ),
                     ),
                   ),
@@ -277,15 +288,6 @@ class _LockCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              FilledButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => AccountPage(controller: controller),
-                  ),
-                ),
-                icon: const Icon(Icons.person_outline_rounded, size: 18),
-                label: Text(l.account),
-              ),
               OutlinedButton.icon(
                 onPressed: controller.connectAdmin,
                 icon: const Icon(Icons.support_agent_rounded, size: 18),

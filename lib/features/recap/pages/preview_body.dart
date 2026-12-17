@@ -138,12 +138,6 @@ class PreviewBody extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 8),
-        PreviewLayoutBar(
-          target: view.layoutTarget,
-          onTargetChanged: view.onTargetChanged,
-          onReset: view.onReset,
-        ),
       ],
     );
   }
