@@ -69,19 +69,22 @@ jobs:
 
       - name: Build release APK
         run: |
-          flutter build apk --release \
+          flutter build apk --release --split-per-abi \
             --dart-define=NARA_API_BASE="${{ steps.api.outputs.base }}" \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="${{ secrets.GOOGLE_SERVER_CLIENT_ID }}"
 
       - name: Verify APK signing certificate
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E "SHA-1|SHA-256" || true
+          for apk in build/app/outputs/flutter-apk/*.apk; do
+            echo "$apk"
+            "$APKSIGNER" verify --print-certs "$apk" | grep -E "SHA-1|SHA-256" || true
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: nara-tts-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
 
       - name: Publish release
@@ -98,4 +101,4 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" \
               --title "Nara TTS $tag" \
               --notes "Automated build from ${GITHUB_REF_NAME}." $extra
-          gh release upload "$tag" build/app/outputs/flutter-apk/app-release.apk --clobber
+          gh release upload "$tag" build/app/outputs/flutter-apk/*.apk --clobber
