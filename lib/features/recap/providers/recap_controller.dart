@@ -72,6 +72,9 @@ class RecapController extends ChangeNotifier {
   String script = '';
   double targetSeconds = 120;
 
+  /// When false the recap uses the whole movie instead of sampling scenes.
+  bool autoScene = true;
+
   List<RecapPrompt> prompts = const <RecapPrompt>[];
   List<RecapEffect> effects = const <RecapEffect>[];
   String? selectedPromptId;
@@ -830,6 +833,13 @@ class RecapController extends ChangeNotifier {
     });
   }
 
+  void setAutoScene(bool value) {
+    if (autoScene == value) return;
+    autoScene = value;
+    _selectCues();
+    notifyListeners();
+  }
+
   void setTargetSeconds(double value) {
     targetSeconds = value.clamp(30, 600);
     _selectCues();
@@ -1331,6 +1341,12 @@ class RecapController extends ChangeNotifier {
     if (pool.isEmpty) {
       selectedCues = const <SrtCue>[];
       script = '';
+      return;
+    }
+    // Auto scene off: keep the full movie, no sampling.
+    if (!autoScene) {
+      selectedCues = List<SrtCue>.of(pool);
+      script = selectedCues.map((SrtCue cue) => cue.text).join('\n');
       return;
     }
     // Scene selection is explicit: keep every cue inside the chosen scenes

@@ -710,6 +710,11 @@ class L10n {
   String get viewAllScenes => t('အားလုံးကြည့်', 'View all');
   String get selectAll => t('အားလုံးရွေး', 'Select all');
   String get clearSelection => t('ရွေးမှု ရှင်းမည်', 'Clear');
+  String get sceneAutoTitle => t('Scene အလိုအလျောက်', 'Scene auto');
+  String get sceneAutoBody => t(
+    'Off ထားရင် ရုပ်ရှင်အပြည့်ကို ထည့်မည် (အချိန်ကန့်သတ်မရှိ)',
+    'Off uses the full movie with no time limit',
+  );
   String get sceneSensitivity =>
       t('Scene အာရုံခံနိုင်မှု', 'Scene sensitivity');
   String get maxScenes => t('Scene အများဆုံး', 'Max scenes');

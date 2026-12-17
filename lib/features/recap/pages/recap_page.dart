@@ -930,37 +930,36 @@ class _RecapPageState extends State<RecapPage> {
                 c.setNarration,
               ),
               const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Scene auto',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
-                  ),
+              _toggleRow(
+                p,
+                l.sceneAutoTitle,
+                l.sceneAutoBody,
+                c.autoScene,
+                c.setAutoScene,
+              ),
+              if (c.autoScene) ...<Widget>[
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <int>[2, 3, 4, 5]
+                      .map((int minutes) {
+                        final bool on = c.targetSeconds.round() == minutes * 60;
+                        return ChoiceChip(
+                          label: Text('$minutes min'),
+                          selected: on,
+                          onSelected: c.busy
+                              ? null
+                              : (bool _) => c.setTargetSeconds(
+                                  (minutes * 60).toDouble(),
+                                ),
+                          visualDensity: VisualDensity.compact,
+                          labelStyle: const TextStyle(fontSize: 12),
+                        );
+                      })
+                      .toList(growable: false),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <int>[2, 3, 4, 5]
-                    .map((int minutes) {
-                      final bool on = c.targetSeconds.round() == minutes * 60;
-                      return ChoiceChip(
-                        label: Text('$minutes min'),
-                        selected: on,
-                        onSelected: c.busy
-                            ? null
-                            : (bool _) =>
-                                  c.setTargetSeconds((minutes * 60).toDouble()),
-                        visualDensity: VisualDensity.compact,
-                        labelStyle: const TextStyle(fontSize: 12),
-                      );
-                    })
-                    .toList(growable: false),
-              ),
+              ],
               const SizedBox(height: 6),
               Row(
                 children: <Widget>[
