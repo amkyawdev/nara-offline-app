@@ -150,6 +150,15 @@ extension _LiveBoxSection on _RecapPageState {
                   onSelected: _setLayoutTarget,
                 ),
               ),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  onPressed: c.busy ? null : () => _openTargetTools(p, l),
+                  tooltip: l.edit,
+                  icon: Icon(Icons.tune_rounded, size: 20, color: p.teal),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -161,6 +170,17 @@ extension _LiveBoxSection on _RecapPageState {
         ],
       ),
     );
+  }
+
+  /// Opens the text or image tools for the currently selected target, so the
+  /// style/effect controls are one tap away from the compact selector.
+  void _openTargetTools(NaraPalette p, L10n l) {
+    final String target = c.layoutTarget;
+    if (target == 'logo' || target == 'template') {
+      _openImageSheet(p, l);
+    } else {
+      _openTextSheet(p, l);
+    }
   }
 
   Widget _motionLibraryCard(NaraPalette p, L10n l) {

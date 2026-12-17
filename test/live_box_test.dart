@@ -4,13 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:nara_tts/app/theme.dart';
-import 'package:nara_tts/core/quota/quota_service.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
-import 'package:nara_tts/features/auth/providers/activation_controller.dart';
-import 'package:nara_tts/features/recap/pages/recap_page.dart';
-import 'package:nara_tts/features/recap/providers/recap_controller.dart';
-import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/recap/pages/live_preview.dart';
 import 'package:nara_tts/features/recap/pages/preview_style.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
