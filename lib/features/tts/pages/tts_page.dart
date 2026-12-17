@@ -153,6 +153,8 @@ class _StudioScreenState extends State<StudioScreen> {
   @override
   Widget build(BuildContext context) {
     final StudioController controller = _controller;
+    // Read above the Scaffold: its body MediaQuery consumes view insets.
+    final bool keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final Widget body = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -209,6 +211,10 @@ class _StudioScreenState extends State<StudioScreen> {
             controller: controller,
             onPlay: _playWithQuota,
             onExport: _exportWithQuota,
+            quotaAllows:
+                widget.quota.unlimited ||
+                widget.quota.remaining(QuotaFeature.tts) > 0,
+            keyboardOpen: keyboardOpen,
           ),
       ],
     );

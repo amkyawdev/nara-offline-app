@@ -14,17 +14,25 @@ class ActionDock extends StatelessWidget {
     required this.controller,
     required this.onPlay,
     required this.onExport,
+    this.quotaAllows = true,
+    this.keyboardOpen = false,
   });
 
   final StudioController controller;
   final VoidCallback? onPlay;
   final VoidCallback? onExport;
 
+  /// False when today's TTS quota is exhausted.
+  final bool quotaAllows;
+
+  /// True when the soft keyboard is open; the dock collapses.
+  final bool keyboardOpen;
+
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
     final L10n l = context.l10n;
-    final bool keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final bool keyboard = keyboardOpen;
     final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     final Duration slide = reduceMotion
         ? Duration.zero
@@ -90,7 +98,9 @@ class ActionDock extends StatelessWidget {
                           SizedBox(
                             height: 52,
                             child: FilledButton.icon(
-                              onPressed: controller.canSpeak ? onPlay : null,
+                              onPressed: controller.canSpeak && quotaAllows
+                                  ? onPlay
+                                  : null,
                               style: FilledButton.styleFrom(
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
