@@ -74,8 +74,22 @@ Methods that only support another entry are listed as such.
 
 ## Status
 
-Done: 3A (binding + split + tests), B1, B2, B3, B4, B5 (live box strings), J
-(mode chips, wiper/translate tooltips), K (mode titles and subtitles).
+Done in this branch:
 
-Pending: A, C, D, E, F, G, H, I, remaining 3.3 sheets, golden tests, and the
-localization sweep of the tool sheets.
+- 3A: single `LivePreviewBinding`, preview modules split under 400 lines, pure
+  gesture/cue/grade helpers with unit tests, live box widget tests.
+- A prompt gallery cards with confirm; B live box header/touch/hint/reset/More;
+  C movie size card; D video and subtitle cards; E script card states, expand
+  sheet and step counter; F gender SegmentedButton; G scenes summary, sheet,
+  range sheet and split confirmation; H audio/image cards; I fullscreen player
+  with auto-hide, speed and position hand-back; J segmented mode switch and
+  Wiper sheet; K mode titles and sections.
+- Text, upload and effects sheets; 11/12/13 type scale across recap_page.dart;
+  every user-visible string in recap_page.dart comes from AppStrings.
+
+Still open:
+
+- SRT language detection and audio duration need new controller fields; the
+  controller was left unchanged, so those two rows are not shown yet.
+- Motion library category tabs (3.3.6) still render as a section subtitle.
+- Golden tests for the listed components and the manual device checklist (L).

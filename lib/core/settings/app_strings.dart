@@ -559,6 +559,18 @@ class L10n {
     'Scene ကူးပြောင်းချိန် ဖျောက်ဖျက်မှု effect',
     'Cross-fades between scenes',
   );
+  String get recapTime => t('Recap အချိန်', 'Recap time');
+  String get openVoices => t('အသံများ ဖွင့်', 'Open voices');
+  String get errorCopied => t('အမှားကို ကူးယူပြီး', 'Error copied');
+  String get voiceRecordTitle => t('အသံ ဖမ်းမှု', 'Voice record');
+  String get voiceRecordBody =>
+      t('အသံတို တစ်ခု ဖမ်းပါ', 'Record a short voice clip');
+  String get renderSystemTitle => t('Render စနစ်', 'Render system');
+  String get imageToolsSubtitle => t(
+    'ဘောင် · အနားသတ် · အရိပ် · အလင်းအမှောင်',
+    'Frame · Border · Shadow · Opacity',
+  );
+  String get copyLabel => t('ကူးယူ', 'Copy');
   String get textToolsTitle => t('စာသား ကိရိယာများ', 'Text tools');
   String get textToolsSubtitle =>
       t('ခေါင်းစဉ် · စာတန်းထိုး · စာသားထည့်', 'Title · Subtitles · Add text');

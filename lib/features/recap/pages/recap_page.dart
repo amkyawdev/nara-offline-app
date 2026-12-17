@@ -653,10 +653,11 @@ class _RecapPageState extends State<RecapPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const NaraSheetHeader(
-                  title: 'Voice record',
-                  subtitle: 'Record a short voice clip',
+                NaraSheetHeader(
+                  title: l.voiceRecordTitle,
+                  subtitle: l.voiceRecordBody,
                   svg: 'voice',
+                  onClose: () => Navigator.of(sheet).pop(),
                 ),
                 Text(
                   isRecording ? 'Recording…' : 'Ready',
@@ -858,10 +859,11 @@ class _RecapPageState extends State<RecapPage> {
       builder: (BuildContext sheet) => ListView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
         children: <Widget>[
-          const NaraSheetHeader(
-            title: 'Image tools',
-            subtitle: 'Frame · Border · Shadow · Opacity',
+          NaraSheetHeader(
+            title: l.imageToolsTitle,
+            subtitle: l.imageToolsSubtitle,
             svg: 'image',
+            onClose: () => Navigator.of(sheet).pop(),
           ),
           if (editor == null)
             Text(
@@ -885,7 +887,7 @@ class _RecapPageState extends State<RecapPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const NaraSectionTitle(title: 'Render system'),
+        NaraSectionTitle(title: l.renderSystemTitle),
         const SizedBox(height: 6),
         NaraCard(
           padding: const EdgeInsets.all(8),
@@ -1732,7 +1734,7 @@ class _RecapPageState extends State<RecapPage> {
             ),
           ],
           const SizedBox(height: 8),
-          Text('Recap Time', style: caption),
+          Text(l.recapTime, style: caption),
           const SizedBox(height: 4),
           Wrap(
             spacing: 6,
@@ -2708,7 +2710,7 @@ class _RecapPageState extends State<RecapPage> {
                 FilledButton.tonalIcon(
                   onPressed: c.busy ? null : _openVoices,
                   icon: const Icon(Icons.download_rounded, size: 17),
-                  label: const Text('Open voices'),
+                  label: Text(l.openVoices),
                 ),
               ],
             )
@@ -3837,6 +3839,7 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _banner(String message, NaraPalette p, {required bool error}) {
+    final L10n l = context.l10n;
     final Color bg = error
         ? p.goldSoft.withValues(alpha: 0.25)
         : p.teal.withValues(alpha: 0.12);
@@ -3862,11 +3865,10 @@ class _RecapPageState extends State<RecapPage> {
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: message));
                 if (!mounted) return;
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('Error copied')));
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(l.errorCopied)));
               },
-              tooltip: 'Copy',
+              tooltip: l.copyLabel,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 30, height: 30),
               visualDensity: VisualDensity.compact,
