@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="my" data-theme="auto" data-motion="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zero Recap Offline App — Get started</title>
+<style>
+@font-face{font-family:"Noto Sans Myanmar";src:url("fonts/NotoSansMyanmar.ttf") format("truetype");font-display:swap;font-weight:100 900}
+:root{
+  --primary:#5B21B6;--accent:#7C3AED;--container:#EDE9FE;
+  --bg:#FBF9FF;--surface:#FFFFFF;--text:#1A1333;--muted:#5B5673;
+  --line:rgba(26,19,51,.10);--shadow:0 10px 30px rgba(91,33,182,.12);
+  --hero:24px;--card:16px;--btn:12px;--chip:8px;--focus:#7C3AED;
+}
+html[data-theme="dark"]{
+  --bg:#0F0A1F;--surface:#1A1333;--text:#F5F3FF;--muted:#A6A0C0;
+  --line:rgba(245,243,255,.14);--container:rgba(124,58,237,.20);
+  --shadow:0 10px 30px rgba(0,0,0,.45);--focus:#C4B5FD;
+}
+@media (prefers-color-scheme:dark){
+  html[data-theme="auto"]{
+    --bg:#0F0A1F;--surface:#1A1333;--text:#F5F3FF;--muted:#A6A0C0;
+    --line:rgba(245,243,255,.14);--container:rgba(124,58,237,.20);
+    --shadow:0 10px 30px rgba(0,0,0,.45);--focus:#C4B5FD;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  background:
+    radial-gradient(1200px 700px at 15% -10%,rgba(124,58,237,.18),transparent 60%),
+    radial-gradient(900px 600px at 110% 10%,rgba(91,33,182,.12),transparent 55%),
+    linear-gradient(180deg,var(--bg),var(--bg));
+  color:var(--text);
+  font-family:"Noto Sans Myanmar",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+html[lang="en"] body{line-height:1.45}
+body::before{ /* CSS-only grain */
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.35;
+  background-image:radial-gradient(rgba(91,33,182,.10) 1px,transparent 1px);
+  background-size:3px 3px;
+}
+.blob{
+  position:fixed;z-index:0;width:520px;height:520px;border-radius:50%;
+  left:-140px;top:18%;background:var(--accent);filter:blur(110px);opacity:.28;
+  animation:drift 24s ease-in-out infinite alternate;pointer-events:none;
+}
+@keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(90px,-40px,0) scale(1.08)}}
+.wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:16px}
+.topbar{display:flex;align-items:center;gap:12px;padding:8px 0 16px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 auto}
+.brand>div{min-width:0;flex:1 1 auto}
+.logo{width:48px;height:48px;flex:0 0 48px;border-radius:var(--chip);display:grid;place-items:center;
+  background:linear-gradient(140deg,var(--accent),var(--primary));color:#fff;box-shadow:var(--shadow);
+  transform-origin:center}
+.brand h1{font-size:15px;font-weight:800;margin:0;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand p{font-size:12px;color:var(--muted);margin:0;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.icon-btn{width:48px;height:48px;border-radius:var(--btn);border:1px solid var(--line);background:var(--surface);
+  color:var(--text);display:grid;place-items:center;cursor:pointer}
+.icon-btn svg{width:22px;height:22px}
+.lang{display:flex;gap:4px;padding:4px;border-radius:var(--chip);background:var(--container)}
+.lang button{min-width:48px;height:48px;padding:0 10px;border:0;border-radius:var(--chip);cursor:pointer;
+  background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:700}
+.lang button[aria-checked="true"]{background:var(--surface);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+html[data-theme="dark"] .lang button[aria-checked="true"]{background:var(--container);color:#C4B5FD}
+@media (prefers-color-scheme:dark){html[data-theme="auto"] .lang button[aria-checked="true"]{background:var(--container);color:#C4B5FD}}
+:where(button,a,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.page{display:grid;gap:24px;padding:8px 0 32px}
+.hero{background:color-mix(in srgb,var(--surface) 88%,transparent);border:1px solid var(--line);
+  border-radius:var(--hero);padding:24px;box-shadow:var(--shadow);min-width:0}
+.eyebrow{margin:0 0 8px;font-size:12px;line-height:1.4;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.title{margin:0;font-size:30px;line-height:1.35;font-weight:800;letter-spacing:-.01em;min-height:2.7em}
+html[lang="en"] .title{line-height:1.15}
+.title .line{display:block;overflow:hidden}
+.title .line > span{display:block;transform:translateY(110%);will-change:transform}
+body.ready .title .line > span{transform:none;transition:transform .5s cubic-bezier(.22,1,.36,1);transition-delay:calc(var(--i) * 60ms + 120ms)}
+.wave{display:block;width:100%;max-width:320px;height:48px;margin:16px 0;color:var(--primary)}
+.wave .hot{opacity:0;transition:opacity .2s ease}
+.wave.is-hot .hot{opacity:1}
+.wave .bars rect{transform-box:fill-box;transform-origin:center}
+.body{margin:0;color:var(--muted);font-size:15px;max-width:56ch;min-height:112px}
+html[lang="my"] .body{line-height:1.85}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
+.stat{background:var(--container);border-radius:var(--card);padding:12px 16px;border:1px solid var(--line)}
+.stat b{display:block;font-size:28px;font-weight:800;line-height:1.1;color:var(--primary)}
+html[data-theme="dark"] .stat b{color:var(--text)}
+@media (prefers-color-scheme:dark){html[data-theme="auto"] .stat b{color:var(--text)}}
+.stat span{font-size:12px;line-height:1.4;color:var(--muted)}
+.ctas{display:grid;gap:12px;margin-top:8px}
+.btn{line-height:1.2;min-height:52px;border-radius:var(--btn);font:inherit;font-size:15px;font-weight:700;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;position:relative;overflow:hidden;border:1px solid transparent}
+.btn.primary{background:var(--primary);color:#fff}
+.btn.primary::after{content:"";position:absolute;inset:0;transform:translateX(-120%);
+  background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.35) 50%,transparent 80%)}
+body.ready .btn.primary::after{animation:shimmer 8s 1.4s infinite}
+@keyframes shimmer{0%{transform:translateX(-120%)}10%{transform:translateX(120%)}100%{transform:translateX(120%)}}
+.btn.primary:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--text);border-color:var(--line);min-height:48px}
+.btn.ghost:hover{background:var(--container)}
+.g-icon{position:relative;width:22px;height:22px;display:inline-block}
+.g-icon svg{position:absolute;inset:0;width:22px;height:22px;transition:transform .25s ease,opacity .25s ease}
+.g-icon .arrow{opacity:0;transform:translateX(-4px)}
+.btn.ghost:hover .g-icon .g{opacity:0;transform:translateX(4px)}
+.btn.ghost:hover .g-icon .arrow{opacity:1;transform:none}
+.link{min-height:48px;border:0;background:none;color:var(--primary);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:0 8px}
+html[data-theme="dark"] .link{color:#C4B5FD}
+@media (prefers-color-scheme:dark){html[data-theme="auto"] .link{color:#C4B5FD}}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);pointer-events:none;animation:ripple .45s ease-out forwards}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+.features{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);padding:16px;
+  transition:transform .2s ease,box-shadow .2s ease;min-width:0}
+.card .ico{width:40px;height:40px;border-radius:var(--chip);display:grid;place-items:center;
+  background:var(--container);color:var(--primary);transition:transform .2s ease}
+html[data-theme="dark"] .card .ico{color:#C4B5FD}
+@media (prefers-color-scheme:dark){html[data-theme="auto"] .card .ico{color:#C4B5FD}}
+.card .ico svg{width:22px;height:22px}
+.card h3{margin:12px 0 4px;font-size:16px;font-weight:700;line-height:1.4}
+.card p{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
+@media (hover:hover) and (pointer:fine){
+  .card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+  .card:hover .ico{transform:rotate(6deg)}
+}
+.card:active{transform:scale(.98)}
+.lock-card{display:none;border-radius:var(--card);border:1px solid var(--line);background:var(--container);
+  padding:16px;margin-bottom:16px}
+body.locked .lock-card{display:block;animation:shake .3s ease-out 1}
+body.locked .ctas .btn,body.locked .ctas .link{display:none}
+body.locked .ctas .admin{display:inline-flex}
+.ctas .admin{display:none}
+.lock-card h3{margin:0 0 4px;font-size:16px;font-weight:700;line-height:1.4}
+.lock-card p{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+footer{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:0 16px 24px;color:var(--muted);font-size:12px;line-height:1.4}
+/* entrance */
+.enter{opacity:0;transform:translateY(12px)}
+body.ready .enter{opacity:1;transform:none;transition:opacity .25s ease,transform .25s ease;transition-delay:calc(var(--d,0) * 80ms)}
+body.ready .logo{animation:logoIn .4s cubic-bezier(.22,1,.36,1) both}
+@keyframes logoIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
+body.ready .cta-enter{animation:ctaIn .3s cubic-bezier(.22,1,.36,1) .72s both}
+@keyframes ctaIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.fade-swap{animation:fadeSwap .2s ease}
+@keyframes fadeSwap{from{opacity:0}to{opacity:1}}
+.title.dir-l .line>span{animation:slideL .2s ease}
+.title.dir-r .line>span{animation:slideR .2s ease}
+@keyframes slideL{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+@keyframes slideR{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+/* desktop */
+@media (min-width:900px){
+  .page{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:start;gap:32px}
+  .hero{position:sticky;top:16px;padding:32px}
+  .title{font-size:44px}
+  .body{min-height:84px}
+  .features{grid-template-columns:1fr 1fr;padding-top:8px}
+  .ctas{grid-template-columns:1fr;max-width:420px}
+}
+@media (max-width:899px){.hero{padding:20px}}
+@media (max-width:379px){.title{font-size:28px}}
+@media (max-width:430px){
+  .topbar{flex-wrap:wrap;row-gap:8px}
+  .brand{flex:1 1 100%}
+  .top-actions{flex:1 1 100%;justify-content:flex-end}
+}
+@media (min-width:412px) and (max-width:899px){.title{font-size:32px}}
+@media (max-height:480px) and (orientation:landscape){
+  .wave{display:none}
+  .hero{padding:16px}
+  .stats{margin:12px 0}
+}
+/* reduced motion: OS or manual */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .enter{opacity:1;transform:none}
+  .title .line>span{transform:none}
+  .blob{display:none}
+}
+html[data-motion="reduce"] *{animation:none!important;transition:none!important}
+html[data-motion="reduce"] .enter{opacity:1;transform:none}
+html[data-motion="reduce"] .title .line>span{transform:none}
+html[data-motion="reduce"] .blob{display:none}
+/* dev panel */
+#dev{position:fixed;right:12px;bottom:12px;z-index:9;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--card);padding:12px;font-size:12px;color:var(--text);box-shadow:var(--shadow);display:grid;gap:8px;min-width:200px}
+#dev[hidden]{display:none}
+#dev label{display:flex;align-items:center;gap:8px;min-height:32px}
+#dev select,#dev input[type=checkbox]{font:inherit}
+#dev .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#dev button{min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--container);color:var(--text);font:inherit;cursor:pointer;padding:0 8px}
+</style>
+</head>
+<body>
+<div class="blob" aria-hidden="true"></div>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M5 14v-4M9 17V7M13 15V9M17 18V6M21 13v-2"/>
+        </svg>
+      </span>
+      <div>
+        <h1 data-i18n="appName" data-my="Zero Recap Offline App" data-en="Zero Recap Offline App"></h1>
+        <p data-i18n="appTagline" data-my="TTS · Motion · Movie · Recap" data-en="TTS · Motion · Movie · Recap"></p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" type="button" data-i18n-aria="account" aria-label="Account" data-my-aria="အကောင့်" data-en-aria="Account">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>
+        </svg>
+      </button>
+      <div class="lang" role="radiogroup" aria-label="Language">
+        <button type="button" role="radio" aria-checked="true" data-lang="my">မြန်မာ</button>
+        <button type="button" role="radio" aria-checked="false" data-lang="en">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero" aria-labelledby="title">
+      <div class="lock-card" id="lockCard" role="alert">
+        <h3 data-i18n="deviceLockedTitle" data-my="ဤစက်တွင် အသုံးပြုပြီးဖြစ်သည်" data-en="This device is already activated"></h3>
+        <p data-i18n="deviceLockedBody" data-my="အက်ပ်ကို uninstall လုပ်ပြီး ပြန်ထည့်လည်း ဤစက်တွင် အကောင့်အသစ် ထပ်မံအသုံးမပြုနိုင်ပါ။ ပြန်လည်အသုံးပြုရန် Admin ကို ဆက်သွယ်ပါ။" data-en="Reinstalling the app does not unlock a new account on this device. Contact the admin to reset it."></p>
+      </div>
+      <p class="eyebrow enter" style="--d:1" data-i18n="welcomeEyebrow" data-my="အော့ဖ်လိုင်း · ကိုယ်ပိုင် · မြန်မာ" data-en="OFFLINE · PRIVATE · MYANMAR"></p>
+      <h2 class="title" id="title" data-my="အသံထွက် · Motion|Recap Studio" data-en="TTS · Motion|Recap Studio"></h2>
+      <svg class="wave" id="wave" viewBox="0 0 280 48" preserveAspectRatio="none" aria-hidden="true">
+        <g class="bars base"></g>
+        <g class="bars hot"></g>
+      </svg>
+      <p class="body enter" style="--d:3" data-i18n="welcomeBody" data-my="မြန်မာစာသားကို အသံထွက်ပါ၊ SRT မှ Recap ထုတ်ပါ၊ Motion နှင့် Movie editor ဖြင့် ပြင်ပါ။ မော်ဒယ်များကို တစ်ကြိမ် ဒေါင်းလုပ်ပြီးပါက အင်တာနက် မလိုပါ။" data-en="Speak Myanmar text, build a narrated recap from SRT, and polish it in the Motion and Movie editors. Download the models once, then work without internet."></p>
+      <div class="stats">
+        <div class="stat enter" style="--d:4"><b>4</b><span data-i18n="voicesTitle" data-my="အသံများ" data-en="Voices"></span></div>
+        <div class="stat enter" style="--d:5"><b>100%</b><span data-i18n="offline" data-my="အော့ဖ်လိုင်း" data-en="Offline"></span></div>
+      </div>
+      <div class="ctas cta-enter">
+        <button class="btn primary" type="button" id="ctaPrimary" data-i18n="getStarted" data-my="စတင်အသုံးပြုမည်" data-en="Get started"></button>
+        <button class="btn ghost" type="button" id="ctaGoogle">
+          <span class="g-icon" aria-hidden="true">
+            <svg class="g" viewBox="0 0 24 24"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 4.9-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.7-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.4 3-4.1 5.6-4.1z"/></svg>
+            <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </span>
+          <span data-i18n="continueWithGoogle" data-my="Google ဖြင့် ဆက်လုပ်မည်" data-en="Continue with Google"></span>
+        </button>
+        <button class="link" type="button" data-i18n="alreadyHaveCode" data-my="Code ရှိပြီးသားလား။ မှတ်ပုံတင်ရန် နှိပ်ပါ" data-en="Already have a code? Register here."></button>
+        <button class="btn ghost admin" type="button" data-i18n="connectAdmin" data-my="Admin ကို ဆက်သွယ်ရန်" data-en="Connect admin"></button>
+      </div>
+    </section>
+
+    <section class="features" id="features" aria-label="Features">
+      <article class="card enter" data-reveal style="--d:6">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 15a8 8 0 0 1 16 0"/><path d="M8 15a4 4 0 0 1 8 0"/><circle cx="12" cy="15" r="1.4"/></svg></div>
+        <h3 data-i18n="featureOffline" data-my="အော့ဖ်လိုင်း" data-en="Offline"></h3><p data-i18n="featureOfflineBody" data-my="မော်ဒယ်ကို တစ်ကြိမ်ဒေါင်းလုပ်ပြီး အင်တာနက်မလိုဘဲ အသုံးပြုနိုင်သည်" data-en="Download once, then speak without internet."></p>
+      </article>
+      <article class="card enter" data-reveal style="--d:7">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 5v14M16 8v8M20 11v2"/></svg></div>
+        <h3 data-i18n="featureVoices" data-my="အသံ ၄ မျိုး" data-en="4 voices"></h3><p data-i18n="featureVoicesBody" data-my="အမျိုးသမီးနှင့် အမျိုးသား အသံ ၄ မျိုး ရွေးချယ်နိုင်သည်" data-en="Choose from four female and male voices."></p>
+      </article>
+      <article class="card enter" data-reveal style="--d:8">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
+        <h3 data-i18n="featureExport" data-my="WAV / MP3" data-en="WAV / MP3"></h3><p data-i18n="featureExportBody" data-my="ဖတ်ပြချက်ကို WAV သို့မဟုတ် MP3 ဖိုင်အဖြစ် သိမ်းနိုင်သည်" data-en="Save any reading as a WAV or MP3 file."></p>
+      </article>
+      <article class="card enter" data-reveal style="--d:9">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3 data-i18n="featurePrivate" data-my="ကိုယ်ပိုင်" data-en="Private"></h3><p data-i18n="featurePrivateBody" data-my="စာသားများကို ဆာဗာသို့ မပို့ပါ။ စက်ပေါ်တွင်သာ အလုပ်လုပ်သည်" data-en="Your text never leaves the device. Everything runs on-device."></p>
+      </article>
+    </section>
+  </main>
+
+  <footer><span>Zero Recap · v1.0.0</span></footer>
+</div>
+
+<aside id="dev" hidden aria-label="Developer preview">
+  <div class="row"><strong>Dev</strong><button type="button" id="devClose">×</button></div>
+  <label>Language
+    <select id="devLang"><option value="my">မြန်မာ</option><option value="en">EN</option></select>
+  </label>
+  <label><input type="checkbox" id="devLocked"> Device locked</label>
+  <label><input type="checkbox" id="devMotion"> Reduce motion</label>
+  <label>Theme
+    <select id="devTheme"><option value="auto">auto</option><option value="light">light</option><option value="dark">dark</option></select>
+  </label>
+  <div class="row"><span>Δ height</span><span id="devShift">0 px</span></div>
+  <div class="row"><span>Errors</span><span id="devErrors">0</span></div>
+</aside>
+
+<script>
+!function(){"use strict";var e="my",t=!1,n=document.getElementById("wave"),o=[];window.addEventListener("error",function(e){o.push(e.message);var t=document.getElementById("devErrors");t&&(t.textContent=String(o.length)),console.error(e.message)});var a=document.querySelector(".hero"),r=document.getElementById("devShift");function c(){return t||window.matchMedia("(prefers-reduced-motion: reduce)").matches}function i(t,n){var o=a.getBoundingClientRect().height;e=t,document.documentElement.lang=e,document.querySelectorAll("[data-i18n]").forEach(function(t){var n=t.dataset[e];null!=n&&(t.textContent=n)}),document.querySelectorAll("[data-i18n-aria]").forEach(function(t){var n=t.dataset[e+"Aria"];n&&t.setAttribute("aria-label",n)}),document.querySelectorAll(".lang button").forEach(function(t){t.setAttribute("aria-checked",String(t.dataset.lang===e))});var i=document.getElementById("title");!function(){var t=document.getElementById("title");t.textContent="",(t.dataset[e]||"").split("|").forEach(function(e,n){var o=document.createElement("span");o.className="line";var a=document.createElement("span");a.textContent=e,a.style.setProperty("--i",n),o.appendChild(a),t.appendChild(o)})}(),n&&!c()&&(i.classList.remove("dir-l","dir-r"),i.offsetWidth,i.classList.add("en"===e?"dir-l":"dir-r"),document.querySelectorAll(".fade-swap").forEach(function(e){e.classList.remove("fade-swap")}),document.querySelector(".hero").classList.add("fade-swap")),n&&requestAnimationFrame(function(){var e=a.getBoundingClientRect().height;r&&(r.textContent=Math.abs(e-o).toFixed(1)+" px")}),document.getElementById("devLang").value=e}document.querySelectorAll(".lang button").forEach(function(t){t.addEventListener("click",function(){var n=t.dataset.lang;n!==e&&i(n,e)})});var d=[],u=0,l=0,s=!1;function m(e){l||(l=e);var t=(e-l)/1e3,n=s?1.35:1;d.forEach(function(e,o){var a=.55*o,r=6+34*(.5+.42*Math.sin(t*n*Math.PI*2/1.6+a)),c=24-r/2;[e.base,e.hot].forEach(function(e){e.setAttribute("height",r.toFixed(2)),e.setAttribute("y",c.toFixed(2))})}),u=requestAnimationFrame(m)}function f(e){s=e,n.classList.toggle("is-hot",e)}function h(){c()?d.forEach(function(e){[e.base,e.hot].forEach(function(e){e.setAttribute("height","20"),e.setAttribute("y","14")})}):u||(u=requestAnimationFrame(m))}function g(){u&&(cancelAnimationFrame(u),u=0)}document.addEventListener("visibilitychange",function(){document.hidden?g():h()}),["pointerenter","focus"].forEach(function(e){document.getElementById("ctaPrimary").addEventListener(e,function(){f(!0)}),document.getElementById("ctaGoogle").addEventListener(e,function(){f(!0)})}),["pointerleave","blur"].forEach(function(e){document.getElementById("ctaPrimary").addEventListener(e,function(){f(!1)}),document.getElementById("ctaGoogle").addEventListener(e,function(){f(!1)})}),document.getElementById("ctaPrimary").addEventListener("pointerdown",function(e){if(!c()){var t=e.currentTarget.getBoundingClientRect(),n=document.createElement("span");n.className="ripple";var o=2*Math.max(t.width,t.height);n.style.width=n.style.height=o+"px",n.style.left=e.clientX-t.left-o/2+"px",n.style.top=e.clientY-t.top-o/2+"px",e.currentTarget.appendChild(n),n.addEventListener("animationend",function(){n.remove()})}});var y=null;function v(){y&&(y.disconnect(),y=null),!c()&&window.matchMedia("(min-width: 900px)").matches?(y=new IntersectionObserver(function(e){e.forEach(function(e){if(e.isIntersecting){var t=e.target;t.style.willChange="transform, opacity",t.style.transition="transform .3s ease, opacity .3s ease",t.style.opacity="1",t.style.transform="none",setTimeout(function(){t.style.willChange="auto"},320),y.unobserve(t)}})},{rootMargin:"0px 0px -40px 0px"}),document.querySelectorAll("[data-reveal]").forEach(function(e){e.style.opacity="0",e.style.transform="translateY(16px)",y.observe(e)})):document.querySelectorAll("[data-reveal]").forEach(function(e){e.style.opacity="",e.style.transform=""})}var E=document.getElementById("dev");function p(e){E.hidden=void 0===e?!E.hidden:!e}document.getElementById("devClose").addEventListener("click",function(){p(!1)}),document.addEventListener("keydown",function(e){!e.shiftKey||"D"!==e.key&&"d"!==e.key||p()}),document.getElementById("devLang").addEventListener("change",function(t){i(t.target.value,e)}),document.getElementById("devLocked").addEventListener("change",function(e){document.body.classList.toggle("locked",e.target.checked)}),document.getElementById("devMotion").addEventListener("change",function(e){t=e.target.checked,document.documentElement.setAttribute("data-motion",t?"reduce":"auto"),t?g():h(),v()}),document.getElementById("devTheme").addEventListener("change",function(e){document.documentElement.setAttribute("data-theme",e.target.value)});var b=new URLSearchParams(location.search);b.has("dev")&&p(!0),b.get("scale")&&(document.documentElement.style.fontSize=100*Number(b.get("scale"))+"%"),b.get("theme")&&document.documentElement.setAttribute("data-theme",b.get("theme")),"reduce"===b.get("motion")&&(t=!0,document.documentElement.setAttribute("data-motion","reduce")),"locked"===b.get("state")&&document.body.classList.add("locked"),function(){n.querySelectorAll("g").forEach(function(e){e.textContent=""}),d=[];for(var e=0;e<28;e++)[n.querySelector(".base"),n.querySelector(".hot")].forEach(function(t){var n=document.createElementNS("http://www.w3.org/2000/svg","rect");n.setAttribute("x",String(10*e+1)),n.setAttribute("width","6"),n.setAttribute("rx","3"),n.setAttribute("y","20"),n.setAttribute("height","8"),n.setAttribute("fill","currentColor"),t.appendChild(n)}),d.push({base:n.querySelectorAll(".base rect")[e],hot:n.querySelectorAll(".hot rect")[e]})}(),i("en"===b.get("lang")?"en":"my"),h(),v(),window.addEventListener("resize",v),c()?document.body.classList.add("ready"):requestAnimationFrame(function(){document.body.classList.add("ready")}),window.addEventListener("load",function(){c()||document.body.classList.add("ready")})}();
+</script>
+</body>
+</html>
