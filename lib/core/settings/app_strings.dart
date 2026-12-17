@@ -261,6 +261,16 @@ class L10n {
   // Generator
   String get generatorTitle => t('အသံထွက် စတူဒီယို', 'TTS Generator');
   String get generatorSubtitle => 'Nara Model Engine Offline';
+  String get clearConfirmBody => t(
+    'စာသား ၂၀၀ လုံးထက် ရှည်နေသည်။ ရှင်းလင်းမလား?',
+    'This text is longer than 200 characters. Clear it?',
+  );
+  String charCount(int count) => t('စာလုံး $count', '$count chars');
+  String get advanced => t('အဆင့်မြင့်', 'Advanced');
+  String get quotaRemainingLabel => t('ယနေ့ ကျန်', 'remaining today');
+  String get quotaResetTomorrow => t('မနက်ဖန် ပြန်ပြည့်မည်', 'Resets tomorrow');
+  String get statusReady => t('အသင့်', 'Ready');
+  String get statusError => t('အမှား', 'Error');
   String get noVoiceSelected => t('အသံ မရွေးရသေး', 'No voice selected');
   String get srtLabel => 'SRT';
   String get voices => t('အသံများ', 'Voices');

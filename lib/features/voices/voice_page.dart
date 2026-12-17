@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
+import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
@@ -146,6 +147,96 @@ class _VoicesScreenState extends State<VoicesScreen> {
   }
 }
 
+/// Voice picker used by the Studio action: same rows as the full page, in a
+/// sheet, and selecting a voice closes it immediately.
+class VoicePickerSheet extends StatefulWidget {
+  const VoicePickerSheet({super.key, required this.controller});
+
+  final StudioController controller;
+
+  @override
+  State<VoicePickerSheet> createState() => _VoicePickerSheetState();
+}
+
+class _VoicePickerSheetState extends State<VoicePickerSheet> {
+  StudioController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  InstalledVoice? _installedFor(NaraVoice voice) {
+    for (final InstalledVoice item in controller.installed) {
+      if (item.voice.id == voice.id) return item;
+    }
+    return null;
+  }
+
+  Future<void> _select(NaraVoice voice) async {
+    await controller.selectVoice(voice);
+    if (mounted && controller.voice?.id == voice.id) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final L10n l = context.l10n;
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: NaraSheetHeader(
+            title: l.voicesPageTitle,
+            subtitle: l.voicesIntro,
+            svg: 'voice',
+            onClose: () => Navigator.of(context).pop(),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+            children: <Widget>[
+              for (final NaraVoice voice in naraVoices) ...<Widget>[
+                _VoiceCard(
+                  voice: voice,
+                  installed: _installedFor(voice),
+                  isCurrent: controller.voice?.id == voice.id,
+                  downloading: controller.downloadingVoiceId == voice.id,
+                  progress: controller.downloadProgress,
+                  bytesReceived: controller.downloadBytesReceived,
+                  bytesTotal: controller.downloadBytesTotal,
+                  speed: controller.downloadSpeed,
+                  etaSeconds: controller.downloadEtaSeconds,
+                  busy: controller.downloadingVoiceId != null,
+                  onDownload: () => controller.downloadVoice(voice),
+                  onCancel: controller.cancelDownload,
+                  onSelect: () => _select(voice),
+                  onPreview: () => controller.previewVoice(voice),
+                  onDelete: () {},
+                ),
+                const SizedBox(height: 10),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _VoiceCard extends StatelessWidget {
   const _VoiceCard({
     required this.voice,
@@ -277,8 +368,7 @@ class _VoiceCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (isCurrent)
-                Icon(Icons.check_circle_rounded, color: p.gold),
+              if (isCurrent) Icon(Icons.check_circle_rounded, color: p.gold),
             ],
           ),
           const SizedBox(height: 12),

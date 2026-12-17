@@ -76,11 +76,38 @@ class _StudioScreenState extends State<StudioScreen> {
     super.dispose();
   }
 
-  Future<void> _openVoices() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => VoicesScreen(controller: _controller),
+  Future<void> _confirmClear(BuildContext context) async {
+    final L10n l = context.l10n;
+    if (_controller.text.length <= 200) {
+      _controller.clearText();
+      return;
+    }
+    final bool? yes = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialog) => AlertDialog(
+        title: Text(l.clear),
+        content: Text(l.clearConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(l.clear),
+          ),
+        ],
       ),
+    );
+    if (yes == true) _controller.clearText();
+  }
+
+  Future<void> _openVoices() async {
+    await showNaraSheet<void>(
+      context,
+      tall: true,
+      builder: (BuildContext sheet) =>
+          VoicePickerSheet(controller: _controller),
     );
   }
 
@@ -144,20 +171,13 @@ class _StudioScreenState extends State<StudioScreen> {
                   if (!controller.hasVoice)
                     _NoVoiceCard(onManageVoices: _openVoices)
                   else ...<Widget>[
-                    _EditorCard(controller: controller, textField: _textField),
-                    const SizedBox(height: 8),
-                    Text(
-                      widget.quota.unlimited
-                          ? '${context.l10n.quotaTitle}: '
-                                '${context.l10n.premiumUnlimited}'
-                          : '${context.l10n.quotaTitle}: '
-                                '${widget.quota.remaining(QuotaFeature.tts)} / '
-                                '${widget.quota.limit(QuotaFeature.tts)}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: context.palette.muted,
-                      ),
+                    _EditorCard(
+                      controller: controller,
+                      textField: _textField,
+                      onClear: () => _confirmClear(context),
                     ),
+                    const SizedBox(height: 8),
+                    _QuotaMeter(controller: controller, quota: widget.quota),
                     const SizedBox(height: 8),
                     _ControlsCard(
                       controller: controller,
@@ -367,55 +387,118 @@ class _Header extends StatelessWidget {
       ],
       footer: controller.installed.isEmpty
           ? null
-          : Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final voice in controller.installed)
-                  _VoiceChip(
-                    label: voice.voice.name,
-                    selected: controller.voice?.id == voice.voice.id,
-                    onTap: () => controller.selectVoice(voice.voice),
-                  ),
-              ],
+          : SizedBox(
+              height: 92,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: controller.installed.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (BuildContext context, int index) {
+                  final voice = controller.installed[index].voice;
+                  return _VoiceTile(
+                    voice: voice,
+                    selected: controller.voice?.id == voice.id,
+                    onTap: () => controller.selectVoice(voice),
+                    onPreview: () => controller.previewVoice(voice),
+                  );
+                },
+              ),
             ),
     );
   }
 }
 
-class _VoiceChip extends StatelessWidget {
-  const _VoiceChip({
-    required this.label,
+class _VoiceTile extends StatelessWidget {
+  const _VoiceTile({
+    required this.voice,
     required this.selected,
     required this.onTap,
+    required this.onPreview,
   });
 
-  final String label;
+  final NaraVoice voice;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onPreview;
 
   @override
   Widget build(BuildContext context) {
     final NaraPalette p = context.palette;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? p.gold.withValues(alpha: 0.22)
-              : p.onTeal.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(
-            color: selected ? p.gold : p.onTeal.withValues(alpha: 0.14),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: selected ? p.gold : p.onTeal,
+    final L10n l = context.l10n;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: voice.name,
+      child: SizedBox(
+        width: 200,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+            decoration: BoxDecoration(
+              color: p.onTeal.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? p.gold : p.onTeal.withValues(alpha: 0.14),
+                width: selected ? 2 : 1,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  voice.gender == NaraVoiceGender.female
+                      ? Icons.female_rounded
+                      : Icons.male_rounded,
+                  size: 18,
+                  color: p.onTeal,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              voice.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: p.onTeal,
+                              ),
+                            ),
+                          ),
+                          if (selected)
+                            Icon(Icons.check_circle, size: 16, color: p.gold),
+                        ],
+                      ),
+                      Text(
+                        l.languageMyanmar,
+                        style: TextStyle(fontSize: 11, color: p.onTeal),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: IconButton(
+                    onPressed: onPreview,
+                    tooltip: l.play,
+                    icon: Icon(
+                      Icons.play_circle_outline_rounded,
+                      size: 22,
+                      color: p.onTeal,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -442,7 +525,7 @@ class _NoVoiceCard extends StatelessWidget {
             l.noVoiceTitle,
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 19,
+              fontSize: 17,
               fontWeight: FontWeight.w600,
               color: p.ink,
             ),
@@ -452,7 +535,7 @@ class _NoVoiceCard extends StatelessWidget {
             l.noVoiceBody,
             style: TextStyle(
               fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 14,
+              fontSize: 15,
               height: 1.85,
               color: p.muted,
             ),
@@ -478,10 +561,15 @@ class _NoVoiceCard extends StatelessWidget {
 }
 
 class _EditorCard extends StatelessWidget {
-  const _EditorCard({required this.controller, required this.textField});
+  const _EditorCard({
+    required this.controller,
+    required this.textField,
+    required this.onClear,
+  });
 
   final StudioController controller;
   final TextEditingController textField;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -495,20 +583,27 @@ class _EditorCard extends StatelessWidget {
             children: <Widget>[
               _Pill(label: l.textPill),
               const Spacer(),
-              Text(
-                controller.hasSrt
-                    ? 'SRT · ${controller.srtCues.length}'
-                    : '${controller.text.length} ${l.chars}',
-                style: TextStyle(fontSize: 12, color: p.muted),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  onPressed: controller.text.isEmpty ? null : onClear,
+                  tooltip: l.clear,
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           TextField(
             controller: textField,
-            minLines: 4,
-            maxLines: 8,
-            style: kBurmeseBody.copyWith(fontSize: 19, color: p.ink),
+            minLines: 6,
+            maxLines: 10,
+            style: kBurmeseBody.copyWith(
+              fontSize: 17,
+              height: 1.85,
+              color: p.ink,
+            ),
             cursorColor: p.gold,
             onChanged: controller.setText,
             decoration: InputDecoration(
@@ -523,6 +618,15 @@ class _EditorCard extends StatelessWidget {
             ),
           ),
           Divider(height: 20, color: p.ink.withValues(alpha: 0.07)),
+          Text(
+            <String>[
+              l.charCount(controller.text.length),
+              if (controller.hasSrt)
+                '${l.srtLabel} ${controller.srtCues.length}',
+            ].join(' · '),
+            style: TextStyle(fontSize: 12, color: p.muted),
+          ),
+          const SizedBox(height: 4),
           Wrap(
             spacing: 2,
             children: <Widget>[
@@ -534,13 +638,6 @@ class _EditorCard extends StatelessWidget {
                       ),
                 icon: const Icon(Icons.copy_rounded, size: 16),
                 label: Text(l.copy),
-              ),
-              TextButton.icon(
-                onPressed: controller.text.isEmpty
-                    ? null
-                    : controller.clearText,
-                icon: const Icon(Icons.close_rounded, size: 16),
-                label: Text(l.clear),
               ),
               TextButton.icon(
                 onPressed: controller.busy ? null : controller.importTextFile,
@@ -556,7 +653,7 @@ class _EditorCard extends StatelessWidget {
                 '📄 ${controller.importedName}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, color: p.muted),
+                style: TextStyle(fontSize: 12, color: p.muted),
               ),
             ),
           if (!controller.hasSrt)
@@ -567,7 +664,7 @@ class _EditorCard extends StatelessWidget {
                     l.splitLinesDesc,
                     style: TextStyle(
                       fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      fontSize: 11.5,
+                      fontSize: 12,
                       height: 1.6,
                       color: p.muted,
                     ),
@@ -618,7 +715,7 @@ class _ControlsCard extends StatelessWidget {
                 '${l.voice}:',
                 style: TextStyle(
                   fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: p.muted,
                 ),
               ),
@@ -626,7 +723,7 @@ class _ControlsCard extends StatelessWidget {
               Text(
                 controller.voice?.name ?? l.noVoiceSelected,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: p.ink,
                 ),
@@ -659,7 +756,7 @@ class _ControlsCard extends StatelessWidget {
                     playLabel,
                     style: TextStyle(
                       fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                      fontSize: 16,
+                      fontSize: 17,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -705,7 +802,7 @@ class _ControlsCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               '${l.chunk} ${controller.chunkIndex + 1} / ${controller.chunkTotal}',
-              style: TextStyle(fontSize: 11.5, color: p.muted),
+              style: TextStyle(fontSize: 12, color: p.muted),
             ),
           ],
           const SizedBox(height: 10),
@@ -715,7 +812,7 @@ class _ControlsCard extends StatelessWidget {
                 l.speed,
                 style: TextStyle(
                   fontFamily: l.isMyanmar ? kMyanmarFont : null,
-                  fontSize: 14,
+                  fontSize: 15,
                   color: p.ink,
                 ),
               ),
@@ -782,11 +879,7 @@ class _ControlsCard extends StatelessWidget {
                     '${l.savedTo}: ${controller.lastPublicPath}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.5,
-                      color: p.muted,
-                    ),
+                    style: TextStyle(fontSize: 12, height: 1.5, color: p.muted),
                   ),
                 ),
               ],
@@ -829,6 +922,77 @@ class _ControlsCard extends StatelessWidget {
   }
 }
 
+class _QuotaMeter extends StatelessWidget {
+  const _QuotaMeter({required this.controller, required this.quota});
+
+  final StudioController controller;
+  final QuotaService quota;
+
+  @override
+  Widget build(BuildContext context) {
+    final NaraPalette p = context.palette;
+    final L10n l = context.l10n;
+    final bool unlimited = quota.unlimited;
+    final int limit = quota.limit(QuotaFeature.tts);
+    final int remaining = quota.remaining(QuotaFeature.tts);
+    final (String, Color) status = controller.error != null
+        ? (l.statusError, p.gold)
+        : controller.rendering
+        ? (l.rendering, p.gold)
+        : controller.speaking || controller.preparing
+        ? (l.speaking, p.gold)
+        : (l.statusReady, p.teal);
+    return NaraCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  l.quotaTitle,
+                  style: TextStyle(fontSize: 13, color: p.muted),
+                ),
+              ),
+              _Pill(label: status.$1, color: status.$2),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            unlimited
+                ? l.premiumUnlimited
+                : '$remaining / $limit ${l.quotaRemainingLabel}',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: p.ink,
+            ),
+          ),
+          if (!unlimited) ...<Widget>[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: limit <= 0 ? 0 : (remaining / limit).clamp(0.0, 1.0),
+                minHeight: 6,
+                backgroundColor: p.goldSoft,
+              ),
+            ),
+            if (remaining == 0) ...<Widget>[
+              const SizedBox(height: 4),
+              Text(
+                l.quotaResetTomorrow,
+                style: TextStyle(fontSize: 12, color: p.muted),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _PlanCard extends StatelessWidget {
   const _PlanCard({required this.controller});
 
@@ -847,19 +1011,43 @@ class _PlanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Wrap(
-            spacing: 18,
-            runSpacing: 6,
-            children: <Widget>[
-              _Stat(label: l.chunk, value: '${controller.planned.length}'),
-              _Stat(label: l.phoneme, value: '$tokens'),
-              _Stat(
-                label: l.style,
-                value: '${controller.planned.first.styleIndex}',
-              ),
-              if (controller.hasSrt)
-                _Stat(label: l.srtLabel, value: '${controller.srtCues.length}'),
-            ],
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints box) {
+              const double gap = 12;
+              final double cell = (box.maxWidth - gap) / 2;
+              return Wrap(
+                spacing: gap,
+                runSpacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: cell,
+                    child: _Stat(
+                      label: l.chunk,
+                      value: '${controller.planned.length}',
+                    ),
+                  ),
+                  SizedBox(
+                    width: cell,
+                    child: _Stat(label: l.phoneme, value: '$tokens'),
+                  ),
+                  SizedBox(
+                    width: cell,
+                    child: _Stat(
+                      label: l.style,
+                      value: '${controller.planned.first.styleIndex}',
+                    ),
+                  ),
+                  if (controller.hasSrt)
+                    SizedBox(
+                      width: cell,
+                      child: _Stat(
+                        label: l.srtLabel,
+                        value: '${controller.srtCues.length}',
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
           if (controller.warnings != null) ...<Widget>[
             const SizedBox(height: 10),
@@ -914,7 +1102,7 @@ class _Stat extends StatelessWidget {
         Text(
           value,
           style: TextStyle(
-            fontSize: 16,
+            fontSize: 17,
             fontWeight: FontWeight.w700,
             color: p.ink,
           ),
@@ -1064,9 +1252,10 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.label});
+  const _Pill({required this.label, this.color});
 
   final String label;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -1075,16 +1264,16 @@ class _Pill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: p.gold.withValues(alpha: 0.14),
+        color: (color ?? p.gold).withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontFamily: l.isMyanmar ? kMyanmarFont : null,
-          fontSize: 11.5,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: p.gold,
+          color: color ?? p.gold,
         ),
       ),
     );
