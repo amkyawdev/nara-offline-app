@@ -73,6 +73,8 @@ class PreviewHeader extends StatelessWidget {
     this.motionTouch,
     this.onMotionTouchChanged,
     this.showEditSubtitles = true,
+    this.muted = false,
+    this.onToggleMute,
   });
 
   final String? title;
@@ -82,6 +84,8 @@ class PreviewHeader extends StatelessWidget {
   final bool? motionTouch;
   final ValueChanged<bool>? onMotionTouchChanged;
   final bool showEditSubtitles;
+  final bool muted;
+  final VoidCallback? onToggleMute;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +119,19 @@ class PreviewHeader extends StatelessWidget {
             ],
           ),
         ),
+        if (onToggleMute != null)
+          IconButton(
+            onPressed: onToggleMute,
+            tooltip: muted ? l.soundOff : l.soundOn,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+              size: 18,
+              color: muted ? p.muted : p.teal,
+            ),
+          ),
         IconButton(
           onPressed: onTogglePlay,
           tooltip: 'Play / pause',

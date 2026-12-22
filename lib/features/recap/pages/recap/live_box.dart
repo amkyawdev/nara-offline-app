@@ -110,6 +110,9 @@ class LivePreviewBinding {
       headerTitle: headerTitle,
       showHeaderTools: showHeaderTools,
       heightFraction: heightFraction,
+      musicPath: c.audioPath,
+      musicVolume: c.musicVolume,
+      muteOriginal: c.muteOriginal,
       onMotionTouchChanged: headerTouch
           ? (c.busy ? null : c.setMotionTouchMode)
           : null,

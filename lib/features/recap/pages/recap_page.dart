@@ -1307,44 +1307,6 @@ class _RecapPageState extends State<RecapPage> {
             _sizeCards(p, l),
             const SizedBox(height: 6),
             Text(
-              l.textColourLabel,
-              style: TextStyle(fontSize: 12, color: p.muted),
-            ),
-            const SizedBox(height: 4),
-            _colourChips(
-              p: p,
-              l: l,
-              selected: c.textColor,
-              options: <int>[0xFFFFFFFF, 0xFFFFE066, 0xFF000000, 0xFFC4B5FD],
-              labels: <String>[
-                l.colourWhite,
-                l.colourYellow,
-                l.colourBlack,
-                l.colourPurple,
-              ],
-              onSelected: c.busy ? null : c.setTextColor,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              l.borderShadow,
-              style: TextStyle(fontSize: 12, color: p.muted),
-            ),
-            const SizedBox(height: 4),
-            _colourChips(
-              p: p,
-              l: l,
-              selected: c.outlineColor,
-              options: <int>[0xFF000000, 0xFFFFFFFF, 0xFF5B21B6, 0xFF7C3AED],
-              labels: <String>[
-                l.colourBlack,
-                l.colourWhite,
-                l.colourPurple,
-                l.colourPurple,
-              ],
-              onSelected: c.busy ? null : c.setOutlineColor,
-            ),
-            const SizedBox(height: 6),
-            Text(
               l.overlayOpacityLabel(
                 '${(c.backgroundOpacity * 100).toStringAsFixed(0)}%',
               ),
@@ -4226,31 +4188,28 @@ class _RecapPageState extends State<RecapPage> {
   }
 
   Widget _transitionCards(NaraPalette p, L10n l) {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        const int columns = 2;
-        return GridView.count(
-          crossAxisCount: columns,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1.0,
-          children: _transitionOptions(l)
-              .map(
-                (MapEntry<String, String> option) => _TransitionCard(
-                  palette: p,
-                  animation: option.key,
-                  label: option.value,
-                  selected: c.subtitleAnimation == option.key,
-                  onTap: c.busy
-                      ? null
-                      : () => c.setSubtitleAnimation(option.key),
-                ),
-              )
-              .toList(growable: false),
-        );
-      },
+    final List<MapEntry<String, String>> options = _transitionOptions(l);
+    return SizedBox(
+      height: 60,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: options.length,
+        separatorBuilder: (BuildContext context, int index) =>
+            const SizedBox(width: 6),
+        itemBuilder: (BuildContext context, int index) {
+          final MapEntry<String, String> option = options[index];
+          return SizedBox(
+            width: 96,
+            child: _TransitionCard(
+              palette: p,
+              animation: option.key,
+              label: option.value,
+              selected: c.subtitleAnimation == option.key,
+              onTap: c.busy ? null : () => c.setSubtitleAnimation(option.key),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -4964,7 +4923,7 @@ class _TransitionCardState extends State<_TransitionCard>
           : _sample,
       maxLines: 1,
       overflow: TextOverflow.clip,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
     );
     switch (widget.animation) {
       case 'none':
@@ -5046,23 +5005,23 @@ class _TransitionCardState extends State<_TransitionCard>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   SizedBox(
-                    height: 56,
+                    height: 22,
                     child: Center(child: _animatedText(on ? p.teal : p.ink)),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       if (on) ...<Widget>[
-                        Icon(Icons.check_rounded, size: 16, color: p.teal),
-                        const SizedBox(width: 2),
+                        Icon(Icons.check_rounded, size: 12, color: p.teal),
+                        const SizedBox(width: 1),
                       ],
                       Flexible(
                         child: Text(
                           widget.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: p.muted),
+                          style: TextStyle(fontSize: 10, color: p.muted),
                         ),
                       ),
                     ],

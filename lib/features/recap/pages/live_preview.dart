@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -51,6 +53,9 @@ class RecapLivePreview extends StatefulWidget {
     this.onMotionTouchChanged,
     this.showHeaderTools = true,
     this.heightFraction = 0.42,
+    this.musicPath,
+    this.musicVolume = 0.35,
+    this.muteOriginal = false,
   });
 
   final String? videoPath;
@@ -96,6 +101,11 @@ class RecapLivePreview extends StatefulWidget {
   /// Cap for the preview height as a fraction of the screen.
   final double heightFraction;
 
+  /// Uploaded / recorded audio mixed into the live preview.
+  final String? musicPath;
+  final double musicVolume;
+  final bool muteOriginal;
+
   /// Moves/scales the selected overlay (normalised centre + size).
   final void Function(double cx, double cy, double w, double h)?
   onOverlayLayout;
@@ -108,6 +118,8 @@ class RecapLivePreview extends StatefulWidget {
 class RecapLivePreviewState extends State<RecapLivePreview>
     with TickerProviderStateMixin {
   VideoPlayerController? _controller;
+  VideoPlayerController? _music;
+  bool _muted = false;
   String? _error;
   late final ControlsAutoHide _controls;
   late final PreviewTypewriter _typewriter;
@@ -143,6 +155,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     _activeText = widget.fallbackText;
     _typewriter.reset(_activeText, animate: false);
     _open();
+    _openMusic();
   }
 
   @override
@@ -152,6 +165,12 @@ class RecapLivePreviewState extends State<RecapLivePreview>
         oldWidget.contentUri != widget.contentUri) {
       _open();
       return;
+    }
+    if (oldWidget.musicPath != widget.musicPath) {
+      _openMusic();
+    } else if (oldWidget.musicVolume != widget.musicVolume ||
+        oldWidget.muteOriginal != widget.muteOriginal) {
+      _applyVolumes();
     }
     if (oldWidget.style.animation != widget.style.animation) {
       _typewriter.reset(_activeText, animate: _isTypewriter);
@@ -177,6 +196,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     _typewriter.dispose();
     _controller?.removeListener(_tick);
     _controller?.dispose();
+    _music?.dispose();
     _intro.dispose();
     _wave.dispose();
     super.dispose();
@@ -209,6 +229,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
       final VideoPlayerController? old = _controller;
       old?.removeListener(_tick);
       old?.dispose();
+      await next.setVolume(0);
       setState(() {
         _controller = next;
         _error = null;
@@ -217,6 +238,63 @@ class RecapLivePreviewState extends State<RecapLivePreview>
       _tick();
     } on Object catch (exception) {
       if (mounted) setState(() => _error = '$exception');
+    }
+  }
+
+  /// Uploaded music and recorded voice both play here, looping, at the
+  /// project's music volume. The clip's own audio is muted while it is loaded.
+  Future<void> _openMusic() async {
+    final String? path = widget.musicPath;
+    final VideoPlayerController? old = _music;
+    _music = null;
+    old?.dispose();
+    if (path == null || path.isEmpty) {
+      if (mounted) setState(() {});
+      return;
+    }
+    try {
+      final VideoPlayerController music = VideoPlayerController.file(File(path));
+      await music.initialize();
+      await music.setLooping(true);
+      await music.setVolume(widget.musicVolume.clamp(0.0, 1.0));
+      if (!mounted) {
+        music.dispose();
+        return;
+      }
+      _music = music;
+      await _applyVolumes();
+      if (_controller?.value.isPlaying ?? false) {
+        await music.play();
+      }
+      setState(() {});
+    } catch (_) {
+      // Audio-only previews are best effort; rendering still mixes the file.
+    }
+  }
+
+  /// Mute button: silences both the clip and the uploaded audio.
+  Future<void> _applyVolumes() async {
+    await _controller?.setVolume(
+      _muted || widget.muteOriginal ? 0 : 1,
+    );
+    await _music?.setVolume(
+      _muted ? 0 : widget.musicVolume.clamp(0.0, 1.0),
+    );
+  }
+
+  Future<void> _toggleMute() async {
+    setState(() => _muted = !_muted);
+    await _applyVolumes();
+  }
+
+  void _syncMusic() {
+    final VideoPlayerController? music = _music;
+    if (music == null || !music.value.isInitialized) return;
+    final bool playing = _controller?.value.isPlaying ?? false;
+    if (playing && !music.value.isPlaying) {
+      music.play();
+    } else if (!playing && music.value.isPlaying) {
+      music.pause();
     }
   }
 
@@ -251,6 +329,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
       if (mounted) setState(() {});
     } else if (tick.playingChanged) {
       _lastPlaying = tick.playing;
+      _syncMusic();
       if (mounted) setState(() {});
     }
   }
@@ -330,6 +409,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     if (video == null || !video.value.isInitialized) return;
     video.seekTo(Duration.zero);
     video.pause();
+    _music?.pause();
   }
 
   bool get _isOverlayTarget =>
@@ -348,6 +428,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
     } else {
       player.play();
     }
+    _syncMusic();
     _controls.restart();
     setState(() {});
   }
@@ -370,6 +451,8 @@ class RecapLivePreviewState extends State<RecapLivePreview>
         headerTitle: widget.headerTitle,
         isPlaying: ready && player.value.isPlaying,
         onTogglePlay: ready ? _togglePlay : null,
+        muted: _muted,
+        onToggleMute: _toggleMute,
         onEditSubtitles: widget.onEditSubtitles,
         showEditSubtitles: widget.showHeaderTools,
         motionTouch: widget.motionTouch,

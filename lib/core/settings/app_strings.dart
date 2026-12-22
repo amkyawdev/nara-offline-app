@@ -895,6 +895,8 @@ class L10n {
       t('အသံ pack မရှိသေးပါ', 'No voice pack installed');
   String get autoSceneMin => t('အနည်းဆုံး အရှည်', 'Minimum length');
   // Live progress monitor
+  String get soundOn => t('အသံ ဖွင့်', 'Sound on');
+  String get soundOff => t('အသံ ပိတ်', 'Muted');
   String get monitorTitle =>
       t('တိုက်ရိုက် တိုးတက်မှု စောင့်ကြည့်', 'REAL-TIME MONITOR');
   String get monitorCpu => 'CPU';

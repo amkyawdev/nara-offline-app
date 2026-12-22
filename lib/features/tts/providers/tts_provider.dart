@@ -606,24 +606,14 @@ class StudioController extends ChangeNotifier {
       }
       lastExportPath = result.wavPath;
       lastMp3Path = result.mp3Path;
-      String wavPublic = result.wavPath;
-      String mp3Public = result.mp3Path;
-      String? saveError;
-      try {
-        wavPublic = await engine.saveToDownloads(
-          path: result.wavPath,
-          displayName: result.wavPath.split('/').last,
-          mimeType: 'audio/wav',
-        );
-        mp3Public = await engine.saveToDownloads(
-          path: result.mp3Path,
-          displayName: result.mp3Path.split('/').last,
-          mimeType: 'audio/mpeg',
-        );
-      } on Object catch (exception) {
-        saveError = '$exception';
-      }
-      if (saveError != null) {
+      // Each file is saved on its own: a WAV failure must not block the MP3.
+      final String? wavSaved = await _saveOne(result.wavPath, 'audio/wav');
+      final String? mp3Saved = await _saveOne(result.mp3Path, 'audio/mpeg');
+      final bool wavOk = wavSaved != null;
+      final bool mp3Ok = mp3Saved != null;
+      final String wavPublic = wavSaved ?? 'မသိမ်းရသေးပါ';
+      final String mp3Public = mp3Saved ?? 'မသိမ်းရသေးပါ';
+      if (!wavOk || !mp3Ok) {
         try {
           await engine.shareFile(result.wavPath);
         } on Object catch (_) {
@@ -631,10 +621,10 @@ class StudioController extends ChangeNotifier {
         }
       }
       lastPublicPath = 'WAV: $wavPublic\nMP3: $mp3Public';
-      notice = saveError == null
+      notice = wavOk && mp3Ok
           ? 'WAV + MP3 သိမ်းပြီး ($voiceLabel) — '
                 '${result.seconds.toStringAsFixed(1)} စက္ကန့်'
-          : 'Downloads သိမ်းမရပါ - $saveError · Share sheet ဖွင့်ထားသည်';
+          : 'တစ်ဖိုင် သိမ်းမရပါ · Share sheet ဖွင့်ထားသည်';
     } on Object catch (exception) {
       notice = 'WAV + MP3 သိမ်း၍ မရပါ - $exception';
     } finally {
@@ -652,33 +642,40 @@ class StudioController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    try {
-      final List<String> saved = <String>[];
-      if (wav != null) {
-        final bool isWav = wav.toLowerCase().endsWith('.wav');
-        saved.add(
-          await engine.saveToDownloads(
-            path: wav,
-            displayName: wav.split('/').last,
-            mimeType: isWav ? 'audio/wav' : 'audio/mpeg',
-          ),
-        );
-      }
-      if (mp3 != null) {
-        saved.add(
-          await engine.saveToDownloads(
-            path: mp3,
-            displayName: mp3.split('/').last,
-            mimeType: 'audio/mpeg',
-          ),
-        );
-      }
-      lastPublicPath = saved.join('\n');
-      notice = 'ဖိုင်များ Downloads သို့ သိမ်းပြီး';
-    } on Object catch (exception) {
-      notice = 'Downloads သိမ်း၍ မရပါ - $exception';
+    final List<String> saved = <String>[];
+    final List<String> failed = <String>[];
+    if (wav != null) {
+      final bool isWav = wav.toLowerCase().endsWith('.wav');
+      final String? path = await _saveOne(
+        wav,
+        isWav ? 'audio/wav' : 'audio/mpeg',
+      );
+      (path == null ? failed : saved).add(path ?? wav);
     }
+    if (mp3 != null) {
+      final String? path = await _saveOne(mp3, 'audio/mpeg');
+      (path == null ? failed : saved).add(path ?? mp3);
+    }
+    if (saved.isNotEmpty) lastPublicPath = saved.join('\n');
+    notice = failed.isEmpty
+        ? 'ဖိုင်များ Downloads သို့ သိမ်းပြီး'
+        : saved.isEmpty
+        ? 'Downloads သိမ်း၍ မရပါ · Share မှ သိမ်းပါ'
+        : 'တစ်ဖိုင် သိမ်းပြီး · တစ်ဖိုင် မရပါ';
     notifyListeners();
+  }
+
+  /// Saves one file and returns its public path, or null on failure.
+  Future<String?> _saveOne(String path, String mimeType) async {
+    try {
+      return await engine.saveToDownloads(
+        path: path,
+        displayName: path.split('/').last,
+        mimeType: mimeType,
+      );
+    } on Object {
+      return null;
+    }
   }
 
   Future<void> shareLast() async {

@@ -1606,34 +1606,31 @@ class NaraEngine(private val context: Context) :
         displayName: String,
         mimeType: String
     ): Map<String, Any?> {
-        if (!source.exists()) throw IllegalArgumentException("Source file not found")
+        if (!source.exists() || source.length() <= 0L) {
+            throw IllegalArgumentException("Source file is missing or empty")
+        }
+        val safeName = sanitizeFileName(displayName)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(
-                    MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/Myanmar TTS App"
-                )
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            // First the app folder, then the Downloads root. Some OEMs reject a
+            // RELATIVE_PATH that does not exist yet, so both are attempted.
+            var lastError: Throwable? = null
+            for (relative in listOf(
+                Environment.DIRECTORY_DOWNLOADS + "/Myanmar TTS App",
+                Environment.DIRECTORY_DOWNLOADS,
+            )) {
+                try {
+                    return saveWithMediaStore(source, safeName, mimeType, relative)
+                } catch (error: Throwable) {
+                    lastError = error
+                }
             }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Cannot create a Downloads entry")
-            try {
-                resolver.openOutputStream(uri)?.use { output ->
-                    source.inputStream().use { input -> input.copyTo(output) }
-                } ?: throw IllegalStateException("Cannot open the Downloads entry")
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-            } catch (error: Throwable) {
-                runCatching { resolver.delete(uri, null, null) }
-                throw error
-            }
+            val fallback = appDownloadsFile(safeName)
+            source.copyTo(fallback, overwrite = true)
             return mapOf(
-                "path" to "Downloads/Myanmar TTS App/$displayName",
-                "uri" to uri.toString()
+                "path" to fallback.absolutePath,
+                "uri" to fallback.absolutePath,
+                "fallback" to true,
+                "reason" to (lastError?.message ?: "MediaStore unavailable"),
             )
         }
 
@@ -1643,9 +1640,16 @@ class NaraEngine(private val context: Context) :
             "Myanmar TTS App"
         )
         if (!folder.exists() && !folder.mkdirs()) {
-            throw IllegalStateException("Cannot create Downloads/Myanmar TTS App")
+            val fallback = appDownloadsFile(safeName)
+            source.copyTo(fallback, overwrite = true)
+            return mapOf(
+                "path" to fallback.absolutePath,
+                "uri" to fallback.absolutePath,
+                "fallback" to true,
+                "reason" to "Cannot create Downloads/Myanmar TTS App",
+            )
         }
-        val target = File(folder, displayName)
+        val target = File(folder, safeName)
         source.inputStream().use { input ->
             target.outputStream().use { output -> input.copyTo(output) }
         }
@@ -1653,6 +1657,60 @@ class NaraEngine(private val context: Context) :
             "path" to target.absolutePath,
             "uri" to target.absolutePath
         )
+    }
+
+    /** MediaStore.Downloads write with a pending flag, for Android 10+. */
+    private fun saveWithMediaStore(
+        source: File,
+        displayName: String,
+        mimeType: String,
+        relativePath: String,
+    ): Map<String, Any?> {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.getContentUri(
+            MediaStore.VOLUME_EXTERNAL_PRIMARY,
+        )
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values)
+            ?: throw IllegalStateException("Cannot create a Downloads entry")
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw IllegalStateException("Cannot open the Downloads entry")
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (error: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw error
+        }
+        return mapOf(
+            "path" to "$relativePath/$displayName",
+            "uri" to uri.toString(),
+        )
+    }
+
+    /** App-specific Downloads folder; needs no storage permission. */
+    private fun appDownloadsFile(name: String): File {
+        val folder = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+            "Myanmar TTS App",
+        )
+        folder.mkdirs()
+        return File(folder, name)
+    }
+
+    private fun sanitizeFileName(name: String): String {
+        val cleaned = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        val safe = cleaned.ifEmpty {
+            "nara-${System.currentTimeMillis()}.wav"
+        }
+        return if (safe.length > 120) safe.takeLast(120) else safe
     }
 
     private fun share(path: String) {
