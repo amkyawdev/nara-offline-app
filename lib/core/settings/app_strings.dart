@@ -876,8 +876,8 @@ class L10n {
   // Render options
   String get renderAsrTitle => t('ASR on / off', 'ASR on / off');
   String get renderAsrBody => t(
-    'Render မလုပ်ခင် အသံမှ မြန်မာ စာတန်း အလိုအလျောက် ထုတ်မည်',
-    'Build Myanmar subtitles from the audio before rendering',
+    'စာတန်း မရှိမှ အသံမှ မြန်မာ စာတန်း အလိုအလျောက် ထုတ်မည်',
+    'Build Myanmar subtitles from the audio when none exist',
   );
   String get asrWorkflowTitle => t('ASR Auto Workflow', 'ASR Auto Workflow');
   String get asrStepExtract => t(

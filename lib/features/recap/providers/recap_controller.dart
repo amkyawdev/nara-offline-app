@@ -1728,7 +1728,9 @@ class RecapController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (renderAsr) {
+    // Only transcribe when there is nothing to burn yet: re-running the ASR
+    // workflow on every render made long videos much slower.
+    if (renderAsr && cues.isEmpty) {
       busy = true;
       error = null;
       notice = null;

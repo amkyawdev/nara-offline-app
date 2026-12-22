@@ -90,7 +90,30 @@ class MotionLibrary {
           );
         })
         .toList(growable: false);
-    return MotionLibrary(categories);
+    // Text animation editing belongs to the Text tool, not the motion sheet.
+    final List<MotionLibraryCategory> filtered = categories
+        .where((MotionLibraryCategory category) => category.id != 'text')
+        .map((MotionLibraryCategory category) {
+          final List<MotionLibraryGroup> groups = category.groups
+              .map(
+                (MotionLibraryGroup group) => MotionLibraryGroup(
+                  title: group.title,
+                  items: group.items
+                      .where((MotionLibraryItem item) => item.kind != 'text')
+                      .toList(growable: false),
+                ),
+              )
+              .where((MotionLibraryGroup group) => group.items.isNotEmpty)
+              .toList(growable: false);
+          return MotionLibraryCategory(
+            id: category.id,
+            title: category.title,
+            groups: groups,
+          );
+        })
+        .where((MotionLibraryCategory category) => category.groups.isNotEmpty)
+        .toList(growable: false);
+    return MotionLibrary(filtered);
   }
 }
 
@@ -150,7 +173,6 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
 
   bool _selected(MotionLibraryItem item) {
     return switch (item.kind) {
-      'text' => c.subtitleAnimation == item.render,
       'style' =>
         item.size != null && (c.subtitleSize - item.size!).abs() < 0.004,
       'camera' => c.selectedMotionId == item.render,
@@ -258,8 +280,6 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
 
   Future<void> _openItem(MotionLibraryItem item) async {
     switch (item.kind) {
-      case 'text':
-        await _openText(item);
       case 'style':
         await _openStyle(item);
       case 'camera':
@@ -269,41 +289,6 @@ class _MotionLibraryPanelState extends State<MotionLibraryPanel> {
       default:
         await _openEffect(item);
     }
-  }
-
-  Future<void> _openText(MotionLibraryItem item) async {
-    await showNaraSheet<void>(
-      context,
-      builder: (BuildContext sheet) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            NaraSheetHeader(
-              title: 'Text — ${item.label}',
-              subtitle: 'Subtitle animation ကို ဒီစာသားနဲ့ ပြောင်းမယ်',
-              svg: 'text',
-            ),
-            Text(
-              '${item.label} ကို စာတန်းထိုး အားလုံးမှာ သုံးပါမယ်။',
-              style: TextStyle(fontSize: 11.5, color: context.palette.muted),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  c.setSubtitleAnimation(item.render);
-                  Navigator.of(sheet).pop();
-                },
-                child: const Text('Apply'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _openStyle(MotionLibraryItem item) async {
