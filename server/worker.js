@@ -806,6 +806,26 @@ async function transcribeWithGemini(audio, mime, apiKey) {
   };
 }
 
+
+const SCENE_SELECT_PROMPT = [
+  'You are a senior Burmese movie-recap editor selecting which scenes to keep.',
+  'You receive numbered shots with timestamps and transcript lines.',
+  '',
+  'Selection rules:',
+  '- Keep the story chronological and understandable to someone who never saw the film.',
+  '- Story continuity protection: never drop a setup scene when a later kept scene depends on it.',
+  '  Example: "enters the house" must stay when the next kept scene is "finds something inside".',
+  '  Same for meeting a character before they matter, a cause before its effect, a plan before it happens.',
+  '- Keep the opening scene that establishes the protagonist/setting and the final resolution.',
+  '- Drop only filler: repeated shots, walking/traveling with no information, credits, recaps of what the viewer already saw.',
+  '- Prefer turning points, reveals, emotional beats and decisions over action filler.',
+  '- If a payoff scene is kept, keep the cheapest setup scene that explains it.',
+  '- Stay within the requested total duration if possible; you may keep one extra setup scene to protect continuity.',
+  '- Never invent scenes; only choose indices from the supplied list.',
+  '',
+  'Return JSON only: {"keep":[0,2,3],"reason":"short reason in Burmese"}',
+].join('\n');
+
 const RECAP_SYSTEM_PROMPT = [
   'You are a top Burmese YouTube movie-recap narrator and scriptwriter.',
   'Your goal: keep the viewer watching from the first second to the last.',
@@ -973,6 +993,65 @@ async function handleRecapScript(request, env) {
       },
       429,
     );
+  }
+
+
+  if (String(body.mode || '') === 'select') {
+    const sceneList = (Array.isArray(body.scenes) ? body.scenes : [])
+      .slice(0, 400)
+      .map((scene) => ({
+        startMs: Math.max(0, Math.round(Number(scene?.startMs) || 0)),
+        endMs: Math.max(0, Math.round(Number(scene?.endMs) || 0)),
+        text: String(scene?.text || '').replace(/\s+/g, ' ').trim().slice(0, 400),
+      }));
+    if (sceneList.length < 2) {
+      return json({ error: 'invalid_scenes', message: 'Scene အနည်းဆုံး ၂ ခု လိုပါသည်။' }, 400);
+    }
+    const sceneLines = sceneList
+      .map((scene, index) =>
+        `${index}. ${timestampLabel(scene.startMs)}-${timestampLabel(scene.endMs)} ${scene.text || '(no dialogue)'}`)
+      .join('\n')
+      .slice(0, 40000);
+    const minSeconds = Math.max(30, Math.round(Number(body.minSeconds) || targetSeconds));
+    const maxSeconds = Math.max(minSeconds, Math.round(Number(body.maxSeconds) || targetSeconds));
+    const selectPrompt = `${SCENE_SELECT_PROMPT}
+
+Movie length: ${Math.round((Number(body.movieMs) || 0) / 60000)} min.
+Target recap length: ${minSeconds}-${maxSeconds} seconds.
+
+SCENES:
+${sceneLines}
+
+Return only the JSON object.`;
+
+    let pick;
+    try {
+      pick = await chatWithFallback(
+        env,
+        [
+          { role: 'system', content: SCENE_SELECT_PROMPT },
+          { role: 'user', content: selectPrompt },
+        ],
+        { maxTokens: 900, temperature: 0.2 },
+      );
+    } catch (error) {
+      return json({ error: 'scene_select_failed', message: String(error?.message || error) }, 502);
+    }
+    const raw = String(pick.text || '').replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      const match = raw.match(/\{[\s\S]*\}/);
+      parsed = match ? JSON.parse(match[0]) : null;
+    }
+    const keep = Array.isArray(parsed?.keep)
+      ? [...new Set(parsed.keep.map((value) => Number(value)).filter((value) => Number.isInteger(value) && value >= 0 && value < sceneList.length))].sort((a, b) => a - b)
+      : [];
+    if (!keep.length) {
+      return json({ error: 'scene_select_empty', message: 'AI က Scene မရွေးနိုင်ပါ။' }, 422);
+    }
+    return json({ keep, reason: String(parsed?.reason || '').slice(0, 400), engine: pick.engine, model: pick.model });
   }
 
   const lines = cues.map((cue) => `[${timestampLabel(cue.startMs)}] ${cue.text}`);

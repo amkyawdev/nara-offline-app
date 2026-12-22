@@ -55,6 +55,8 @@ class LivePreviewBinding {
         subtitleSize: c.subtitleSize,
         subtitleMaxLines: c.subtitleMaxLines,
         textColor: c.textColor,
+        titleColor: c.titleColor,
+        titleSize: c.titleSize,
         backgroundColor: c.backgroundColor,
         backgroundOpacity: c.backgroundOpacity,
         fontFamily: c.font.family,

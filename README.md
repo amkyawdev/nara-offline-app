@@ -83,7 +83,7 @@ provides account activation and the Telegram admin bot.
   <sub><b>TTS Studio</b> · <b>Recap Studio</b> · <b>Settings</b> · <b>About</b></sub>
 </p>
 
-> Captured from version 3.0.6 (build 20046) on a 390 × 844 viewport. See
+> Captured from version 3.0.7 (build 20047) on a 390 × 844 viewport. See
 > [`docs/device-tests`](docs/device-tests) for the manual checklist.
 
 ## Install

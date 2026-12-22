@@ -665,21 +665,25 @@ class _RecapPageState extends State<RecapPage> {
           onSelected: c.busy ? null : c.setTextColor,
         ),
         const SizedBox(height: 6),
-        Text(l.borderShadow, style: TextStyle(fontSize: 12, color: p.muted)),
+        Text(l.titleColourLabel, style: TextStyle(fontSize: 12, color: p.muted)),
         const SizedBox(height: 4),
         _colourChips(
           p: p,
           l: l,
-          selected: c.outlineColor,
-          options: <int>[0xFF000000, 0xFFFFFFFF, 0xFF5B21B6, 0xFF7C3AED],
+          selected: c.titleColor,
+          options: <int>[0xFFFFFFFF, 0x000000, 0xFFFFE066, 0xFFC4B5FD],
           labels: <String>[
-            l.colourBlack,
             l.colourWhite,
-            l.colourPurple,
+            l.colourBlack,
+            l.colourYellow,
             l.colourPurple,
           ],
-          onSelected: c.busy ? null : c.setOutlineColor,
+          onSelected: c.busy ? null : c.setTitleColor,
         ),
+        const SizedBox(height: 6),
+        Text(l.titleSizeLabel, style: TextStyle(fontSize: 12, color: p.muted)),
+        const SizedBox(height: 4),
+        _titleSizeCards(p),
         const SizedBox(height: 6),
         Text(
           l.overlayOpacityLabel(
@@ -1470,10 +1474,15 @@ class _RecapPageState extends State<RecapPage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    l.autoSceneMin,
+                    l.autoSceneTarget(
+                      (c.videoDurationMs / 60000).round(),
+                      c.autoTargetSeconds.$1 ~/ 60,
+                      c.autoTargetSeconds.$2 ~/ 60,
+                    ),
                     style: TextStyle(
                       fontFamily: l.isMyanmar ? kMyanmarFont : null,
                       fontSize: 11.5,
+                      height: 1.35,
                       color: p.muted,
                     ),
                   ),
@@ -1482,22 +1491,49 @@ class _RecapPageState extends State<RecapPage> {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: <int>[2, 3, 4, 5]
-                      .map((int minutes) {
-                        final bool on = c.targetSeconds.round() == minutes * 60;
-                        return ChoiceChip(
-                          label: Text('$minutes min'),
-                          selected: on,
-                          onSelected: c.busy
-                              ? null
-                              : (bool _) => c.setTargetSeconds(
-                                  (minutes * 60).toDouble(),
-                                ),
-                          visualDensity: VisualDensity.compact,
-                          labelStyle: const TextStyle(fontSize: 12),
-                        );
-                      })
-                      .toList(growable: false),
+                  children: <int>[
+                    for (
+                      int m = (c.autoTargetSeconds.$1 / 60).ceil();
+                      m <= (c.autoTargetSeconds.$2 / 60).floor();
+                      m++
+                    )
+                      m,
+                  ].map((int minutes) {
+                    final bool on = c.targetSeconds.round() == minutes * 60;
+                    return ChoiceChip(
+                      label: Text('$minutes min'),
+                      selected: on,
+                      onSelected: c.busy
+                          ? null
+                          : (bool _) => c.setTargetSeconds(
+                              (minutes * 60).toDouble(),
+                            ),
+                      visualDensity: VisualDensity.compact,
+                      labelStyle: const TextStyle(fontSize: 12),
+                    );
+                  }).toList(growable: false),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.shield_outlined,
+                      size: 13,
+                      color: p.teal,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        l.continuityNote,
+                        style: TextStyle(
+                          fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                          fontSize: 10.5,
+                          height: 1.4,
+                          color: p.muted,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
               Divider(height: 12, color: p.ink.withValues(alpha: 0.06)),
@@ -4209,6 +4245,41 @@ class _RecapPageState extends State<RecapPage> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _titleSizeCards(NaraPalette p) {
+    const List<(double, String)> sizes = <(double, String)>[
+      (0.035, 'S'),
+      (0.045, 'M'),
+      (0.060, 'L'),
+    ];
+    final double current = sizes
+        .map(((double, String) size) => size.$1)
+        .reduce(
+          (double a, double b) =>
+              (a - c.titleSize).abs() <= (b - c.titleSize).abs() ? a : b,
+        );
+    return SizedBox(
+      height: 44,
+      child: SegmentedButton<double>(
+        segments: sizes
+            .map(
+              ((double, String) size) =>
+                  ButtonSegment<double>(value: size.$1, label: Text(size.$2)),
+            )
+            .toList(growable: false),
+        selected: <double>{current},
+        showSelectedIcon: false,
+        expandedInsets: EdgeInsets.zero,
+        style: const ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          textStyle: WidgetStatePropertyAll<TextStyle>(TextStyle(fontSize: 12)),
+        ),
+        onSelectionChanged: c.busy
+            ? null
+            : (Set<double> selection) => c.setTitleSize(selection.first),
       ),
     );
   }

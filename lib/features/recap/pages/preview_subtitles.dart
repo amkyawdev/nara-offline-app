@@ -27,11 +27,11 @@ class PreviewTextOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double titleSize = (width * 0.045 * style.titleScale).clamp(
+    final double titleSize = (width * style.titleSize * style.titleScale).clamp(
       9.0,
       72.0,
     );
-    final Color titleColour = Color(style.textColor);
+    final Color titleColour = Color(style.titleColor);
     final Color titleBackground = Color(style.backgroundColor);
     final Widget? titleWidget = style.title.trim().isEmpty
         ? null

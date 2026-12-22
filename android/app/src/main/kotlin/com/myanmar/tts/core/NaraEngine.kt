@@ -789,6 +789,9 @@ class NaraEngine(private val context: Context) :
             subtitleMaxLines = (args["subtitleMaxLines"] as? Number)?.toInt() ?: 2,
             backgroundOpacity = (args["backgroundOpacity"] as? Number)?.toFloat() ?: 0.55f,
             textColor = (args["textColor"] as? Number)?.toInt() ?: android.graphics.Color.WHITE,
+            titleColor = (args["titleColor"] as? Number)?.toInt()
+                ?: android.graphics.Color.WHITE,
+            titleSize = (args["titleSize"] as? Number)?.toFloat() ?: 0.045f,
             backgroundColor = (args["backgroundColor"] as? Number)?.toInt()
                 ?: android.graphics.Color.BLACK,
             outlineColor = (args["outlineColor"] as? Number)?.toInt()
@@ -1610,12 +1613,20 @@ class NaraEngine(private val context: Context) :
             throw IllegalArgumentException("Source file is missing or empty")
         }
         val safeName = sanitizeFileName(displayName)
+        val folder = when {
+            mimeType.startsWith("audio/") -> "zero-recap/audio"
+            mimeType.startsWith("video/") -> "zero-recap/video"
+            mimeType.contains("subrip", true) || mimeType.startsWith("text/") ->
+                "zero-recap/srt"
+            else -> "zero-recap"
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // First the app folder, then the Downloads root. Some OEMs reject a
             // RELATIVE_PATH that does not exist yet, so both are attempted.
             var lastError: Throwable? = null
             for (relative in listOf(
-                Environment.DIRECTORY_DOWNLOADS + "/Myanmar TTS App",
+                Environment.DIRECTORY_DOWNLOADS + "/" + folder,
+                Environment.DIRECTORY_DOWNLOADS + "/zero-recap",
                 Environment.DIRECTORY_DOWNLOADS,
             )) {
                 try {
@@ -1624,7 +1635,7 @@ class NaraEngine(private val context: Context) :
                     lastError = error
                 }
             }
-            val fallback = appDownloadsFile(safeName)
+            val fallback = appDownloadsFile(safeName, folder)
             source.copyTo(fallback, overwrite = true)
             return mapOf(
                 "path" to fallback.absolutePath,
@@ -1640,7 +1651,7 @@ class NaraEngine(private val context: Context) :
             "Myanmar TTS App"
         )
         if (!folder.exists() && !folder.mkdirs()) {
-            val fallback = appDownloadsFile(safeName)
+            val fallback = appDownloadsFile(safeName, folder)
             source.copyTo(fallback, overwrite = true)
             return mapOf(
                 "path" to fallback.absolutePath,
@@ -1649,7 +1660,7 @@ class NaraEngine(private val context: Context) :
                 "reason" to "Cannot create Downloads/Myanmar TTS App",
             )
         }
-        val target = File(folder, safeName)
+        val target = File(legacyFolder, safeName)
         source.inputStream().use { input ->
             target.outputStream().use { output -> input.copyTo(output) }
         }
@@ -1696,13 +1707,13 @@ class NaraEngine(private val context: Context) :
     }
 
     /** App-specific Downloads folder; needs no storage permission. */
-    private fun appDownloadsFile(name: String): File {
-        val folder = File(
+    private fun appDownloadsFile(name: String, subfolder: String): File {
+        val root = File(
             context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
-            "Myanmar TTS App",
+            subfolder,
         )
-        folder.mkdirs()
-        return File(folder, name)
+        root.mkdirs()
+        return File(root, name)
     }
 
     private fun sanitizeFileName(name: String): String {

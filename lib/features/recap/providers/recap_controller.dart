@@ -20,6 +20,7 @@ import 'package:nara_tts/features/recap/models/recap_catalog.dart';
 import 'package:nara_tts/features/recap/models/recap_scene.dart';
 import 'package:nara_tts/features/recap/services/asr_service.dart';
 import 'package:nara_tts/features/recap/services/recap_script_service.dart';
+import 'package:nara_tts/features/recap/services/scene_selection_service.dart';
 import 'package:nara_tts/features/recap/services/translation_service.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/tts/services/nara_frontend.dart';
@@ -65,6 +66,28 @@ class RecapController extends ChangeNotifier {
   List<SrtCue> selectedCues = const <SrtCue>[];
   List<RecapScene> scenes = const <RecapScene>[];
   bool detectingScenes = false;
+
+  /// True once the user edits the scene list; auto mode then keeps their pick.
+  bool scenesCustomized = false;
+
+  /// Auto Scene target window (seconds) for the current movie length.
+  /// 10-20 min -> 1-2 min, 20-40 -> 2-3, 40-60 -> 3-5, 60-90 -> 4-7,
+  /// 90-120 -> 5-10. Shorter movies keep a 1-2 min recap.
+  (int, int) get autoTargetSeconds {
+    final int minutes = (videoDurationMs / 60000).round();
+    if (minutes < 20) return (60, 120);
+    if (minutes < 40) return (120, 180);
+    if (minutes < 60) return (180, 300);
+    if (minutes < 90) return (240, 420);
+    if (minutes <= 120) return (300, 600);
+    return (300, 600);
+  }
+
+  /// Midpoint of [autoTargetSeconds], used when a movie is imported.
+  int get recommendedTargetSeconds {
+    final (int, int) range = autoTargetSeconds;
+    return ((range.$1 + range.$2) / 2).round();
+  }
   double sceneThreshold = 0.32;
   int sceneMax = 24;
   int currentPositionMs = 0;
@@ -89,7 +112,7 @@ class RecapController extends ChangeNotifier {
   String fontId = 'sans';
   String resolutionId = '1080p';
   String title = '';
-  String watermark = 'ZERO ONNX';
+  String watermark = 'Zero Recap';
   bool narrationEnabled = true;
   bool muteOriginal = false;
   String subtitlePosition = 'bottom';
@@ -98,6 +121,9 @@ class RecapController extends ChangeNotifier {
   int subtitleMaxLines = 2;
   double backgroundOpacity = 0.55;
   int textColor = 0xFFFFFFFF;
+  /// Title has its own colour and size; subtitles no longer change it.
+  int titleColor = 0xFFFFFFFF;
+  double titleSize = 0.045;
   int backgroundColor = 0xFF000000;
   int outlineColor = 0xFF000000;
   SubtitleFormat subtitleFormat = SubtitleFormat.srt;
@@ -146,6 +172,10 @@ class RecapController extends ChangeNotifier {
   String scriptStage = '';
   String? scriptError;
   final RecapScriptService _scriptService = RecapScriptService();
+  final SceneSelectionService _sceneSelection = SceneSelectionService();
+
+  /// Scene start times chosen by the AI selection prompt (null = local rules).
+  Set<int>? aiSceneStarts;
   final TranslationService _translation = TranslationService();
   final AsrService _asr = AsrService();
   /// Nara ASR (offline Burmese speech-to-text) model is installed.
@@ -327,6 +357,8 @@ class RecapController extends ChangeNotifier {
         videoHeight = info.height;
         videoHasAudio = info.hasAudio;
         scenes = const <RecapScene>[];
+        scenesCustomized = false;
+        targetSeconds = recommendedTargetSeconds.toDouble();
         if (cues.isNotEmpty) _selectCues();
         notifyListeners();
       } on Object {
@@ -813,6 +845,7 @@ class RecapController extends ChangeNotifier {
       _asrTicker?.cancel();
       srtName = 'Nara ASR';
       _selectCues();
+      await _saveAsrSrt('asr-${DateTime.now().millisecondsSinceEpoch}');
       notice = '${cues.length} cues transcribed with Nara ASR';
       return;
     } on Object catch (exception) {
@@ -841,6 +874,8 @@ class RecapController extends ChangeNotifier {
   }
 
   void setAutoScene(bool value) {
+    scenesCustomized = false;
+    aiSceneStarts = null;
     if (autoScene == value) return;
     autoScene = value;
     _selectCues();
@@ -1139,6 +1174,16 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setTitleColor(int value) {
+    titleColor = value;
+    notifyListeners();
+  }
+
+  void setTitleSize(double value) {
+    titleSize = value.clamp(0.03, 0.10);
+    notifyListeners();
+  }
+
   void setOutlineColor(int value) {
     outlineColor = value;
     notifyListeners();
@@ -1248,6 +1293,8 @@ class RecapController extends ChangeNotifier {
     'subtitleFormat': subtitleFormat.name,
     'backgroundOpacity': backgroundOpacity,
     'textColor': textColor,
+    'titleColor': titleColor,
+    'titleSize': titleSize,
     'backgroundColor': backgroundColor,
     'outlineColor': outlineColor,
     'subtitleX': subtitleX,
@@ -1311,6 +1358,8 @@ class RecapController extends ChangeNotifier {
     }
     backgroundOpacity = number('backgroundOpacity') ?? backgroundOpacity;
     textColor = value<int>('textColor') ?? textColor;
+    titleColor = value<int>('titleColor') ?? titleColor;
+    titleSize = number('titleSize') ?? titleSize;
     backgroundColor = value<int>('backgroundColor') ?? backgroundColor;
     outlineColor = value<int>('outlineColor') ?? outlineColor;
     subtitleX = number('subtitleX') ?? subtitleX;
@@ -1453,10 +1502,13 @@ class RecapController extends ChangeNotifier {
                 : cues)
             .where((SrtCue cue) => cue.endMs > cue.startMs + 50)
             .toList(growable: false);
-    final List<(int, int)> ranges = scenes
-        .where((RecapScene scene) => scene.selected)
-        .map((RecapScene scene) => (scene.startMs, scene.endMs))
-        .toList(growable: false);
+    final List<(int, int)> ranges =
+        autoScene && scenes.isNotEmpty && !scenesCustomized
+        ? _autoSceneRanges()
+        : scenes
+              .where((RecapScene scene) => scene.selected)
+              .map((RecapScene scene) => (scene.startMs, scene.endMs))
+              .toList(growable: false);
     // When scenes exist, they decide the cut list: no selection means no cut.
     if (scenes.isNotEmpty && ranges.isEmpty) {
       selectedCues = const <SrtCue>[];
@@ -1515,6 +1567,147 @@ class RecapController extends ChangeNotifier {
     script = selectedCues.map((SrtCue cue) => cue.text).join('\n');
   }
 
+  /// Evenly spread scenes across the movie until the target length is met.
+  /// This replaces random sampling: every cut is a real detected scene.
+  List<(int, int)> _autoSceneRanges() {
+    if (scenes.isEmpty) return const <(int, int)>[];
+    final (int, int) window = autoTargetSeconds;
+    final int minMs = window.$1 * 1000;
+    final int maxMs = window.$2 * 1000;
+    final Set<int>? aiPicked = aiSceneStarts;
+    if (aiPicked != null && aiPicked.isNotEmpty) {
+      final List<(int, int)> chosen = scenes
+          .where((RecapScene scene) => aiPicked.contains(scene.startMs))
+          .map((RecapScene scene) => (scene.startMs, scene.endMs))
+          .toList(growable: false);
+      if (chosen.isNotEmpty) {
+        return _protectContinuity(chosen, minMs, maxMs);
+      }
+    }
+    final int target = (targetSeconds * 1000).round().clamp(minMs, maxMs);
+    int total = 0;
+    for (final RecapScene scene in scenes) {
+      total += (scene.endMs - scene.startMs).clamp(1, 600000);
+    }
+    if (total <= target) {
+      return scenes
+          .map((RecapScene scene) => (scene.startMs, scene.endMs))
+          .toList(growable: false);
+    }
+    // Spread the picks across the whole movie so the recap is not front-loaded.
+    final int count = (scenes.length * target / total).ceil().clamp(
+      1,
+      scenes.length,
+    );
+    final List<(int, int)> picked = <(int, int)>[];
+    int pickedMs = 0;
+    for (var i = 0; i < count; i++) {
+      final int index = count == 1
+          ? 0
+          : (i * (scenes.length - 1) / (count - 1)).round();
+      final RecapScene scene = scenes[index];
+      final int length = (scene.endMs - scene.startMs).clamp(1, 600000);
+      if (pickedMs + length > maxMs && pickedMs >= minMs) break;
+      picked.add((scene.startMs, scene.endMs));
+      pickedMs += length;
+    }
+    // Too-short movie: keep every real scene rather than leaving a gap.
+    if (picked.isEmpty) {
+      return scenes
+          .map((RecapScene scene) => (scene.startMs, scene.endMs))
+          .toList(growable: false);
+    }
+    return _protectContinuity(picked, minMs, maxMs);
+  }
+
+  /// Story Continuity Protection.
+  ///
+  /// A payoff scene ("he finds something inside") stops making sense when the
+  /// setup scene ("he walks into the house") is cut. When a kept scene opens
+  /// with a continuity cue, keep its predecessor too, even if that pushes the
+  /// recap slightly past the target. The window cap still applies.
+  List<(int, int)> _protectContinuity(
+    List<(int, int)> picked,
+    int minMs,
+    int maxMs,
+  ) {
+    final List<(int, int)> kept = List<(int, int)>.of(picked);
+    final Set<int> keptStarts = kept.map(((int, int) s) => s.$1).toSet();
+    int totalMs = kept.fold<int>(
+      0,
+      (int sum, (int, int) span) =>
+          sum + (span.$2 - span.$1).clamp(1, 600000),
+    );
+
+    String sceneText(int startMs, int endMs) {
+      final StringBuffer buffer = StringBuffer();
+      for (final SrtCue cue in cues) {
+        if (cue.startMs >= startMs && cue.startMs < endMs) {
+          buffer
+            ..write(cue.text.trim())
+            ..write(' ');
+        }
+      }
+      return buffer.toString().trim();
+    }
+
+    bool needsSetup(String text) {
+      if (text.isEmpty) return false;
+      final String head = text.length > 28 ? text.substring(0, 28) : text;
+      return RegExp(
+        r'^(ဒါပေမယ့်|ဒါပေမဲ့|ထို့နောက်|ပြီးတော့|ပြီးနောက်|အဲဒီမှာ|အဲဒီနောက်|'
+        r'သူ|သူမ|သူတို့|ဒီအခါ|အဲဒါ|အဲဒီ|but |then |so |and |she |he |they |it )',
+        caseSensitive: false,
+      ).hasMatch(head);
+    }
+
+    for (var i = 0; i < kept.length; i++) {
+      final String text = sceneText(kept[i].$1, kept[i].$2);
+      if (!needsSetup(text)) continue;
+      final int index = scenes.indexWhere(
+        (RecapScene scene) => scene.startMs == kept[i].$1,
+      );
+      if (index <= 0) continue;
+      final RecapScene previous = scenes[index - 1];
+      if (keptStarts.contains(previous.startMs)) continue;
+      final int length = (previous.endMs - previous.startMs).clamp(1, 600000);
+      if (totalMs + length > maxMs + 15000) continue;
+      kept.add((previous.startMs, previous.endMs));
+      keptStarts.add(previous.startMs);
+      totalMs += length;
+    }
+    kept.sort(((int, int) a, (int, int) b) => a.$1.compareTo(b.$1));
+    return kept;
+  }
+
+  /// Ask the scene-selection prompt (online mode) before local rules run.
+  Future<void> _selectScenesWithAi() async {
+    if (scenes.length < 2 || cues.isEmpty) return;
+    final String? email = activation.email;
+    final String? license = activation.license;
+    if (email == null ||
+        email.isEmpty ||
+        license == null ||
+        license.isEmpty) {
+      return;
+    }
+    final (int, int) window = autoTargetSeconds;
+    final SceneSelectionResult? picked = await _sceneSelection.select(
+      email: email,
+      license: license,
+      scenes: scenesWithText(scenes: scenes, cues: cues),
+      movieMs: videoDurationMs,
+      minSeconds: window.$1,
+      maxSeconds: window.$2,
+    );
+    if (picked == null) return;
+    aiSceneStarts = picked.keep
+        .map((int index) => scenes[index].startMs)
+        .toSet();
+    _selectCues();
+    notifyListeners();
+  }
+
   Future<void> detectScenes() async {
     final String? uri = videoUri;
     if (uri == null) {
@@ -1538,6 +1731,8 @@ class RecapController extends ChangeNotifier {
         maxScenes: sceneMax,
       );
       scenes = found;
+      scenesCustomized = false;
+      aiSceneStarts = null;
       _selectCues();
       notice = '${found.length} scenes detected';
     } on Object catch (exception) {
@@ -1549,6 +1744,7 @@ class RecapController extends ChangeNotifier {
   }
 
   void toggleScene(int index) {
+    scenesCustomized = true;
     if (index < 0 || index >= scenes.length) return;
     final List<RecapScene> next = List<RecapScene>.of(scenes);
     next[index] = next[index].copyWith(selected: !next[index].selected);
@@ -1558,6 +1754,7 @@ class RecapController extends ChangeNotifier {
   }
 
   void deleteScene(int index) {
+    scenesCustomized = true;
     if (index < 0 || index >= scenes.length) return;
     final List<RecapScene> next = List<RecapScene>.of(scenes)..removeAt(index);
     scenes = next;
@@ -1566,6 +1763,7 @@ class RecapController extends ChangeNotifier {
   }
 
   void setAllScenes(bool selected) {
+    scenesCustomized = true;
     scenes = scenes
         .map((RecapScene scene) => scene.copyWith(selected: selected))
         .toList(growable: false);
@@ -1585,6 +1783,7 @@ class RecapController extends ChangeNotifier {
 
   /// Trim one scene, keeping it inside its neighbours and the video.
   void updateSceneRange(int index, int startMs, int endMs) {
+    scenesCustomized = true;
     if (index < 0 || index >= scenes.length) return;
     final int limit = videoDurationMs > 0
         ? videoDurationMs
@@ -1609,6 +1808,7 @@ class RecapController extends ChangeNotifier {
 
   /// Split one scene at [atMs] into two selectable scenes.
   void splitScene(int index, int atMs) {
+    scenesCustomized = true;
     if (index < 0 || index >= scenes.length) return;
     final RecapScene scene = scenes[index];
     final int at = atMs.clamp(scene.startMs + 300, scene.endMs - 300);
@@ -1637,6 +1837,26 @@ class RecapController extends ChangeNotifier {
           (RecapScene scene) => RecapRenderSpan(scene.startMs, scene.endMs, ''),
         )
         .toList(growable: false);
+  }
+
+  /// Writes the ASR result as an SRT and copies it to zero-recap/srt.
+  Future<void> _saveAsrSrt(String stamp) async {
+    try {
+      final String dir = await engine.filesDir();
+      final Directory out = Directory('$dir/exports');
+      await out.create(recursive: true);
+      final String name = 'zero-recap-$stamp.srt';
+      final File file = File('${out.path}/$name');
+      await file.writeAsString(encodeSubtitle(cues, SubtitleFormat.srt));
+      srtPath = file.path;
+      await engine.saveToDownloads(
+        path: file.path,
+        displayName: name,
+        mimeType: 'application/x-subrip',
+      );
+    } catch (_) {
+      // The cues are still usable even if the SRT copy fails.
+    }
   }
 
   /// Render-time ASR auto workflow: extract audio, run Nara ASR, fill the
@@ -1700,6 +1920,7 @@ class RecapController extends ChangeNotifier {
           .toList(growable: false);
       srtName = 'Nara ASR';
       _selectCues();
+      await _saveAsrSrt('asr-${DateTime.now().millisecondsSinceEpoch}');
       asrProgress = 1;
       asrStage = 'မြန်မာ စာတန်း အဆင်သင့် (${cues.length} ကြောင်း)';
       notice = 'မြန်မာ စာတန်း ${cues.length} ကြောင်း အဆင်သင့်';
@@ -1739,6 +1960,28 @@ class RecapController extends ChangeNotifier {
       busy = false;
       notifyListeners();
       if (!ready) return;
+    }
+    if (autoScene) {
+      final (int, int) window = autoTargetSeconds;
+      final double clamped = targetSeconds.clamp(
+        window.$1.toDouble(),
+        window.$2.toDouble(),
+      );
+      if (clamped != targetSeconds) {
+        targetSeconds = clamped;
+        _selectCues();
+      }
+    }
+    if (autoScene && scenes.isEmpty && !detectingScenes) {
+      await detectScenes();
+      if (scenes.isEmpty) {
+        error = 'Scene မတွေ့ပါ။ Auto Scene ကို ပိတ်ပြီး ထုတ်ပါ။';
+        notifyListeners();
+        return;
+      }
+    }
+    if (autoScene && systemMode == 'online' && aiSceneStarts == null) {
+      await _selectScenesWithAi();
     }
     final List<RecapRenderSpan> spans = _renderSpans;
     if (narrationEnabled && !studio.hasVoice && selectedCues.isNotEmpty) {
@@ -2222,6 +2465,8 @@ class RecapController extends ChangeNotifier {
       subtitleMaxLines: subtitleMaxLines,
       backgroundOpacity: backgroundOpacity,
       textColor: textColor,
+      titleColor: titleColor,
+      titleSize: titleSize,
       backgroundColor: backgroundColor,
       outlineColor: outlineColor,
       sourceWidth: videoWidth,

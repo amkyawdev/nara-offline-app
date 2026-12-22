@@ -21,6 +21,8 @@ class PreviewTextStyle {
     required this.subtitleScale,
     required this.subtitleMaxLines,
     required this.textColor,
+    this.titleColor = 0xFFFFFFFF,
+    this.titleSize = 0.045,
     required this.backgroundColor,
     required this.backgroundOpacity,
     required this.fontFamily,
@@ -43,6 +45,8 @@ class PreviewTextStyle {
   final double subtitleScale;
   final int subtitleMaxLines;
   final int textColor;
+  final int titleColor;
+  final double titleSize;
   final int backgroundColor;
   final double backgroundOpacity;
   final String fontFamily;

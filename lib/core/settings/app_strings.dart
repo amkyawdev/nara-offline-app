@@ -530,7 +530,9 @@ class L10n {
   String get copySrt => t('SRT ကူးယူ', 'Copy SRT');
   String get copySrtDone => t('SRT ကို ကူးယူပြီးပါပြီ', 'SRT copied');
   String get musicVolume => t('ဂီတ အသံအတိုးအကျယ်', 'Music volume');
-  String get textColourLabel => t('စာသား အရောင်', 'Text colour');
+  String get textColourLabel => t('စာတန်းထိုး အရောင်', 'Subtitle colour');
+  String get titleColourLabel => t('ခေါင်းစဉ် အရောင်', 'Title colour');
+  String get titleSizeLabel => t('ခေါင်းစဉ် အရွယ်', 'Title size');
   String get systemLabel => t('စနစ်', 'System');
   String get motionEditorTitle => t('Motion တည်းဖြတ်မှု', 'Motion editor');
   String get motionEditorSubtitle => t(
@@ -894,6 +896,14 @@ class L10n {
   String get speakerNoModel =>
       t('အသံ pack မရှိသေးပါ', 'No voice pack installed');
   String get autoSceneMin => t('အနည်းဆုံး အရှည်', 'Minimum length');
+  String get continuityNote => t(
+    'Story continuity protection ဖွင့်ထား — အရေးကြီး setup scene များကို မဖျက်ပါ',
+    'Story continuity protection is on — setup scenes are kept',
+  );
+  String autoSceneTarget(int movieMin, int min, int max) => t(
+    'ရုပ်ရှင် $movieMin မိနစ် → Recap target $min–$max မိနစ်',
+    'Movie $movieMin min → recap target $min–$max min',
+  );
   // Live progress monitor
   String get soundOn => t('အသံ ဖွင့်', 'Sound on');
   String get soundOff => t('အသံ ပိတ်', 'Muted');
