@@ -1632,22 +1632,28 @@ class RecapController extends ChangeNotifier {
           .map((RecapScene scene) => (scene.startMs, scene.endMs))
           .toList(growable: false);
     }
-    // Spread the picks across the whole movie so the recap is not front-loaded.
+    // Spread the picks across the whole movie and stop at the exact target:
+    // the last scene is trimmed instead of overshooting.
     final int count = (scenes.length * target / total).ceil().clamp(
       1,
       scenes.length,
     );
     final List<(int, int)> picked = <(int, int)>[];
     int pickedMs = 0;
-    for (var i = 0; i < count; i++) {
+    for (var i = 0; i < count && pickedMs < target; i++) {
       final int index = count == 1
           ? 0
           : (i * (scenes.length - 1) / (count - 1)).round();
       final RecapScene scene = scenes[index];
-      final int length = (scene.endMs - scene.startMs).clamp(1, 600000);
-      if (pickedMs + length > maxMs && pickedMs >= minMs) break;
-      picked.add((scene.startMs, scene.endMs));
-      pickedMs += length;
+      final int start = scene.startMs;
+      int end = scene.endMs;
+      final int remaining = target - pickedMs;
+      if (end - start > remaining) {
+        end = start + remaining.clamp(1000, 600000);
+      }
+      if (end - start < 1000) break;
+      picked.add((start, end));
+      pickedMs += end - start;
     }
     // Too-short movie: keep every real scene rather than leaving a gap.
     if (picked.isEmpty) {
@@ -1655,7 +1661,36 @@ class RecapController extends ChangeNotifier {
           .map((RecapScene scene) => (scene.startMs, scene.endMs))
           .toList(growable: false);
     }
-    return _protectContinuity(picked, minMs, maxMs);
+    final List<(int, int)> protectedRanges = _protectContinuity(
+      picked,
+      minMs,
+      maxMs,
+    );
+    return _fitToTarget(protectedRanges, target);
+  }
+
+  /// Trims from the end until the ranges add up to the requested target.
+  List<(int, int)> _fitToTarget(List<(int, int)> ranges, int targetMs) {
+    final List<(int, int)> out = List<(int, int)>.of(ranges);
+    int total = out.fold<int>(
+      0,
+      (int sum, (int, int) span) =>
+          sum + (span.$2 - span.$1).clamp(1, 600000),
+    );
+    while (total > targetMs + 500 && out.isNotEmpty) {
+      final (int, int) last = out.last;
+      final int length = last.$2 - last.$1;
+      final int excess = total - targetMs;
+      if (length - excess >= 1000) {
+        out[out.length - 1] = (last.$1, last.$2 - excess);
+        total -= excess;
+      } else {
+        total -= length;
+        out.removeLast();
+      }
+    }
+    out.sort(((int, int) a, (int, int) b) => a.$1.compareTo(b.$1));
+    return out;
   }
 
   /// Story Continuity Protection.
@@ -1873,6 +1908,43 @@ class RecapController extends ChangeNotifier {
   /// The exact spans the renderer will use: cue ranges when subtitles exist,
   /// otherwise the selected scene ranges (a silent scene cut).
   List<RecapRenderSpan> get _renderSpans {
+    final List<(int, int)> ranges = _activeRanges;
+    // Auto Scene / selected scenes cut whole shots. Cue-only ranges skipped the
+    // silence between lines, so a 1 minute target could render as 15 seconds.
+    if (ranges.isNotEmpty) {
+      final List<RecapRenderSpan> spans = <RecapRenderSpan>[];
+      for (final (int, int) range in ranges) {
+        final List<SrtCue> inside = cues
+            .where(
+              (SrtCue cue) =>
+                  cue.startMs < range.$2 && cue.endMs > range.$1,
+            )
+            .toList(growable: false)
+          ..sort((SrtCue a, SrtCue b) => a.startMs.compareTo(b.startMs));
+        if (inside.isEmpty) {
+          spans.add(RecapRenderSpan(range.$1, range.$2, ''));
+          continue;
+        }
+        final int firstStart = inside.first.startMs.clamp(range.$1, range.$2);
+        if (firstStart > range.$1) {
+          spans.add(RecapRenderSpan(range.$1, firstStart, ''));
+        }
+        for (var i = 0; i < inside.length; i++) {
+          final SrtCue cue = inside[i];
+          final int start = cue.startMs.clamp(range.$1, range.$2);
+          final int next = i + 1 < inside.length
+              ? inside[i + 1].startMs
+              : range.$2;
+          int end = next;
+          if (end < start + 200) end = start + 200;
+          if (end > range.$2) end = range.$2;
+          spans.add(
+            RecapRenderSpan(start, end, cue.text),
+          );
+        }
+      }
+      if (spans.isNotEmpty) return spans;
+    }
     if (selectedCues.isNotEmpty) {
       return selectedCues
           .map(
@@ -1880,14 +1952,7 @@ class RecapController extends ChangeNotifier {
           )
           .toList(growable: false);
     }
-    // No subtitles: cut using the same ranges Auto Scene chose, not the raw
-    // scene flags (which are all true after detection).
-    return _activeRanges
-        .map(
-          ((int, int) range) =>
-              RecapRenderSpan(range.$1, range.$2, ''),
-        )
-        .toList(growable: false);
+    return const <RecapRenderSpan>[];
   }
 
   /// Writes the ASR result as an SRT and copies it to zero-recap/srt.
