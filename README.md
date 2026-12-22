@@ -79,7 +79,7 @@ provides account activation and the Telegram admin bot.
 | <img src="docs/screenshots/settings.png" width="250" alt="Settings"> | <img src="docs/screenshots/about.png" width="250" alt="About"> |
 | Preferences, AI and cloud, storage | App info, version and admin contact |
 
-> Captured from version 3.0.4 (build 20044) on a 390 × 844 viewport. See
+> Captured from version 3.0.5 (build 20045) on a 390 × 844 viewport. See
 > [`docs/device-tests`](docs/device-tests) for the manual checklist.
 
 ## Install
