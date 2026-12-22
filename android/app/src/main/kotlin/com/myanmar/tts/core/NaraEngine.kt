@@ -1646,18 +1646,18 @@ class NaraEngine(private val context: Context) :
         }
 
         @Suppress("DEPRECATION")
-        val folder = File(
+        val legacyFolder = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "Myanmar TTS App"
+            folder
         )
-        if (!folder.exists() && !folder.mkdirs()) {
+        if (!legacyFolder.exists() && !legacyFolder.mkdirs()) {
             val fallback = appDownloadsFile(safeName, folder)
             source.copyTo(fallback, overwrite = true)
             return mapOf(
                 "path" to fallback.absolutePath,
                 "uri" to fallback.absolutePath,
                 "fallback" to true,
-                "reason" to "Cannot create Downloads/Myanmar TTS App",
+                "reason" to "Cannot create Downloads/$folder",
             )
         }
         val target = File(legacyFolder, safeName)
