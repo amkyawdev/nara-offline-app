@@ -12,6 +12,7 @@ import 'package:nara_tts/features/recap/providers/recap_controller.dart';
 import 'package:nara_tts/features/settings/settings_page.dart';
 import 'package:nara_tts/features/tts/pages/tts_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// The signed-in shell: Studio, Recap, Settings and About.
 class MainShell extends StatefulWidget {
@@ -120,23 +121,23 @@ class _MainShellState extends State<MainShell> {
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               destinations: <NavigationDestination>[
                 NavigationDestination(
-                  icon: Icon(Icons.graphic_eq_rounded, color: p.muted),
-                  selectedIcon: Icon(Icons.graphic_eq_rounded, color: p.teal),
+                  icon: PixelSvgIcon('wave', color: p.muted),
+                  selectedIcon: PixelSvgIcon('wave', color: p.teal),
                   label: l10n.generator,
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.movie_filter_outlined, color: p.muted),
-                  selectedIcon: Icon(Icons.movie_filter_rounded, color: p.teal),
+                  icon: PixelSvgIcon('film', color: p.muted),
+                  selectedIcon: PixelSvgIcon('film', color: p.teal),
                   label: l10n.recap,
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.settings_outlined, color: p.muted),
-                  selectedIcon: Icon(Icons.settings_rounded, color: p.teal),
+                  icon: PixelSvgIcon('gear', color: p.muted),
+                  selectedIcon: PixelSvgIcon('gear', color: p.teal),
                   label: l10n.settings,
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.info_outline_rounded, color: p.muted),
-                  selectedIcon: Icon(Icons.info_rounded, color: p.teal),
+                  icon: PixelSvgIcon('info', color: p.muted),
+                  selectedIcon: PixelSvgIcon('info', color: p.teal),
                   label: l10n.about,
                 ),
               ],

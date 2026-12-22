@@ -8,6 +8,7 @@ import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// In-app video player for the source clip, a prompt demo or a rendered recap.
 ///
@@ -198,7 +199,7 @@ class _VideoPreviewPageState extends State<VideoPreviewPage> {
                           backgroundColor: Colors.black54,
                           foregroundColor: Colors.white,
                         ),
-                        icon: const Icon(Icons.close_rounded, size: 22),
+                        icon: const PixelIcon(Icons.close_rounded, size: 22),
                       ),
                     ),
                   ),
@@ -249,7 +250,7 @@ class _VideoPreviewPageState extends State<VideoPreviewPage> {
                                   height: 48,
                                   child: IconButton(
                                     onPressed: _togglePlay,
-                                    icon: Icon(
+                                    icon: PixelIcon(
                                       controller.value.isPlaying
                                           ? Icons.pause_rounded
                                           : Icons.play_arrow_rounded,
@@ -317,7 +318,7 @@ class _VideoPreviewPageState extends State<VideoPreviewPage> {
                                       controller.play();
                                       _restartHide();
                                     },
-                                    icon: const Icon(
+                                    icon: const PixelIcon(
                                       Icons.replay_rounded,
                                       color: Colors.white,
                                     ),

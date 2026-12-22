@@ -586,22 +586,11 @@ class NaraEngine {
 
   Future<void> cancelRecap() => _channel.invokeMethod<void>('cancelRecap');
 
+  /// Whether the Nara ASR (offline Burmese speech-to-text) model is installed.
   Future<AsrStatus> asrStatus() async {
     final Map<Object?, Object?>? raw =
         await _channel.invokeMethod<Map<Object?, Object?>>('asrStatus');
     return AsrStatus.fromMap(raw ?? const <Object?, Object?>{});
-  }
-
-  Future<AsrStatus> whisperStatus() async {
-    final Map<Object?, Object?>? raw =
-        await _channel.invokeMethod<Map<Object?, Object?>>('whisperStatus');
-    return AsrStatus(ready: raw?['ready'] == true);
-  }
-
-  Future<AsrStatus> downloadWhisperModels() async {
-    final Map<Object?, Object?>? raw =
-        await _channel.invokeMethod<Map<Object?, Object?>>('downloadWhisperModels');
-    return AsrStatus(ready: raw?['ready'] == true);
   }
 
   Future<AsrStatus> translateStatus() async {

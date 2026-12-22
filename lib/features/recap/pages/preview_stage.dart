@@ -12,6 +12,7 @@ import 'package:nara_tts/features/image_editor/controllers/image_editor_controll
 import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
 import 'package:nara_tts/features/image_editor/widgets/overlay_canvas.dart';
 import 'package:nara_tts/features/recap/models/recap_catalog.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 import 'preview_gestures.dart';
 
@@ -93,7 +94,7 @@ class PreviewStage extends StatelessWidget {
                       const SizedBox(height: 6),
                       TextButton.icon(
                         onPressed: onOpenFull,
-                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                        icon: const PixelIcon(Icons.open_in_new_rounded, size: 16),
                         label: Text(l.watchVideo),
                         style: TextButton.styleFrom(
                           foregroundColor: Colors.white,

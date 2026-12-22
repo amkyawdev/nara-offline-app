@@ -14,6 +14,7 @@ import 'package:nara_tts/features/docs/docs_page.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/features/update/update_page.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -358,13 +359,13 @@ class _SettingsPageState extends State<SettingsPage> {
                           onPressed: _storageGranted == true
                               ? null
                               : _requestStorage,
-                          icon: const Icon(Icons.lock_open_rounded, size: 18),
+                          icon: const PixelIcon(Icons.lock_open_rounded, size: 18),
                           label: Text(l.grant),
                         ),
                         const SizedBox(width: 8),
                         TextButton.icon(
                           onPressed: () => _bridge.openAppSettings(),
-                          icon: const Icon(Icons.settings_outlined, size: 17),
+                          icon: const PixelIcon(Icons.settings_outlined, size: 17),
                           label: Text(l.openSystemSettings),
                         ),
                       ],
@@ -379,7 +380,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: l.cloudAiTitle,
                   children: <Widget>[
                     Text(
-                      'Whisper နှင့် ဘာသာပြန် (AI) ကို '
+                      'Cloud ASR နှင့် ဘာသာပြန် (AI) ကို '
                       'Cloudflare worker ကနေ ခေါ်ပါတယ်။ Key များကို server မှာ '
                       'သိမ်းထားလို့ ဒီ device မှာ ထည့်ရန် မလိုပါ။',
                       style: TextStyle(
@@ -406,7 +407,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         suffixIcon: IconButton(
                           onPressed: () =>
                               setState(() => _obscureGemini = !_obscureGemini),
-                          icon: Icon(
+                          icon: PixelIcon(
                             _obscureGemini
                                 ? Icons.visibility_off_outlined
                                 : Icons.visibility_outlined,
@@ -419,7 +420,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: <Widget>[
                         FilledButton.tonalIcon(
                           onPressed: _saveGeminiKey,
-                          icon: const Icon(Icons.save_outlined, size: 18),
+                          icon: const PixelIcon(Icons.save_outlined, size: 18),
                           label: Text(l.saveKey),
                         ),
                         const SizedBox(width: 8),
@@ -468,7 +469,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: _openVoices,
-                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        icon: const PixelIcon(Icons.tune_rounded, size: 18),
                         label: Text(l.manageVoices),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.teal,
@@ -507,7 +508,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: widget.activation.connectAdmin,
-                        icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                        icon: const PixelIcon(Icons.chat_bubble_outline, size: 17),
                         label: Text(l.contactAdminForMore),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.teal,
@@ -548,7 +549,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 UpdatePage(activation: widget.activation),
                           ),
                         ),
-                        icon: const Icon(Icons.system_update_rounded, size: 18),
+                        icon: const PixelIcon(Icons.system_update_rounded, size: 18),
                         label: Text(l.updateCheck),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.teal,
@@ -601,7 +602,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 PaymentPage(activation: widget.activation),
                           ),
                         ),
-                        icon: const Icon(Icons.payment_rounded, size: 18),
+                        icon: const PixelIcon(Icons.payment_rounded, size: 18),
                         label: Text(l.paymentPage),
                       ),
                     ),
@@ -610,7 +611,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: () => _bridge.openUrl(adminUrl),
-                        icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                        icon: const PixelIcon(Icons.chat_bubble_outline, size: 17),
                         label: Text(l.connectAdmin),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.teal,
@@ -676,7 +677,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: _signOut,
-                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        icon: const PixelIcon(Icons.logout_rounded, size: 18),
                         label: Text(l.signOut),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.gold,
@@ -707,7 +708,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: _openDocs,
-                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        icon: const PixelIcon(Icons.menu_book_outlined, size: 18),
                         label: Text(l.docsShort),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: p.teal,
@@ -726,7 +727,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: double.infinity,
                       child: FilledButton.icon(
                         onPressed: () => _bridge.openUrl(adminUrl),
-                        icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                        icon: const PixelIcon(Icons.chat_bubble_outline, size: 18),
                         label: Text(l.connectAdmin),
                         style: FilledButton.styleFrom(
                           backgroundColor: p.teal,

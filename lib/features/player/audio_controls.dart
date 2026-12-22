@@ -5,6 +5,7 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/platform/nara_method_channel.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Transport controls for a rendered WAV/MP3 file.
 class AudioControls extends StatelessWidget {
@@ -83,7 +84,7 @@ class AudioControls extends StatelessWidget {
           children: <Widget>[
             IconButton(
               onPressed: duration == 0 || busy ? null : onRestart,
-              icon: const Icon(Icons.replay),
+              icon: const PixelIcon(Icons.replay),
               tooltip: l.replay,
             ),
             const SizedBox(width: 12),
@@ -120,7 +121,7 @@ class AudioControls extends StatelessWidget {
             const SizedBox(width: 12),
             IconButton(
               onPressed: duration == 0 || busy ? null : onShare,
-              icon: const Icon(Icons.ios_share),
+              icon: const PixelIcon(Icons.ios_share),
               tooltip: l.share,
             ),
           ],

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/app_strings.dart';
 import 'palette.dart';
+import 'pixel_ui.dart';
 import 'theme.dart';
 
 /// Large gradient banner used at the top of every main page.
@@ -292,9 +293,10 @@ class NaraPill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected ? accent.withValues(alpha: 0.18) : p.cream,
-          borderRadius: BorderRadius.circular(30),
+          borderRadius: BorderRadius.circular(kPixelRadius),
           border: Border.all(
-            color: selected ? accent : p.ink.withValues(alpha: 0.10),
+            color: selected ? accent : p.ink.withValues(alpha: 0.55),
+            width: 1.6,
           ),
         ),
         child: Text(
@@ -401,7 +403,7 @@ class NaraPageHeader extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            icon: Icon(Icons.arrow_back_rounded, size: 20, color: p.ink),
+            icon: PixelIcon(Icons.arrow_back_rounded, size: 20, color: p.ink),
           ),
         if (svg != null) ...<Widget>[
           NaraSvgBadge(svg: svg!, size: 36),
@@ -694,7 +696,7 @@ class NaraSheetHeader extends StatelessWidget {
               IconButton(
                 onPressed: onClose ?? () => Navigator.of(context).pop(),
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close_rounded, size: 20),
+                icon: const PixelIcon(Icons.close_rounded, size: 20),
               ),
             ],
           ),

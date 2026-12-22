@@ -11,6 +11,7 @@ import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/auth/services/activation_api.dart';
 import 'package:nara_tts/features/update/version_check.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Blocks the whole app while the admin has published a new version.
 class AppUpdateGate extends StatefulWidget {
@@ -185,7 +186,7 @@ class _UpdateScreen extends StatelessWidget {
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: () => activation.openLink(update.url),
-                      icon: const Icon(Icons.download_rounded, size: 18),
+                      icon: const PixelIcon(Icons.download_rounded, size: 18),
                       label: const Text('Update လုပ်မည်'),
                     ),
                   ),

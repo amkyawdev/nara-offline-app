@@ -16,6 +16,7 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/image_editor/controllers/image_editor_controller.dart';
 import 'package:nara_tts/features/image_editor/models/overlay_item.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 class OverlayToolsPanel extends StatefulWidget {
   const OverlayToolsPanel({
@@ -102,27 +103,27 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                       IconButton(
                         tooltip: 'Undo',
                         onPressed: controller.canUndo ? controller.undo : null,
-                        icon: const Icon(Icons.undo_rounded, size: 18),
+                        icon: const PixelIcon(Icons.undo_rounded, size: 18),
                       ),
                       IconButton(
                         tooltip: 'Redo',
                         onPressed: controller.canRedo ? controller.redo : null,
-                        icon: const Icon(Icons.redo_rounded, size: 18),
+                        icon: const PixelIcon(Icons.redo_rounded, size: 18),
                       ),
                       IconButton(
                         tooltip: 'Library',
                         onPressed: () => _openLibrary(context, p),
-                        icon: const Icon(Icons.photo_library_outlined, size: 18),
+                        icon: const PixelIcon(Icons.photo_library_outlined, size: 18),
                       ),
                       IconButton(
                         tooltip: 'Layers',
                         onPressed: () => _openLayers(context, p, null),
-                        icon: const Icon(Icons.layers_outlined, size: 18),
+                        icon: const PixelIcon(Icons.layers_outlined, size: 18),
                       ),
                       IconButton(
                         tooltip: 'Safe area',
                         onPressed: controller.toggleSafeArea,
-                        icon: Icon(
+                        icon: PixelIcon(
                           controller.safeArea
                               ? Icons.grid_on_rounded
                               : Icons.grid_off_rounded,
@@ -238,7 +239,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         textStyle: const TextStyle(fontSize: 10.5),
       ),
-      icon: Icon(icon, size: 14),
+      icon: PixelIcon(icon, size: 14),
       label: Text(label),
     );
   }
@@ -317,7 +318,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                   minimumSize: const Size.fromHeight(32),
                   textStyle: const TextStyle(fontSize: 11),
                 ),
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 15),
+                icon: const PixelIcon(Icons.add_photo_alternate_outlined, size: 15),
                 label: Text(logo ? 'Logo တင်မည်' : 'Template တင်မည်'),
               ),
             ),
@@ -359,7 +360,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               IconButton(
                 onPressed: controller.toggleLock,
                 tooltip: item.locked ? 'Unlock' : 'Lock',
-                icon: Icon(
+                icon: PixelIcon(
                   item.locked ? Icons.lock_rounded : Icons.lock_open_rounded,
                   size: 17,
                   color: item.locked ? p.gold : p.muted,
@@ -368,22 +369,22 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               IconButton(
                 onPressed: controller.duplicateSelected,
                 tooltip: 'Duplicate',
-                icon: const Icon(Icons.copy_rounded, size: 17),
+                icon: const PixelIcon(Icons.copy_rounded, size: 17),
               ),
               IconButton(
                 onPressed: controller.bringForward,
                 tooltip: 'Bring forward',
-                icon: const Icon(Icons.flip_to_front_rounded, size: 17),
+                icon: const PixelIcon(Icons.flip_to_front_rounded, size: 17),
               ),
               IconButton(
                 onPressed: controller.sendBackward,
                 tooltip: 'Send backward',
-                icon: const Icon(Icons.flip_to_back_rounded, size: 17),
+                icon: const PixelIcon(Icons.flip_to_back_rounded, size: 17),
               ),
               IconButton(
                 onPressed: controller.snapSelected,
                 tooltip: 'Snap to centre',
-                icon: const Icon(Icons.center_focus_strong_rounded, size: 17),
+                icon: const PixelIcon(Icons.center_focus_strong_rounded, size: 17),
               ),
             ],
           ),
@@ -398,7 +399,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                     minimumSize: const Size.fromHeight(30),
                     textStyle: const TextStyle(fontSize: 10.5),
                   ),
-                  icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                  icon: const PixelIcon(Icons.swap_horiz_rounded, size: 15),
                   label: const Text('Update image'),
                 ),
               ),
@@ -412,7 +413,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                     minimumSize: const Size.fromHeight(32),
                     textStyle: const TextStyle(fontSize: 11),
                   ),
-                  icon: const Icon(Icons.tune_rounded, size: 15),
+                  icon: const PixelIcon(Icons.tune_rounded, size: 15),
                   label: const Text('Image Editor'),
                 ),
               ),
@@ -424,7 +425,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                     minimumSize: const Size.fromHeight(32),
                     textStyle: const TextStyle(fontSize: 11),
                   ),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                  icon: const PixelIcon(Icons.delete_outline_rounded, size: 15),
                   label: const Text('Delete'),
                 ),
               ),
@@ -519,7 +520,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                       TextButton.icon(
                         onPressed: () =>
                             controller.importImages(kind: OverlayKind.image),
-                        icon: const Icon(
+                        icon: const PixelIcon(
                           Icons.add_photo_alternate_outlined,
                           size: 16,
                         ),
@@ -680,7 +681,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                       style: const TextStyle(fontSize: 9.5),
                     ),
                     trailing: IconButton(
-                      icon: Icon(
+                      icon: PixelIcon(
                         items[i].locked
                             ? Icons.lock_rounded
                             : Icons.lock_open_rounded,
@@ -944,7 +945,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
             onPressed: () => controller.updateSelected(
               (OverlayItem current) => current.copyWith(x: 0.5, y: 0.5),
             ),
-            icon: const Icon(Icons.center_focus_strong_rounded, size: 14),
+            icon: const PixelIcon(Icons.center_focus_strong_rounded, size: 14),
             label: const Text('Center', style: TextStyle(fontSize: 10)),
           ),
           OutlinedButton.icon(
@@ -959,7 +960,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                 opacity: 1,
               ),
             ),
-            icon: const Icon(Icons.restart_alt_rounded, size: 14),
+            icon: const PixelIcon(Icons.restart_alt_rounded, size: 14),
             label: const Text('Reset frame', style: TextStyle(fontSize: 10)),
           ),
         ],
@@ -1038,28 +1039,28 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
               (OverlayItem current) =>
                   current.copyWith(rotation: (current.rotation + 90) % 360),
             ),
-            icon: const Icon(Icons.rotate_90_degrees_cw_rounded, size: 15),
+            icon: const PixelIcon(Icons.rotate_90_degrees_cw_rounded, size: 15),
             label: const Text('Rotate', style: TextStyle(fontSize: 10)),
           ),
           OutlinedButton.icon(
             onPressed: () => controller.updateSelected(
               (OverlayItem current) => current.copyWith(flipH: !current.flipH),
             ),
-            icon: const Icon(Icons.flip_rounded, size: 15),
+            icon: const PixelIcon(Icons.flip_rounded, size: 15),
             label: const Text('Flip H', style: TextStyle(fontSize: 10)),
           ),
           OutlinedButton.icon(
             onPressed: () => controller.updateSelected(
               (OverlayItem current) => current.copyWith(flipV: !current.flipV),
             ),
-            icon: const Icon(Icons.flip_camera_android_rounded, size: 15),
+            icon: const PixelIcon(Icons.flip_camera_android_rounded, size: 15),
             label: const Text('Flip V', style: TextStyle(fontSize: 10)),
           ),
           OutlinedButton.icon(
             onPressed: () => controller.updateSelected(
               (OverlayItem current) => current.copyWith(zoom: 1, rotation: 0),
             ),
-            icon: const Icon(Icons.restart_alt_rounded, size: 15),
+            icon: const PixelIcon(Icons.restart_alt_rounded, size: 15),
             label: const Text('Reset', style: TextStyle(fontSize: 10)),
           ),
           if (item.kind != OverlayKind.logo)
@@ -1074,7 +1075,7 @@ class OverlayToolsPanelState extends State<OverlayToolsPanel> {
                   rotation: 0,
                 ),
               ),
-              icon: const Icon(Icons.fit_screen_rounded, size: 15),
+              icon: const PixelIcon(Icons.fit_screen_rounded, size: 15),
               label: const Text('Fit movie', style: TextStyle(fontSize: 10)),
             ),
         ],

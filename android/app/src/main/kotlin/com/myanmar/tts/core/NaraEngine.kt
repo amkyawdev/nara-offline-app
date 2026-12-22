@@ -22,7 +22,6 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.myanmar.tts.audio.AudioConverter
 import com.myanmar.tts.audio.AudioPlayer
-import com.myanmar.tts.zero_recap.asr.WhisperTinyEngine
 import com.myanmar.tts.zero_recap.translation.TranslationManager
 import com.myanmar.tts.zero_recap.worker.SequentialMovieWorker
 import io.flutter.plugin.common.EventChannel
@@ -99,41 +98,6 @@ class NaraEngine(private val context: Context) :
         ),
     )
     private val movieWorker = SequentialMovieWorker(context)
-    private val whisperModelStore = CloneModelStore(
-        File(context.filesDir, "whisper_models"),
-        "Xenova/whisper-tiny",
-        listOf(
-            CloneModelStore.FileSpec(
-                "encoder_model_quantized.onnx",
-                10_124_910L,
-                "fd9d995b9dcb0520f0dbf6cf68651af639fc385f594d9d876e69ca2802dc438e",
-            ),
-            CloneModelStore.FileSpec(
-                "decoder_model_quantized.onnx",
-                30_460_101L,
-                "d1ac41063dd0a01d278dca49214ff8ce1b930cc9e34e2881c56a79a428650534",
-            ),
-            CloneModelStore.FileSpec(
-                "decoder_with_past_model_quantized.onnx",
-                29_229_119L,
-                "26d8d7fa7829644b22762c965351893c3fb992501ed1776d54f126530eafabf8",
-            ),
-            CloneModelStore.FileSpec(
-                "tokenizer.json",
-                2_480_466L,
-                "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
-            ),
-            CloneModelStore.FileSpec(
-                "mel80.bin",
-                64_320L,
-                "4f2701b1d287d74a0dc9871026e9519d98cb76426615f2539b0d151a0ae4ec2e",
-            ),
-        ),
-        baseUrls = listOf(
-            "https://github.com/amkyawdev/nara-offline-app/releases/download/whisper-tiny-models-v1",
-        ),
-    )
-    @Volatile private var whisperEngine: WhisperTinyEngine? = null
     private val translateModelStore = CloneModelStore(
         File(context.filesDir, "translate_models"),
         "freococo/MyanmarTranslator-210M-Pro",
@@ -499,56 +463,22 @@ class NaraEngine(private val context: Context) :
                 }
                 mapOf("ready" to asrModelStore.isReady())
             }
-            "whisperStatus" -> result.success(
-                mapOf("ready" to whisperModelStore.isReady()),
-            )
-            "downloadWhisperModels" -> async(result) {
-                whisperModelStore.ensure { file, done, total ->
-                    emit(
-                        mapOf(
-                            "type" to "asrDownload",
-                            "file" to file,
-                            "done" to done,
-                            "total" to total,
-                        ),
-                    )
-                }
-                mapOf("ready" to whisperModelStore.isReady())
-            }
             "transcribeVideo" -> {
                 val uri = call.argument<String>("videoUri")
                 if (uri == null) {
                     result.error("nara_error", "Missing videoUri", null)
                     return
                 }
-                val engineName = call.argument<String>("engine") ?: "ondevice"
+                // One on-device engine only: Nara ASR.
                 async(result) {
-                    if (engineName == "whisper") {
-                        runCatching { movieWorker.close() }
-                        val engine = whisperEngine ?: WhisperTinyEngine(context).also {
-                            whisperEngine = it
-                        }
-                        engine.transcribe(uri, whisperModelStore.dir.absolutePath) { percent, stage ->
-                            emit(
-                                mapOf(
-                                    "type" to "asrProgress",
-                                    "index" to percent,
-                                    "message" to stage,
-                                ),
-                            )
-                        }
-                    } else {
-                        runCatching { whisperEngine?.close() }
-                        whisperEngine = null
-                        movieWorker.transcribe(uri, asrModelStore.dir.absolutePath) { percent, stage ->
-                            emit(
-                                mapOf(
-                                    "type" to "asrProgress",
-                                    "index" to percent,
-                                    "message" to stage,
-                                ),
-                            )
-                        }
+                    movieWorker.transcribe(uri, asrModelStore.dir.absolutePath) { percent, stage ->
+                        emit(
+                            mapOf(
+                                "type" to "asrProgress",
+                                "index" to percent,
+                                "message" to stage,
+                            ),
+                        )
                     }
                 }
             }
@@ -1775,8 +1705,6 @@ class NaraEngine(private val context: Context) :
         runCatching { encoder?.close() }
         runCatching { decoder?.close() }
         runCatching { movieWorker.close() }
-        runCatching { whisperEngine?.close() }
-        whisperEngine = null
         main.removeCallbacks(translateIdle)
         runCatching { translationManager?.close() }
         translationManager = null

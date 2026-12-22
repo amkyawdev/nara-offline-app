@@ -1,7 +1,7 @@
 /// Calls the Nara worker's ASR endpoint.
 ///
 /// The app never talks to Groq directly: the Cloudflare worker holds the Groq
-/// key and calls Whisper on the app's behalf.
+/// key and runs cloud speech-to-text on the app's behalf.
 library;
 
 import 'dart:async';

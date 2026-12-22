@@ -7,6 +7,7 @@ import 'package:nara_tts/app/palette.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Formats a playback position as `m:ss`.
 String formatPreviewTime(Duration value) {
@@ -91,21 +92,27 @@ class PreviewHeader extends StatelessWidget {
         Icon(Icons.live_tv_rounded, size: 18, color: p.gold),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            title ?? l.liveEditing,
-            style: TextStyle(
-              fontFamily: l.isMyanmar ? kMyanmarFont : null,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        Flexible(
-          child: Text(
-            l.previewAutoFit,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, color: p.muted),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                title ?? l.liveEditing,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: l.isMyanmar ? kMyanmarFont : null,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                l.previewAutoFit,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: p.muted),
+              ),
+            ],
           ),
         ),
         IconButton(
@@ -114,14 +121,21 @@ class PreviewHeader extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints.tightFor(width: 30, height: 30),
           visualDensity: VisualDensity.compact,
-          icon: Icon(
+          icon: PixelIcon(
             isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
             size: 20,
             color: p.teal,
           ),
         ),
         if (onMotionTouchChanged != null) ...<Widget>[
-          Text(l.liveViewTouch, style: TextStyle(fontSize: 11, color: p.muted)),
+          Flexible(
+            child: Text(
+              l.liveViewTouch,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: p.muted),
+            ),
+          ),
           Switch(
             value: motionTouch ?? false,
             onChanged: onMotionTouchChanged,
@@ -136,7 +150,7 @@ class PreviewHeader extends StatelessWidget {
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 32, height: 32),
             visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.tune_rounded, size: 18, color: p.teal),
+            icon: PixelIcon(Icons.tune_rounded, size: 18, color: p.teal),
           ),
         ],
       ],
@@ -322,7 +336,7 @@ class PreviewControls extends StatelessWidget {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 30, height: 30),
       visualDensity: VisualDensity.compact,
-      icon: Icon(icon, size: 18, color: Colors.white),
+      icon: PixelIcon(icon, size: 18, color: Colors.white),
     );
   }
 }

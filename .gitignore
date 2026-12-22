@@ -74,3 +74,9 @@ node_modules/
 *.mp3
 *.wav
 
+
+# OpenHands agent memory (local only)
+.openhands/
+
+# Golden test failure artefacts
+test/**/failures/

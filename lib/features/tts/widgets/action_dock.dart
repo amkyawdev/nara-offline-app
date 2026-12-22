@@ -5,6 +5,7 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Fixed action bar for the Studio page: one status line, the primary
 /// play/generate action and the export shortcut.
@@ -91,7 +92,7 @@ class ActionDock extends StatelessWidget {
                               child: IconButton(
                                 onPressed: controller.stop,
                                 tooltip: l.stop,
-                                icon: const Icon(Icons.stop_rounded, size: 22),
+                                icon: const PixelIcon(Icons.stop_rounded, size: 22),
                               ),
                             ),
                           const SizedBox(width: 8),
@@ -106,7 +107,7 @@ class ActionDock extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              icon: Icon(
+                              icon: PixelIcon(
                                 speaking
                                     ? Icons.graphic_eq_rounded
                                     : Icons.play_arrow_rounded,
@@ -131,7 +132,7 @@ class ActionDock extends StatelessWidget {
                                   ? null
                                   : onExport,
                               tooltip: l.exportBoth,
-                              icon: const Icon(
+                              icon: const PixelIcon(
                                 Icons.download_rounded,
                                 size: 22,
                               ),

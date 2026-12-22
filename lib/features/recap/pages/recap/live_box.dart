@@ -30,6 +30,7 @@ class LivePreviewBinding {
     String? headerTitle,
     bool headerTouch = true,
     bool showHeaderTools = true,
+    double heightFraction = 0.42,
   }) {
     final RecapController c = controller;
     final List<SrtCue> cues = c.cues;
@@ -108,6 +109,7 @@ class LivePreviewBinding {
           overlayKey.currentState?.openLayers(item),
       headerTitle: headerTitle,
       showHeaderTools: showHeaderTools,
+      heightFraction: heightFraction,
       onMotionTouchChanged: headerTouch
           ? (c.busy ? null : c.setMotionTouchMode)
           : null,
@@ -184,6 +186,7 @@ extension _LiveBoxSection on _RecapPageState {
     overlayEditMode: _tool == 'recap',
     headerTitle: 'Live Box Player',
     headerTouch: true,
+    heightFraction: 0.34,
   );
 
   Widget _liveCard(NaraPalette p, L10n l, {bool showActions = true}) {

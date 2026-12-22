@@ -8,6 +8,7 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/platform/platform_bridge.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -181,7 +182,7 @@ class AboutPage extends StatelessWidget {
                       child: FilledButton.icon(
                         onPressed: () =>
                             const PlatformBridge().openUrl(adminUrl),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        icon: const PixelIcon(Icons.open_in_new_rounded, size: 18),
                         label: Text(l.contactOnTikTok),
                         style: FilledButton.styleFrom(
                           backgroundColor: p.gold,

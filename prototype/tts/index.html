@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TTS Studio — layout demo</title>
+<style>
+@font-face{font-family:'NotoMyanmar';src:url('../onboarding/fonts/NotoSansMyanmar.ttf') format('truetype');font-display:swap}
+:root{
+  --cream:#F6F2FF; --card:#FFFFFF; --ink:#1B1230; --muted:#6B647F;
+  --teal:#5B21B6; --teal-deep:#2E1065; --gold:#7C3AED; --soft:#EDE9FE;
+  --on-teal:#FFFFFF; --line:rgba(27,18,48,.08); --shadow:0 5px 18px rgba(27,18,48,.07);
+}
+[data-theme="dark"]{
+  --cream:#0E0A1A; --card:#1A1230; --ink:#EDE9FE; --muted:#A99FC4;
+  --teal:#A78BFA; --teal-deep:#12081F; --gold:#C4B5FD; --soft:#2B1B4A;
+  --on-teal:#FFFFFF; --line:rgba(237,233,254,.09); --shadow:0 6px 20px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;font-family:'NotoMyanmar',system-ui,-apple-system,'Segoe UI',sans-serif;
+  background:radial-gradient(1200px 800px at 50% -10%,#2b2340 0%,#151021 55%,#0b0813 100%);
+  color:#EDE9FE;display:flex;flex-direction:column;align-items:center;gap:18px;padding:28px 16px 40px;
+}
+.demo-head{text-align:center;max-width:620px}
+.demo-head h1{margin:0 0 6px;font-size:19px}
+.demo-head p{margin:0;font-size:13px;line-height:1.6;color:#B9AFD0}
+.theme-row{display:flex;gap:8px;align-items:center;font-size:12px;color:#B9AFD0}
+.theme-row button{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#EDE9FE;border-radius:999px;padding:7px 14px;font:inherit;font-size:12px;cursor:pointer}
+.theme-row button[aria-pressed="true"]{background:#7C3AED;border-color:#7C3AED;color:#fff}
+.phone{
+  position:relative;width:390px;height:844px;flex:0 0 auto;border-radius:46px;
+  border:10px solid #0b0912;background:var(--cream);overflow:hidden;display:flex;flex-direction:column;
+  box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06) inset;
+  color:var(--ink);transition:background .2s,color .2s;
+}
+.notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:118px;height:26px;border-radius:16px;background:#0b0912;z-index:20}
+.statusbar{height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:12.5px;font-weight:700;flex:0 0 auto}
+.body{flex:1;min-height:0;overflow-y:auto;padding:4px 10px 10px;scrollbar-width:thin}
+.body::-webkit-scrollbar{width:4px}
+.body::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:12px;margin-bottom:8px}
+.hero{
+  border-radius:28px;padding:16px;margin:2px 0 10px;color:var(--on-teal);
+  background:linear-gradient(135deg,var(--teal-deep),var(--teal),var(--gold));
+  box-shadow:0 14px 30px rgba(46,16,101,.30);position:relative;overflow:hidden;
+}
+.hero:after{content:"";position:absolute;width:160px;height:160px;right:-50px;top:-60px;border-radius:50%;background:rgba(255,255,255,.10)}
+.hero:before{content:"";position:absolute;width:140px;height:140px;left:-40px;bottom:-70px;border-radius:50%;background:rgba(196,181,253,.22)}
+.hero-top{display:flex;align-items:center;gap:10px;position:relative;z-index:2}
+.mark{width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);display:grid;place-items:center;flex:0 0 auto;color:var(--on-teal);cursor:pointer}
+.hero-top .spacer{flex:1}
+.hero h2{margin:14px 0 3px;font-size:23px;font-weight:800;position:relative;z-index:2}
+.hero p{margin:0;font-size:11.5px;color:rgba(255,255,255,.76);position:relative;z-index:2}
+.voice-strip{display:flex;gap:8px;overflow-x:auto;margin-top:13px;position:relative;z-index:2}
+.voice-tile{
+  flex:0 0 auto;min-width:150px;display:flex;align-items:center;gap:8px;padding:8px 10px;
+  border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);
+  color:var(--on-teal);font:inherit;cursor:pointer;
+}
+.voice-tile[aria-pressed="true"]{border-color:#C4B5FD;background:rgba(255,255,255,.16)}
+.voice-tile .vt{text-align:left;line-height:1.25}
+.voice-tile .vt b{display:block;font-size:12px}
+.voice-tile .vt small{font-size:9.5px;color:rgba(255,255,255,.7)}
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:var(--soft);color:var(--teal);font-size:11px;font-weight:700;padding:5px 11px}
+.editor-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+textarea{
+  width:100%;min-height:150px;resize:none;border:1px solid var(--line);border-radius:12px;
+  background:var(--cream);color:var(--ink);font:inherit;font-size:14px;line-height:1.9;padding:10px;
+}
+.editor-foot{display:flex;align-items:center;justify-content:space-between;margin-top:8px;gap:8px}
+.counters{font-size:10.5px;color:var(--muted);display:flex;gap:10px}
+.btn{
+  font:inherit;font-size:12px;font-weight:800;height:38px;padding:0 13px;border-radius:12px;
+  border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:2px 2px 0 var(--ink);
+  transition:transform .06s steps(2),box-shadow .06s steps(2);
+}
+.btn:active{transform:translate(2px,2px);box-shadow:none}
+.btn.primary{background:var(--teal);color:var(--on-teal);border-color:var(--ink)}
+.btn.ghost{border-color:transparent;box-shadow:none;background:transparent;color:var(--teal)}
+.row{display:flex;align-items:center;gap:8px}
+.row+.row{margin-top:8px}
+.grow{flex:1;min-width:0}
+.card h3{margin:0 0 8px;font-size:12.5px;font-weight:800}
+.muted{color:var(--muted);font-size:11.5px}
+.voice-row{display:flex;align-items:center;gap:10px}
+.avatar{width:40px;height:40px;border-radius:10px;background:var(--soft);display:grid;place-items:center;color:var(--teal);flex:0 0 auto}
+.segmented{display:flex;gap:4px;background:var(--cream);border:1px solid var(--line);border-radius:999px;padding:3px}
+.segmented button{
+  flex:1;height:32px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:11.5px;
+  font-weight:800;border-radius:10px;cursor:pointer;
+}
+.segmented button[aria-pressed="true"]{background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.meter{height:7px;border-radius:999px;background:var(--soft);overflow:hidden;margin-top:7px}
+.meter i{display:block;height:100%;width:50%;background:var(--teal);border-radius:999px}
+.history-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11.5px}
+.history-row:last-child{border-bottom:0}
+.history-row .when{color:var(--muted);font-size:10px;white-space:nowrap}
+.action-dock{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);flex:0 0 auto}
+.action-dock .main{flex:1;height:46px;font-size:14px}
+.dock{display:flex;align-items:center;justify-content:space-evenly;padding:6px 8px 8px;background:var(--card);border-top:1px solid var(--line);flex:0 0 auto}
+.dock button{
+  border:2px solid transparent;background:transparent;color:var(--muted);min-width:56px;height:46px;
+  border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font:inherit;font-size:9.5px;font-weight:700;cursor:pointer;padding:0 6px;
+  transition:transform .06s steps(2),box-shadow .06s steps(2);
+}
+.dock button[aria-pressed="true"]{color:var(--teal);background:var(--soft);border-color:var(--teal);box-shadow:2px 2px 0 var(--teal)}
+.px{display:block;image-rendering:pixelated}
+.toast{
+  position:absolute;left:14px;right:14px;bottom:132px;z-index:30;background:color-mix(in srgb,var(--ink) 92%,transparent);
+  color:var(--cream);border-radius:12px;padding:10px 12px;font-size:12px;opacity:0;
+  transform:translateY(8px);transition:.2s;pointer-events:none;
+}
+.toast.show{opacity:1;transform:none}
+@media (max-width:460px){
+  body{padding:14px 8px 24px}
+  .phone{width:100%;max-width:390px;height:min(844px,calc(100dvh - 120px));border-radius:34px;border-width:7px}
+}
+</style>
+</head>
+<body>
+
+<div class="demo-head">
+  <h1>TTS Studio — layout demo</h1>
+  <p>ဒီ page ရဲ့ icon နဲ့ button တွေကို 8-bit pixel ပုံစံ ပြောင်းထားတာပါ။ page layout က မူလအတိုင်းပါ။</p>
+</div>
+<div class="theme-row">
+  <span>Theme</span>
+  <button id="themeLight" aria-pressed="true">အလင်း</button>
+  <button id="themeDark" aria-pressed="false">အမှောင်</button>
+</div>
+
+<div class="phone" id="phone" data-theme="light">
+  <div class="notch"></div>
+  <div class="statusbar"><span>1:18 PM</span><span>▂▄▆ &nbsp; ◔ &nbsp; 19 ⚡</span></div>
+
+  <div class="body">
+    <section class="hero">
+      <div class="hero-top">
+        <div class="mark" data-icon="mic" data-icon-size="24"></div>
+        <span class="spacer"></span>
+        <button class="mark" aria-label="အသံ စီမံ" data-action="voices"><span data-px="mic" data-px-size="19"></span></button>
+        <button class="mark" aria-label="မီနူး" data-action="menu"><span data-px="menu" data-px-size="19"></span></button>
+      </div>
+      <h2>Zero Recap Offline App</h2>
+      <p>TTS · Motion · Movie · Recap</p>
+      <div class="voice-strip">
+        <button class="voice-tile" aria-pressed="true" data-action="voice">
+          <span data-px="mic" data-px-size="18"></span>
+          <span class="vt"><b>နီလာ</b><small>အမျိုးသမီး</small></span>
+        </button>
+        <button class="voice-tile" aria-pressed="false" data-action="voice">
+          <span data-px="mic" data-px-size="18"></span>
+          <span class="vt"><b>မောင်မောင်</b><small>အမျိုးသား</small></span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="editor-head">
+        <span class="pill">စာသား</span>
+        <button class="btn ghost" data-action="clear" aria-label="ရှင်းမည်"><span data-px="trash" data-px-size="17"></span></button>
+      </div>
+      <textarea id="text" spellcheck="false">မင်္ဂလာပါ။ ဒီနေ့ ကျွန်တော်တို့ Zero Recap Offline App အကြောင်း ပြောပြပါမယ်။ အော့ဖ်လိုင်းမှာ အသံထွက်၊ Recap နဲ့ Movie အားလုံး အသုံးပြုနိုင်ပါတယ်။</textarea>
+      <div class="editor-foot">
+        <div class="counters"><span id="chars">0 လုံး</span><span id="chunks">0 chunk</span></div>
+        <div class="row" style="gap:6px">
+          <button class="btn" data-action="copy"><span data-px="copy" data-px-size="16"></span>ကူးမည်</button>
+          <button class="btn" data-action="import"><span data-px="download" data-px-size="16"></span>ဖိုင်</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>အသံ</h3>
+      <div class="voice-row">
+        <div class="avatar" data-icon="mic"></div>
+        <div class="grow"><b style="font-size:13px">နီလာ · အမျိုးသမီး</b><div class="muted">Nara mm · 22.05 kHz</div></div>
+        <button class="btn" data-action="voices">ပြောင်းမည်</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <span class="muted" style="width:72px">အမြန်နှုန်း</span>
+        <div class="segmented grow">
+          <button aria-pressed="false">0.75x</button>
+          <button aria-pressed="true">1x</button>
+          <button aria-pressed="false">1.25x</button>
+          <button aria-pressed="false">1.5x</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div class="grow"><h3 style="margin:0">အဆင့်မြင့်</h3><div class="muted">ခေတ္တရပ်၊ အသံအနိမ့်အမြင့်၊ ဖိုင်အမျိုးအစား</div></div>
+        <button class="btn ghost" data-action="advanced" aria-label="ဖွင့်"><span data-px="play" data-px-size="16"></span></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row"><div class="grow"><h3 style="margin:0">ယနေ့ အသုံးပြုခွင့်</h3><div class="muted">TTS 2 / 4 ကြိမ်</div></div><span class="pill">ကျန် 2</span></div>
+      <div class="meter"><i></i></div>
+    </section>
+
+    <section class="card">
+      <h3>မကြာသေးမီ</h3>
+      <div class="history-row"><span class="grow">မင်္ဂလာပါ။ ဒီနေ့…</span><span class="when">ယနေ့ 1:02</span></div>
+      <div class="history-row"><span class="grow">Zero Recap Offline App…</span><span class="when">မနေ့ 20:31</span></div>
+      <div class="history-row"><span class="grow">Recap ဗီဒီယို အကြောင်း…</span><span class="when">မနေ့ 18:05</span></div>
+    </section>
+  </div>
+
+  <div class="action-dock">
+    <button class="btn primary main" data-action="generate"><span data-px="play" data-px-size="18"></span>ဖတ်မည်</button>
+    <button class="btn" data-action="export" aria-label="ထုတ်မည်"><span data-px="download" data-px-size="18"></span></button>
+    <button class="btn" data-action="share" aria-label="မျှဝေ"><span data-px="share" data-px-size="18"></span></button>
+  </div>
+
+  <nav class="dock">
+    <button aria-pressed="true" aria-label="TTS"><span data-px="mic" data-px-size="19"></span>TTS</button>
+    <button aria-pressed="false" aria-label="Recap"><span data-px="film" data-px-size="19"></span>Recap</button>
+    <button aria-pressed="false" aria-label="Settings"><span data-px="gear" data-px-size="19"></span>Settings</button>
+    <button aria-pressed="false" aria-label="About"><span data-px="info" data-px-size="19"></span>About</button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function(){
+  const PIXEL = {
+    mic:['00011000','00111100','00111100','00111100','00011000','00100100','01011010','00000000'],
+    voice:['00011000','00111100','00111100','00111100','00011000','00100100','01011010','00000000'],
+    menu:['00000000','11111111','00000000','11111111','00000000','11111111','00000000','00000000'],
+    film:['11111111','10100101','10100101','11111111','10100101','10100101','11111111','00000000'],
+    gear:['00111100','01011010','11011011','11111111','11011011','01011010','00111100','00000000'],
+    info:['00111100','01000010','10111101','10011001','10011001','10111101','01000010','00111100'],
+    play:['00011000','00111000','01111000','11111000','01111000','00111000','00011000','00000000'],
+    download:['00011000','00011000','11111111','01111110','00111100','00011000','00000000','00000000'],
+    copy:['11111100','10000100','10110100','10110100','10110100','10000100','11111100','00000000'],
+    trash:['00111100','01111110','11111111','01111110','01111110','01111110','00111100','00000000'],
+    share:['00011000','00111100','01100110','11000011','00000000','11000011','01100110','00111100']
+  };
+  const ICONS = {
+    close:'<path d="M6 6l12 12M18 6L6 18"/>',
+    undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 010 14h-2"/>',
+    redo:'<path d="M15 14l5-5-5-5"/><path d="M20 9h-9a7 7 0 000 14h2"/>',
+    play:'<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/>',
+    pause:'<rect x="7" y="5" width="3" height="14" fill="currentColor" stroke="none"/><rect x="14" y="5" width="3" height="14" fill="currentColor" stroke="none"/>',
+    slider:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
+    film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    file:'<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
+    speaker:'<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18 6a9 9 0 010 12"/>',
+    mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+    image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5L5 20"/>',
+    grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+    sparkle:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+    trash:'<path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    music:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+    frame:'<path d="M7 3v18M17 3v18M3 7h18M3 17h18"/>',
+    menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+    download:'<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+    copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h8"/>',
+    share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/>',
+    translate:'<path d="M4 5h8M8 5v2c0 4-2 6-4 7M5 9c1 2 3 3 5 4"/><path d="M14 19l4-9 4 9M15.5 16h5"/>'
+  };
+  function iconSvg(name, size){
+    return '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || ICONS.frame) + '</svg>';
+  }
+  document.querySelectorAll('[data-icon]').forEach(el => {
+    el.innerHTML = iconSvg(el.dataset.icon, Number(el.dataset.iconSize || 20));
+  });
+
+  // Retro pixel line icons on a 16x16 grid (thin, crisp strokes).
+  const PIXP = {
+    play:'<path d="M5 3l8 5-8 5z"/>',
+    undo:'<path d="M5 5H2v3"/><path d="M2 8a6 6 0 1 0 3-5"/>',
+    redo:'<path d="M11 5h3v3"/><path d="M14 8a6 6 0 1 1-3-5"/>',
+    tune:'<path d="M2 5h12M2 11h12"/><rect x="4.5" y="3" width="2" height="4"/><rect x="9.5" y="9" width="2" height="4"/>',
+    film:'<rect x="2" y="3" width="12" height="10"/><path d="M5 3v10M11 3v10M2 6h3M2 10h3M11 6h3M11 10h3"/>',
+    srt:'<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/><path d="M6 9h4M6 11h4"/>',
+    audio:'<path d="M3 6h3l4-3v10L6 10H3z"/><path d="M12 5l2 3-2 3"/>',
+    voice:'<rect x="6" y="2" width="4" height="7" rx="2"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/>',
+    mic:'<rect x="6" y="2" width="4" height="7" rx="2"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/>',
+    image:'<rect x="2" y="3" width="12" height="10"/><circle cx="6" cy="6" r="1.2"/><path d="M2 12l4-4 3 3 2-2 3 3"/>',
+    scenes:'<rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/>',
+    script:'<path d="M8 2l1.5 4.5L14 8l-4.5 1.5L8 14l-1.5-4.5L2 8l4.5-1.5z"/>',
+    trash:'<path d="M2 4h12M6 4V2h4v2M4 4l1 10h6l1-10"/><path d="M7 6v6M9 6v6"/>',
+    music:'<path d="M6 12V4l7-1v8"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="11" r="1.5"/>',
+    frame:'<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/>',
+    menu:'<path d="M2 4h12M2 8h12M2 12h12"/>',
+    download:'<path d="M8 2v8M5 8l3 3 3-3M2 13h12"/>',
+    copy:'<rect x="5" y="5" width="9" height="9"/><path d="M3 11V3h8"/>',
+    share:'<circle cx="3" cy="8" r="1.5"/><circle cx="12" cy="3" r="1.5"/><circle cx="12" cy="13" r="1.5"/><path d="M4.3 7.2l6.4-3.4M4.3 8.8l6.4 3.4"/>',
+    translate:'<path d="M2 4h7M5.5 4v1c0 3-1.5 5-3 6M3 7c1 2 2.5 3 4 3"/><path d="M9 13l3-7 3 7M10 11h4"/>',
+    gear:'<circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/>',
+    info:'<circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 5h.01"/>',
+    text:'<path d="M2 3h12M8 3v10"/>',
+    smile:'<circle cx="8" cy="8" r="6"/><path d="M5.5 9.5c.8 1.2 1.8 1.8 2.5 1.8s1.7-.6 2.5-1.8"/><path d="M6 6h.01M10 6h.01"/>',
+    pen:'<path d="M3 13l1-3 7-7 2 2-7 7z"/><path d="M10 4l2 2"/>',
+    check:'<path d="M3 8l3 3 7-7"/>',
+    search:'<circle cx="7" cy="7" r="4"/><path d="M10 10l4 4"/>',
+    globe:'<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',
+    assistant:'<rect x="3" y="4" width="10" height="8" rx="2"/><path d="M6 8h.01M10 8h.01"/><path d="M8 4V2M5 12v2M11 12v2"/>',
+    transfer:'<path d="M5 2v10M2 9l3 3 3-3M11 14V4M8 7l3-3 3 3"/>'
+  };
+  function pxSvg(name, size){
+    const body = PIXP[name] || PIXP.frame;
+    return '<svg class="px" width="' + size + '" height="' + size + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true">' + body + '</svg>';
+  }
+  document.querySelectorAll('[data-px]').forEach(el=>{
+    el.innerHTML = pxSvg(el.dataset.px, Number(el.dataset.pxSize||20));
+  });
+
+  const phone = document.getElementById('phone');
+  const toast = document.getElementById('toast');
+  let timer = null;
+  function show(text){
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(timer);
+    timer = setTimeout(()=>toast.classList.remove('show'), 1900);
+  }
+
+  const textarea = document.getElementById('text');
+  const chars = document.getElementById('chars');
+  const chunks = document.getElementById('chunks');
+  function count(){
+    const n = textarea.value.replace(/\s/g,'').length;
+    chars.textContent = n + ' လုံး';
+    chunks.textContent = Math.max(1, Math.ceil(n/120)) + ' chunk';
+  }
+  textarea.addEventListener('input', count);
+  count();
+
+  phone.addEventListener('click', e=>{
+    const seg = e.target.closest('.segmented button');
+    if(seg){
+      seg.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String(b===seg)));
+      show('အမြန်နှုန်း: ' + seg.textContent.trim());
+      return;
+    }
+    const voice = e.target.closest('.voice-tile');
+    if(voice){
+      voice.parentElement.querySelectorAll('.voice-tile').forEach(b=>b.setAttribute('aria-pressed', String(b===voice)));
+      show('အသံ: ' + voice.querySelector('b').textContent.trim());
+      return;
+    }
+    const act = e.target.closest('[data-action]');
+    if(!act) return;
+    const name = act.dataset.action;
+    if(name==='clear'){ textarea.value=''; count(); show('စာသား ရှင်းပြီး'); }
+    else if(name==='copy'){ show('စာသား ကူးပြီး'); }
+    else if(name==='import'){ show('ဖိုင် တင်မှု (demo)'); }
+    else if(name==='voices'){ show('အသံ ရွေးချယ်မှု (demo)'); }
+    else if(name==='menu'){ show('မီနူး: Export · Clear · Voices'); }
+    else if(name==='advanced'){ show('အဆင့်မြင့် ရွေးချယ်မှုများ (demo)'); }
+    else if(name==='generate'){ show('အသံ ထုတ်နေသည်… (demo)'); }
+    else if(name==='export'){ show('ဖိုင် သိမ်းမည် (demo)'); }
+    else if(name==='share'){ show('မျှဝေမည် (demo)'); }
+  });
+
+  document.querySelectorAll('.dock button').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      document.querySelectorAll('.dock button').forEach(x=>x.setAttribute('aria-pressed', String(x===b)));
+      if(b.getAttribute('aria-label')!=='TTS') show(b.getAttribute('aria-label') + ' page (demo)');
+    });
+  });
+
+  document.getElementById('themeLight').addEventListener('click', ()=>{
+    phone.dataset.theme='light';
+    document.getElementById('themeLight').setAttribute('aria-pressed','true');
+    document.getElementById('themeDark').setAttribute('aria-pressed','false');
+  });
+  document.getElementById('themeDark').addEventListener('click', ()=>{
+    phone.dataset.theme='dark';
+    document.getElementById('themeLight').setAttribute('aria-pressed','false');
+    document.getElementById('themeDark').setAttribute('aria-pressed','true');
+  });
+})();
+</script>
+</body>
+</html>

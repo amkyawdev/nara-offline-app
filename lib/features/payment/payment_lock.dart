@@ -6,6 +6,7 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/payment/payment_page.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Blocks the whole page with a payment prompt when the trial/subscription
 /// has ended. Paid users pass through unchanged.
@@ -125,17 +126,17 @@ class PaymentLockCard extends StatelessWidget {
                     builder: (_) => PaymentPage(activation: activation),
                   ),
                 ),
-                icon: const Icon(Icons.payment_rounded, size: 18),
+                icon: const PixelIcon(Icons.payment_rounded, size: 18),
                 label: Text(l.paymentNow),
               ),
               OutlinedButton.icon(
                 onPressed: activation.openBot,
-                icon: const Icon(Icons.send_rounded, size: 18),
+                icon: const PixelIcon(Icons.send_rounded, size: 18),
                 label: Text(l.paymentBot),
               ),
               OutlinedButton.icon(
                 onPressed: activation.restore,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const PixelIcon(Icons.refresh_rounded, size: 18),
                 label: Text(l.refresh),
               ),
             ],

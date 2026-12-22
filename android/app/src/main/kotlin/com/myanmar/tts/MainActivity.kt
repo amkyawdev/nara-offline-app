@@ -46,6 +46,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         engine?.release()
         engine = null
+        platformBridge?.dispose()
         platformBridge = null
         super.onDestroy()
     }

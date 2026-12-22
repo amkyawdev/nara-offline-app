@@ -442,15 +442,15 @@ class L10n {
   String get extractRemaining =>
       t('ယနေ့ ကျန်ရှိ ဆွဲထုတ်ခွင့်', 'Extractions left today');
   String get transcribeAudio =>
-      t('စကားသံမှ စာတန်းထိုး ထုတ်မည်', 'Transcribe audio (offline)');
+      t('Nara ASR ဖြင့် စာတန်းထိုး ထုတ်မည်', 'Transcribe with Nara ASR (offline)');
   String get translateToBurmese =>
       t('မြန်မာလို ဘာသာပြန်မည်', 'Translate to Burmese');
   String get translatingCues => t('ဘာသာပြန်နေသည်…', 'Translating…');
   String get downloadAsrModel =>
-      t('ASR မော်ဒယ် ဒေါင်းလုပ် (၇၈ MB)', 'Download ASR model (78 MB)');
+      t('Nara ASR မော်ဒယ် ဒေါင်းလုပ် (၇၈ MB)', 'Download Nara ASR model (78 MB)');
   String get asrModelNote => t(
-    'မြန်မာ စကားသံမှ စာတန်းထိုးထုတ်သည့် ONNX မော်ဒယ် — ပထမအကြိမ် ၇၈ MB ဒေါင်းလုပ်ရပါမည်။',
-    'Burmese speech-to-subtitle ONNX model — the first run downloads about 78 MB.',
+    'Nara ASR — မြန်မာ စကားသံမှ စာတန်းထိုး ထုတ်သည့် on-device ONNX မော်ဒယ်။ ပထမအကြိမ် ၇၈ MB ဒေါင်းလုပ်ရပါမည်။',
+    'Nara ASR — on-device Burmese speech-to-text ONNX model. The first run downloads about 78 MB.',
   );
   String get asrTranscribing =>
       t('စကားသံမှ စာတန်းထိုး ထုတ်နေသည်…', 'Transcribing audio…');
@@ -615,14 +615,24 @@ class L10n {
   String get colourYellow => t('အဝါ', 'Yellow');
   String get colourBlack => t('အမည်း', 'Black');
   String get colourPurple => t('ခရမ်း', 'Purple');
+  String get colourGray => t('မီးခိုး', 'Gray');
+  String get colourOrange => t('လိမ္မော်', 'Orange');
+  String get colourRed => t('အနီ', 'Red');
+  String get colourPink => t('ပန်းရောင်', 'Pink');
+  String get colourIndigo => t('နီလာ', 'Indigo');
+  String get colourBlue => t('အပြာ', 'Blue');
+  String get colourTeal => t('စိမ်းပြာ', 'Teal');
+  String get colourGreen => t('အစိမ်း', 'Green');
+  String get colourBrown => t('အညို', 'Brown');
+  String get colourCream => t('ခရင်မ်', 'Cream');
   String get colourTransparent => t('အကြည်', 'Transparent');
   String get outputSize => t('ထွက်ရှိ ဗီဒီယို အရွယ်', 'Output size');
   String get replace => t('လဲမည်', 'Replace');
   String get autoScriptTitle => t('၁။ Auto Script (AI)', '1. Auto script (AI)');
   String get autoScriptBody => t(
-    'ရုပ်ရှင်ကို လေ့လာပြီး recap narration ရေးပါမည်။ Whisper transcript '
+    'ရုပ်ရှင်ကို လေ့လာပြီး recap narration ရေးပါမည်။ Nara ASR transcript '
         'သို့မဟုတ် SRT ကို အခြေခံသည်။ Translate မလုပ်ခင် ဒါကို အရင်လုပ်ပါ။',
-    'Studies the movie and writes the recap narration from the Whisper '
+    'Studies the movie and writes the recap narration from the Nara ASR '
         'transcript or the SRT. Do this before Translate.',
   );
   String get scriptLocked => t(
@@ -837,4 +847,63 @@ class L10n {
   String get daysLeft => t('ကျန်ရက်', 'Days left');
   String get payment => t('ငွေပေးချေမှု', 'Payment');
   String get docsShort => t('စာတမ်း', 'Docs');
+
+  // Recap studio chrome
+  String get saveDraft => t('မူကြမ်း သိမ်း', 'Save draft');
+  String get exportAction => t('ထုတ်မည်', 'Export');
+  String get undoAction => t('နောက်ပြန်', 'Undo');
+  String get redoAction => t('ရှေ့သို့', 'Redo');
+  String get draftSaved => t('မူကြမ်း သိမ်းပြီး', 'Draft saved');
+  String get draftFailed => t('မူကြမ်း သိမ်းမရပါ', 'Could not save the draft');
+  String get toolClip => t('Clip', 'Clip');
+  String get toolText => t('စာသား', 'Text');
+  String get toolSticker => t('Sticker', 'Sticker');
+  String get toolMark => t('Mark', 'Mark');
+  String get toolMusic => t('ဂီတ', 'Music');
+  String get toolFrame => t('Frame', 'Frame');
+  String get clipLabel => t('Clip', 'Clip');
+  String get keepRange => t('ထိန်းထားမည်', 'Keep');
+  String get chooseMusic => t('စက်ထဲမှ ဂီတ ရွေးမည်', 'Choose music from device');
+  String get musicMixedHint => t(
+    'ထုတ်ချိန်တွင် ဂီတကို ဗီဒီယိုအသံနှင့် ရောပါမည်။',
+    'Music is mixed with the video sound when exporting.',
+  );
+  String get noStickerYet => t('Sticker မရှိသေးပါ', 'No sticker yet');
+  String get outputFrameTitle =>
+      t('ဗီဒီယို တစ်ခုလုံး၏ frame', 'Output frame for the whole video');
+  String get addSticker => t('ပုံ ထည့်မည်', 'Add image');
+  String get resetLayoutLabel => t('အပြင်အဆင် ပြန်ထား', 'Reset layout');
+  // Render options
+  String get renderAsrTitle => t('ASR on / off', 'ASR on / off');
+  String get renderAsrBody => t(
+    'Render မလုပ်ခင် အသံမှ မြန်မာ စာတန်း အလိုအလျောက် ထုတ်မည်',
+    'Build Myanmar subtitles from the audio before rendering',
+  );
+  String get asrWorkflowTitle => t('ASR Auto Workflow', 'ASR Auto Workflow');
+  String get asrStepExtract => t(
+    'အသံကို ခွဲထုတ်မည် (ffmpeg / stream cutting)',
+    'Extract audio (ffmpeg / stream cutting)',
+  );
+  String get asrStepRun => t('ASR running…', 'ASR running…');
+  String get asrStepDone => t('မြန်မာ စာတန်း OK', 'Myanmar subtitles OK');
+  String get speakerTitle => t('Speaker on / off', 'Speaker on / off');
+  String get speakerBody =>
+      t('Nara အသံဖြင့် ဖတ်မည်', 'Narrate with a Nara voice');
+  String get speakerModelList =>
+      t('Model list — အသံ ရွေးပါ', 'Model list — choose a voice');
+  String get speakerNoModel =>
+      t('အသံ pack မရှိသေးပါ', 'No voice pack installed');
+  String get autoSceneMin => t('အနည်းဆုံး အရှည်', 'Minimum length');
+  // Live progress monitor
+  String get monitorTitle =>
+      t('တိုက်ရိုက် တိုးတက်မှု စောင့်ကြည့်', 'REAL-TIME MONITOR');
+  String get monitorCpu => 'CPU';
+  String get monitorRam => 'RAM';
+  String get monitorSpeed => 'SPEED';
+  String get monitorWaiting =>
+      t('ပြင်ဆင်နေသည်…', 'Preparing…');
+  String get toolsHint => t(
+    'ကိရိယာကို ရွေးပြီး အောက်တွင် ပြင်ပါ',
+    'Pick a tool, then edit below',
+  );
 }

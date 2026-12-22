@@ -7,6 +7,7 @@ import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Plans, KBZPay details and the Telegram payment flow.
 class PaymentPage extends StatelessWidget {
@@ -105,17 +106,17 @@ class PaymentPage extends StatelessWidget {
                 children: <Widget>[
                   FilledButton.icon(
                     onPressed: () => _openBot(context, activation),
-                    icon: const Icon(Icons.send_rounded, size: 18),
+                    icon: const PixelIcon(Icons.send_rounded, size: 18),
                     label: Text(l.paymentBot),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _copyUserId(context, l),
-                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    icon: const PixelIcon(Icons.copy_rounded, size: 18),
                     label: Text(l.copyUserId),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => activation.restore(),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    icon: const PixelIcon(Icons.refresh_rounded, size: 18),
                     label: Text(l.refresh),
                   ),
                 ],

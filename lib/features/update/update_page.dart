@@ -8,6 +8,7 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/auth/services/activation_api.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Manual update screen. The forced update gate still runs at startup; this
 /// page lets users check and install the newest build at any time.
@@ -64,7 +65,7 @@ class _UpdatePageState extends State<UpdatePage> {
                     IconButton(
                       onPressed: _checking ? null : _check,
                       tooltip: 'Check again',
-                      icon: const Icon(Icons.refresh_rounded, size: 20),
+                      icon: const PixelIcon(Icons.refresh_rounded, size: 20),
                     ),
                   ],
                 ),
@@ -171,7 +172,7 @@ class _UpdatePageState extends State<UpdatePage> {
                           child: FilledButton.icon(
                             onPressed: () =>
                                 widget.activation.openLink(update.url),
-                            icon: const Icon(Icons.download_rounded, size: 18),
+                            icon: const PixelIcon(Icons.download_rounded, size: 18),
                             label: const Text('Update လုပ်မည်'),
                           ),
                         ),
@@ -181,7 +182,7 @@ class _UpdatePageState extends State<UpdatePage> {
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             onPressed: _checking ? null : _check,
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            icon: const PixelIcon(Icons.refresh_rounded, size: 18),
                             label: const Text('Check again'),
                           ),
                         ),

@@ -50,6 +50,7 @@ class RecapLivePreview extends StatefulWidget {
     this.headerTitle,
     this.onMotionTouchChanged,
     this.showHeaderTools = true,
+    this.heightFraction = 0.42,
   });
 
   final String? videoPath;
@@ -91,6 +92,9 @@ class RecapLivePreview extends StatefulWidget {
 
   /// Hides the header tools icon (the live box keeps the header minimal).
   final bool showHeaderTools;
+
+  /// Cap for the preview height as a fraction of the screen.
+  final double heightFraction;
 
   /// Moves/scales the selected overlay (normalised centre + size).
   final void Function(double cx, double cy, double w, double h)?
@@ -371,6 +375,7 @@ class RecapLivePreviewState extends State<RecapLivePreview>
         motionTouch: widget.motionTouch,
         onMotionTouchChanged: widget.onMotionTouchChanged,
         aspect: _aspect,
+        heightFraction: widget.heightFraction,
         controller: _controller,
         error: _error,
         hasSource:

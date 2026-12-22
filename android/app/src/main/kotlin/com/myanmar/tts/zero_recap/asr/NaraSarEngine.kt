@@ -3,7 +3,7 @@ package com.myanmar.tts.zero_recap.asr
 import android.content.Context
 import com.myanmar.tts.core.BurmeseAsr
 
-/** Offline freococo Burmese ASR on ONNX Runtime. */
+/** Nara ASR: offline Burmese speech-to-text on ONNX Runtime. */
 class NaraSarEngine(context: Context) : AsrEngine {
 
     private val asr = BurmeseAsr(context)

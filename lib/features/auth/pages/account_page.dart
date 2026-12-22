@@ -7,6 +7,7 @@ import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/pages/register_page.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/payment/payment_page.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Account, license and device-lock status for the signed-in user.
 class AccountPage extends StatelessWidget {
@@ -156,7 +157,7 @@ class AccountPage extends StatelessWidget {
                         onPressed: controller.deviceLocked
                             ? null
                             : () => _openRegister(context),
-                        icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                        icon: const PixelIcon(Icons.person_add_alt_1_rounded, size: 18),
                         label: Text(l.registerNow),
                       ),
                     ],
@@ -169,7 +170,7 @@ class AccountPage extends StatelessWidget {
                 children: <Widget>[
                   OutlinedButton.icon(
                     onPressed: () => controller.restore(),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    icon: const PixelIcon(Icons.refresh_rounded, size: 18),
                     label: Text(l.refresh),
                   ),
                   OutlinedButton.icon(
@@ -178,18 +179,18 @@ class AccountPage extends StatelessWidget {
                         builder: (_) => PaymentPage(activation: controller),
                       ),
                     ),
-                    icon: const Icon(Icons.payment_rounded, size: 18),
+                    icon: const PixelIcon(Icons.payment_rounded, size: 18),
                     label: Text(l.paymentPage),
                   ),
                   OutlinedButton.icon(
                     onPressed: controller.connectAdmin,
-                    icon: const Icon(Icons.support_agent_rounded, size: 18),
+                    icon: const PixelIcon(Icons.support_agent_rounded, size: 18),
                     label: Text(l.connectAdmin),
                   ),
                   if (active)
                     OutlinedButton.icon(
                       onPressed: () => _confirmSignOut(context, p, l),
-                      icon: const Icon(Icons.logout_rounded, size: 18),
+                      icon: const PixelIcon(Icons.logout_rounded, size: 18),
                       label: Text(l.signOut),
                     ),
                 ],

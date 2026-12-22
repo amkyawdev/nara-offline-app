@@ -10,6 +10,7 @@ import 'package:nara_tts/features/auth/pages/register_page.dart';
 import 'package:nara_tts/features/auth/services/google_auth_service.dart';
 import 'package:nara_tts/features/payment/payment_lock.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// First-run landing page. It introduces the app and opens the registration
 /// gate; after activation the shell opens the TTS generator directly.
@@ -80,7 +81,7 @@ class GetStartedPage extends StatelessWidget {
                       onPressed: controller.deviceLocked
                           ? null
                           : () => _openRegister(context),
-                      icon: const Icon(Icons.arrow_forward_rounded),
+                      icon: const PixelIcon(Icons.arrow_forward_rounded),
                       label: Text(
                         l.getStarted,
                         style: TextStyle(
@@ -105,7 +106,7 @@ class GetStartedPage extends StatelessWidget {
                       onPressed: controller.deviceLocked
                           ? null
                           : () => _googleSignIn(context),
-                      icon: const Icon(Icons.account_circle_outlined),
+                      icon: const PixelIcon(Icons.account_circle_outlined),
                       label: Text(
                         l.continueWithGoogle,
                         style: TextStyle(
@@ -217,12 +218,12 @@ class _TopBar extends StatelessWidget {
               builder: (_) => AccountPage(controller: controller),
             ),
           ),
-          icon: const Icon(Icons.person_outline_rounded, size: 20),
+          icon: const PixelIcon(Icons.person_outline_rounded, size: 20),
         ),
         const SizedBox(width: 4),
         OutlinedButton.icon(
           onPressed: () => context.appSettings.toggleLanguage(),
-          icon: const Icon(Icons.translate_rounded, size: 17),
+          icon: const PixelIcon(Icons.translate_rounded, size: 17),
           label: Text(l.isMyanmar ? 'EN' : 'မြန်မာ'),
           style: OutlinedButton.styleFrom(
             foregroundColor: palette.teal,
@@ -290,7 +291,7 @@ class _LockCard extends StatelessWidget {
             children: <Widget>[
               OutlinedButton.icon(
                 onPressed: controller.connectAdmin,
-                icon: const Icon(Icons.support_agent_rounded, size: 18),
+                icon: const PixelIcon(Icons.support_agent_rounded, size: 18),
                 label: Text(l.connectAdmin),
               ),
             ],

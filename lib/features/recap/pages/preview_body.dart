@@ -22,6 +22,7 @@ class PreviewView {
     required this.motionTouch,
     required this.onMotionTouchChanged,
     required this.aspect,
+    required this.heightFraction,
     required this.controller,
     required this.error,
     required this.hasSource,
@@ -55,6 +56,7 @@ class PreviewView {
   final bool motionTouch;
   final ValueChanged<bool>? onMotionTouchChanged;
   final double aspect;
+  final double heightFraction;
   final VideoPlayerController? controller;
   final String? error;
   final bool hasSource;
@@ -104,7 +106,8 @@ class PreviewBody extends StatelessWidget {
         const SizedBox(height: 8),
         LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            final double maxHeight = MediaQuery.sizeOf(context).height * 0.42;
+            final double maxHeight =
+                MediaQuery.sizeOf(context).height * view.heightFraction;
             double width = constraints.maxWidth;
             double height = width / view.aspect;
             if (height > maxHeight) {

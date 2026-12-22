@@ -106,19 +106,19 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: ink.withValues(alpha: 0.08)),
+          borderSide: BorderSide(color: ink.withValues(alpha: 0.7), width: 1.6),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: ink.withValues(alpha: 0.10)),
+          borderSide: BorderSide(color: ink.withValues(alpha: 0.55), width: 1.6),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: gold, width: 1.6),
+          borderSide: BorderSide(color: gold, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.7)),
+          borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.8), width: 2),
         ),
       );
 
@@ -141,14 +141,17 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
       style: FilledButton.styleFrom(
         backgroundColor: teal,
         foregroundColor: Colors.white,
-        minimumSize: const Size(0, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: const Size(0, 38),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        side: BorderSide(color: ink, width: 2),
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
         textStyle: const TextStyle(
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
           fontSize: 12.5,
+          letterSpacing: 0.3,
           fontFamilyFallback: kFontFallback,
         ),
       ),
@@ -156,15 +159,16 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: teal,
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        side: BorderSide(color: ink.withValues(alpha: 0.14)),
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        side: BorderSide(color: ink.withValues(alpha: 0.7), width: 2),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
         textStyle: const TextStyle(
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w800,
           fontSize: 12,
+          letterSpacing: 0.2,
           fontFamilyFallback: kFontFallback,
         ),
       ),
@@ -187,8 +191,10 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
     chipTheme: ChipThemeData(
       backgroundColor: cream,
       selectedColor: p.goldSoft,
-      side: BorderSide(color: ink.withValues(alpha: 0.08)),
-      shape: const StadiumBorder(),
+      side: BorderSide(color: ink.withValues(alpha: 0.55), width: 1.6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       labelStyle: TextStyle(
         fontSize: 11,
@@ -239,6 +245,30 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
             states.contains(WidgetState.selected) ? p.goldSoft : null,
       ),
     ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: WidgetStatePropertyAll<OutlinedBorder>(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        side: WidgetStatePropertyAll<BorderSide>(
+          BorderSide(color: ink.withValues(alpha: 0.55), width: 1.6),
+        ),
+        textStyle: const WidgetStatePropertyAll<TextStyle>(
+          TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 12,
+            fontFamilyFallback: kFontFallback,
+          ),
+        ),
+      ),
+    ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: gold),
     dividerTheme: DividerThemeData(
       color: ink.withValues(alpha: 0.08),
@@ -249,7 +279,7 @@ ThemeData _withComponents(ThemeData base, NaraPalette p) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: deep,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       contentTextStyle: const TextStyle(
         fontFamilyFallback: kFontFallback,
         fontSize: 13,

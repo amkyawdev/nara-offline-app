@@ -81,10 +81,7 @@ void main() {
 
     expect(find.text('Live Box Player'), findsOneWidget);
     expect(find.text('Subtitles Stream'), findsOneWidget);
-    expect(find.text('Upload template'), findsOneWidget);
-
-    await tester.tap(find.text('Upload'));
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Clip 1 · Video'), findsOneWidget);
     expect(find.text('Movie'), findsOneWidget);
     expect(find.text('SRT'), findsOneWidget);
     expect(find.text('Audio'), findsWidgets);

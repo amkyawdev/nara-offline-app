@@ -134,7 +134,7 @@ class RecapController extends ChangeNotifier {
   double musicVolume = 0.35;
   String translateModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017';
   String translateEngine = 'auto';
-  String asrEngine = 'whisper';
+  String asrEngine = 'nara';
 
   /// `offline` = Tiny + NMT, `online` = Groq + ModelScope.
   String systemMode = 'offline';
@@ -148,7 +148,8 @@ class RecapController extends ChangeNotifier {
   final RecapScriptService _scriptService = RecapScriptService();
   final TranslationService _translation = TranslationService();
   final AsrService _asr = AsrService();
-  bool whisperReady = false;
+  /// Nara ASR (offline Burmese speech-to-text) model is installed.
+  bool naraAsrReady = false;
   bool translateReady = false;
   bool translateDownloading = false;
   double translateProgress = 0;
@@ -157,6 +158,12 @@ class RecapController extends ChangeNotifier {
   bool asrDownloading = false;
   double asrProgress = 0;
   String asrStage = '';
+
+  /// Render option: run the Nara ASR auto workflow before rendering.
+  bool renderAsr = false;
+
+  /// True while the render-time ASR workflow is the active stage.
+  bool asrInRender = false;
   RecapRenderResult? output;
   String? srtPath;
   String? jobPath;
@@ -246,8 +253,8 @@ class RecapController extends ChangeNotifier {
       if (prompts.isNotEmpty && !promptKnown) {
         selectPrompt(prompts.first.id);
       }
-      final AsrStatus whisper = await engine.whisperStatus();
-      whisperReady = whisper.ready;
+      final AsrStatus asr = await engine.asrStatus();
+      naraAsrReady = asr.ready;
       final AsrStatus offline = await engine.translateStatus();
       translateReady = offline.ready;
       _subscription ??= engine.events.listen(_onEvent);
@@ -654,9 +661,14 @@ class RecapController extends ChangeNotifier {
     asrStage = 'အသံထုတ်နေပါသည်...';
     notifyListeners();
     try {
-      if (asrEngine == 'gemini' ||
+      // Online mode routes 'auto' to the cloud worker; offline always uses
+      // Nara ASR on the device.
+      final bool cloudAsr =
+          asrEngine == 'gemini' ||
           asrEngine == 'groq' ||
-          asrEngine == 'cloud') {
+          asrEngine == 'cloud' ||
+          (asrEngine == 'auto' && systemMode == 'online');
+      if (cloudAsr) {
         final String? email = activation.email;
         final String? license = activation.license;
         if (email == null ||
@@ -723,14 +735,14 @@ class RecapController extends ChangeNotifier {
                 ),
               )
               .toList(growable: false);
-          srtName = 'Whisper transcription';
+          srtName = 'Cloud ASR';
           _selectCues();
           asrProgress = 1;
           asrStage = 'စာသားပြောင်းပြီးပါပြီ (100%)';
           _asrTicker?.cancel();
           notice =
               '${cues.length} cues transcribed with '
-              '${asrEngine == 'gemini' ? 'Gemini' : 'AI Whisper'}';
+              '${asrEngine == 'gemini' ? 'Gemini' : 'Cloud ASR'}';
           return;
         } finally {
           try {
@@ -738,76 +750,71 @@ class RecapController extends ChangeNotifier {
           } catch (_) {}
         }
       }
-      if (asrEngine == 'whisper') {
-        if (!whisperReady) {
-          asrDownloading = true;
-          asrStage = 'Downloading Whisper Tiny';
-          notifyListeners();
-          final AsrStatus status = await engine.downloadWhisperModels();
-          whisperReady = status.ready;
-          asrDownloading = false;
-          if (!whisperReady) {
-            await quota.refund(QuotaFeature.subtitleExtract);
-            error =
-                'Whisper Tiny မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
-            return;
-          }
-        }
-        // Demux the encoded track first; Tiny decodes it to PCM internally.
-        final Directory work = await Directory.systemTemp.createTemp(
-          'nara-whisper-',
-        );
-        String source = uri;
-        try {
-          asrStage = 'အသံထုတ်နေပါသည်...';
-          asrProgress = 0.08;
-          notifyListeners();
-          final Map<Object?, Object?> fast = await engine.extractAudioStream(
-            uri,
-            '${work.path}/audio.m4a',
-          );
-          final String path = '${fast['path'] ?? ''}';
-          if (path.isNotEmpty) source = path;
-        } on Object {
-          source = uri;
-        }
-        asrProgress = 0.4;
-        asrStage = 'စာသားပြောင်းနေပါသည်...';
+      // Nara ASR is the only on-device engine. Cloud engines return earlier.
+      if (!naraAsrReady) {
+        asrDownloading = true;
+        asrStage = 'Downloading Nara ASR';
         notifyListeners();
-        _startAsrTicker();
-        final List<EmbeddedSubtitle> found = await engine.transcribeVideo(
-          source,
-          engine: 'whisper',
-        );
-        try {
-          await work.delete(recursive: true);
-        } catch (_) {}
-        if (found.isEmpty) {
+        final AsrStatus status = await engine.downloadAsrModels();
+        naraAsrReady = status.ready;
+        asrDownloading = false;
+        if (!naraAsrReady) {
           await quota.refund(QuotaFeature.subtitleExtract);
-          error = 'Whisper Tiny က စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+          error = 'Nara ASR မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ။';
           return;
         }
-        cues = found
-            .asMap()
-            .entries
-            .map(
-              (MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
-                index: entry.key + 1,
-                startMs: entry.value.startMs,
-                endMs: entry.value.endMs,
-                text: entry.value.text,
-                gender: entry.value.gender,
-              ),
-            )
-            .toList(growable: false);
-        asrProgress = 1;
-        asrStage = 'စာသားပြောင်းပြီးပါပြီ (100%)';
-        _asrTicker?.cancel();
-        srtName = 'Whisper Tiny';
-        _selectCues();
-        notice = '${cues.length} cues transcribed with Whisper Tiny';
+      }
+      final Directory work = await Directory.systemTemp.createTemp('nara-asr-');
+      String source = uri;
+      try {
+        asrStage = 'အသံထုတ်နေပါသည်...';
+        asrProgress = 0.08;
+        notifyListeners();
+        final Map<Object?, Object?> fast = await engine.extractAudioStream(
+          uri,
+          '${work.path}/audio.m4a',
+        );
+        final String path = '${fast['path'] ?? ''}';
+        if (path.isNotEmpty) source = path;
+      } on Object {
+        source = uri;
+      }
+      asrProgress = 0.4;
+      asrStage = 'Nara ASR ဖြင့် စာသားပြောင်းနေပါသည်...';
+      notifyListeners();
+      _startAsrTicker();
+      final List<EmbeddedSubtitle> found = await engine.transcribeVideo(
+        source,
+        engine: 'nara',
+      );
+      try {
+        await work.delete(recursive: true);
+      } catch (_) {}
+      if (found.isEmpty) {
+        await quota.refund(QuotaFeature.subtitleExtract);
+        error = 'Nara ASR က စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
         return;
       }
+      cues = found
+          .asMap()
+          .entries
+          .map(
+            (MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
+              index: entry.key + 1,
+              startMs: entry.value.startMs,
+              endMs: entry.value.endMs,
+              text: entry.value.text,
+              gender: entry.value.gender,
+            ),
+          )
+          .toList(growable: false);
+      asrProgress = 1;
+      asrStage = 'စာသားပြောင်းပြီးပါပြီ (100%)';
+      _asrTicker?.cancel();
+      srtName = 'Nara ASR';
+      _selectCues();
+      notice = '${cues.length} cues transcribed with Nara ASR';
+      return;
     } on Object catch (exception) {
       await quota.refund(QuotaFeature.subtitleExtract);
       error = 'စကားသံ မှ စာတန်းထိုး ထုတ်၍ မရပါ - $exception';
@@ -1183,10 +1190,15 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setRenderAsr(bool value) {
+    renderAsr = value;
+    notifyListeners();
+  }
+
   void setSystemMode(String value) {
     systemMode = value == 'online' ? 'online' : 'offline';
     if (systemMode == 'offline') {
-      asrEngine = 'whisper';
+      asrEngine = 'nara';
       translateEngine = 'offline';
     } else {
       asrEngine = 'auto';
@@ -1217,6 +1229,129 @@ class RecapController extends ChangeNotifier {
 
   void resetLayout(String element) {
     setLayout(element, x: -1, y: -1, scale: 1);
+  }
+
+  /// Snapshot of the editable look: undo/redo and drafts both use this.
+  ///
+  /// File paths, render progress and quota are deliberately excluded so two
+  /// snapshots can be compared to decide whether anything actually changed.
+  Map<String, Object?> captureEdit() => <String, Object?>{
+    'title': title,
+    'watermark': watermark,
+    'fontId': fontId,
+    'resolutionId': resolutionId,
+    'subtitlePosition': subtitlePosition,
+    'subtitleAlign': subtitleAlign,
+    'subtitleSize': subtitleSize,
+    'subtitleMaxLines': subtitleMaxLines,
+    'subtitleAnimation': subtitleAnimation,
+    'subtitleFormat': subtitleFormat.name,
+    'backgroundOpacity': backgroundOpacity,
+    'textColor': textColor,
+    'backgroundColor': backgroundColor,
+    'outlineColor': outlineColor,
+    'subtitleX': subtitleX,
+    'subtitleY': subtitleY,
+    'subtitleScale': subtitleScale,
+    'titleX': titleX,
+    'titleY': titleY,
+    'titleScale': titleScale,
+    'watermarkX': watermarkX,
+    'watermarkY': watermarkY,
+    'watermarkScale': watermarkScale,
+    'layoutTarget': layoutTarget,
+    'effectIntensity': effectIntensity,
+    'effects': selectedEffectIds.toList()..sort(),
+    'promptId': selectedPromptId,
+    'narration': narrationEnabled,
+    'muteOriginal': muteOriginal,
+    'autoScene': autoScene,
+    'targetSeconds': targetSeconds,
+    'streamCopy': streamCopy,
+    'cues': <Map<String, Object?>>[
+      for (final SrtCue cue in cues)
+        <String, Object?>{
+          'index': cue.index,
+          'start': cue.startMs,
+          'end': cue.endMs,
+          'text': cue.text,
+          'gender': cue.gender,
+        },
+    ],
+  };
+
+  String get editSignature => jsonEncode(captureEdit());
+
+  void applyEdit(Map<String, Object?> edit) {
+    T? value<T>(String key) {
+      final Object? raw = edit[key];
+      return raw is T ? raw : null;
+    }
+
+    double? number(String key) {
+      final Object? raw = edit[key];
+      return raw is num ? raw.toDouble() : null;
+    }
+
+    title = value<String>('title') ?? title;
+    watermark = value<String>('watermark') ?? watermark;
+    fontId = value<String>('fontId') ?? fontId;
+    resolutionId = value<String>('resolutionId') ?? resolutionId;
+    subtitlePosition = value<String>('subtitlePosition') ?? subtitlePosition;
+    subtitleAlign = value<String>('subtitleAlign') ?? subtitleAlign;
+    subtitleSize = number('subtitleSize') ?? subtitleSize;
+    subtitleMaxLines = value<int>('subtitleMaxLines') ?? subtitleMaxLines;
+    subtitleAnimation = value<String>('subtitleAnimation') ?? subtitleAnimation;
+    final String? format = value<String>('subtitleFormat');
+    if (format != null) {
+      subtitleFormat = SubtitleFormat.values.firstWhere(
+        (SubtitleFormat item) => item.name == format,
+        orElse: () => subtitleFormat,
+      );
+    }
+    backgroundOpacity = number('backgroundOpacity') ?? backgroundOpacity;
+    textColor = value<int>('textColor') ?? textColor;
+    backgroundColor = value<int>('backgroundColor') ?? backgroundColor;
+    outlineColor = value<int>('outlineColor') ?? outlineColor;
+    subtitleX = number('subtitleX') ?? subtitleX;
+    subtitleY = number('subtitleY') ?? subtitleY;
+    subtitleScale = number('subtitleScale') ?? subtitleScale;
+    titleX = number('titleX') ?? titleX;
+    titleY = number('titleY') ?? titleY;
+    titleScale = number('titleScale') ?? titleScale;
+    watermarkX = number('watermarkX') ?? watermarkX;
+    watermarkY = number('watermarkY') ?? watermarkY;
+    watermarkScale = number('watermarkScale') ?? watermarkScale;
+    layoutTarget = value<String>('layoutTarget') ?? layoutTarget;
+    effectIntensity = number('effectIntensity') ?? effectIntensity;
+    final Object? effects = edit['effects'];
+    if (effects is List) {
+      selectedEffectIds = effects.whereType<String>().toSet();
+    }
+    if (edit.containsKey('promptId')) {
+      selectedPromptId = value<String>('promptId');
+    }
+    narrationEnabled = value<bool>('narration') ?? narrationEnabled;
+    muteOriginal = value<bool>('muteOriginal') ?? muteOriginal;
+    autoScene = value<bool>('autoScene') ?? autoScene;
+    targetSeconds = number('targetSeconds') ?? targetSeconds;
+    streamCopy = value<bool>('streamCopy') ?? streamCopy;
+    final Object? rawCues = edit['cues'];
+    if (rawCues is List) {
+      cues = <SrtCue>[
+        for (final Object? raw in rawCues)
+          if (raw is Map)
+            SrtCue(
+              index: (raw['index'] as num?)?.toInt() ?? 0,
+              startMs: (raw['start'] as num?)?.toInt() ?? 0,
+              endMs: (raw['end'] as num?)?.toInt() ?? 0,
+              text: raw['text'] as String? ?? '',
+              gender: raw['gender'] as String?,
+            ),
+      ];
+      _selectCues();
+    }
+    notifyListeners();
   }
 
   void updateCueText(int index, String text) {
@@ -1504,19 +1639,110 @@ class RecapController extends ChangeNotifier {
         .toList(growable: false);
   }
 
+  /// Render-time ASR auto workflow: extract audio, run Nara ASR, fill the
+  /// Myanmar subtitles. Returns false when a stage fails (error is set).
+  Future<bool> _runAsrWorkflow(String uri) async {
+    final Directory work = await Directory.systemTemp.createTemp('nara-asr-');
+    asrInRender = true;
+    notifyListeners();
+    try {
+      asrProgress = 0.02;
+      asrStage = 'အသံကို ခွဲထုတ်နေသည်...';
+      notifyListeners();
+      if (!naraAsrReady) {
+        asrDownloading = true;
+        asrStage = 'Nara ASR မော်ဒယ် ဒေါင်းလုပ်နေသည်...';
+        notifyListeners();
+        final AsrStatus status = await engine.downloadAsrModels();
+        naraAsrReady = status.ready;
+        asrDownloading = false;
+        if (!naraAsrReady) {
+          error = 'Nara ASR မော်ဒယ် ဒေါင်းလုပ် မအောင်မြင်ပါ။';
+          return false;
+        }
+      }
+      String source = uri;
+      try {
+        final Map<Object?, Object?> fast = await engine.extractAudioStream(
+          uri,
+          '${work.path}/audio.m4a',
+        );
+        final String path = '${fast['path'] ?? ''}';
+        if (path.isNotEmpty) source = path;
+      } on Object {
+        source = uri;
+      }
+      asrProgress = 0.35;
+      asrStage = 'Nara ASR စာသားပြောင်းနေသည်...';
+      notifyListeners();
+      _startAsrTicker();
+      final List<EmbeddedSubtitle> found = await engine.transcribeVideo(
+        source,
+        engine: 'nara',
+      );
+      _asrTicker?.cancel();
+      if (found.isEmpty) {
+        error = 'Nara ASR က စကားသံ မတွေ့ပါ။ SRT ဖိုင်ဖြင့် ထည့်ပါ။';
+        return false;
+      }
+      cues = found
+          .asMap()
+          .entries
+          .map(
+            (MapEntry<int, EmbeddedSubtitle> entry) => SrtCue(
+              index: entry.key + 1,
+              startMs: entry.value.startMs,
+              endMs: entry.value.endMs,
+              text: entry.value.text,
+              gender: entry.value.gender,
+            ),
+          )
+          .toList(growable: false);
+      srtName = 'Nara ASR';
+      _selectCues();
+      asrProgress = 1;
+      asrStage = 'မြန်မာ စာတန်း အဆင်သင့် (${cues.length} ကြောင်း)';
+      notice = 'မြန်မာ စာတန်း ${cues.length} ကြောင်း အဆင်သင့်';
+      notifyListeners();
+      return true;
+    } on Object catch (exception) {
+      error = 'Nara ASR မအောင်မြင်ပါ - $exception';
+      notifyListeners();
+      return false;
+    } finally {
+      asrInRender = false;
+      asrDownloading = false;
+      _asrTicker?.cancel();
+      try {
+        await work.delete(recursive: true);
+      } catch (_) {}
+      notifyListeners();
+    }
+  }
+
   Future<void> generate() async {
     if (busy) return;
+    final String? uri = videoUri;
+    if (uri == null) {
+      error = 'ဗီဒီယို ဖိုင် အရင်ရွေးပါ။';
+      notifyListeners();
+      return;
+    }
+    if (renderAsr) {
+      busy = true;
+      error = null;
+      notice = null;
+      notifyListeners();
+      final bool ready = await _runAsrWorkflow(uri);
+      busy = false;
+      notifyListeners();
+      if (!ready) return;
+    }
     final List<RecapRenderSpan> spans = _renderSpans;
     if (narrationEnabled && !studio.hasVoice && selectedCues.isNotEmpty) {
       error =
           'Narration အတွက် TTS အသံ pack တစ်ခု အရင်ရွေးပါ၊ '
-          'သို့မဟုတ် Nara အသံ ပိတ်ပြီး ထုတ်ပါ။';
-      notifyListeners();
-      return;
-    }
-    final String? uri = videoUri;
-    if (uri == null) {
-      error = 'ဗီဒီယို ဖိုင် အရင်ရွေးပါ။';
+          'သို့မဟုတ် Speaker ကို ပိတ်ပြီး ထုတ်ပါ။';
       notifyListeners();
       return;
     }
@@ -1884,7 +2110,7 @@ class RecapController extends ChangeNotifier {
     autoRunning = true;
     error = null;
     notice = null;
-    autoStage = '1/5 Extract → Whisper';
+    autoStage = '1/5 Extract → Nara ASR';
     notifyListeners();
     try {
       await transcribeAudio();

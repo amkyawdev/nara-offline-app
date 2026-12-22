@@ -144,7 +144,7 @@ void main() {
     await tester.pumpWidget(
       _host(controller, QuotaService(identity: 't', license: 't')),
     );
-    await shoot(tester, 'studio_generating_360');
+    await shoot(tester, 'studio_generating_360', settle: false);
   });
 
   testWidgets('quota exhausted', (WidgetTester tester) async {

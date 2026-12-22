@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nara_tts/app/palette.dart';
+import 'package:nara_tts/app/progress_monitor.dart';
 import 'package:nara_tts/app/ui.dart';
 import 'package:nara_tts/app/theme.dart';
 import 'package:nara_tts/core/quota/quota_service.dart';
@@ -19,6 +20,7 @@ import 'package:nara_tts/features/tts/widgets/action_dock.dart';
 import 'package:nara_tts/shared/models/voices.dart';
 import 'package:nara_tts/features/player/player_page.dart';
 import 'package:nara_tts/features/voices/voice_page.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// The reading studio: type Burmese, pick a voice, listen offline.
 class StudioScreen extends StatefulWidget {
@@ -363,16 +365,16 @@ class _Header extends StatelessWidget {
           IconButton(
             onPressed: onBack,
             tooltip: l.back,
-            icon: Icon(Icons.arrow_back_rounded, color: p.onTeal),
+            icon: PixelIcon(Icons.arrow_back_rounded, color: p.onTeal),
           ),
         IconButton(
           onPressed: onManageVoices,
           tooltip: l.voices,
-          icon: Icon(Icons.record_voice_over_rounded, color: p.onTeal),
+          icon: PixelIcon(Icons.record_voice_over_rounded, color: p.onTeal),
         ),
         PopupMenuButton<String>(
           tooltip: l.more,
-          icon: Icon(Icons.more_vert_rounded, color: p.onTeal),
+          icon: PixelIcon(Icons.more_vert_rounded, color: p.onTeal),
           onSelected: (String value) {
             switch (value) {
               case 'export':
@@ -506,7 +508,7 @@ class _VoiceTile extends StatelessWidget {
                   child: IconButton(
                     onPressed: onPreview,
                     tooltip: l.play,
-                    icon: Icon(
+                    icon: PixelIcon(
                       Icons.play_circle_outline_rounded,
                       size: 22,
                       color: p.onTeal,
@@ -560,7 +562,7 @@ class _NoVoiceCard extends StatelessWidget {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: onManageVoices,
-            icon: const Icon(Icons.download_rounded, size: 18),
+            icon: const PixelIcon(Icons.download_rounded, size: 18),
             label: Text(l.chooseVoice),
             style: FilledButton.styleFrom(
               backgroundColor: p.teal,
@@ -607,7 +609,7 @@ class _EditorCard extends StatelessWidget {
                 child: IconButton(
                   onPressed: controller.text.isEmpty ? null : onClear,
                   tooltip: l.clear,
-                  icon: const Icon(Icons.close_rounded, size: 20),
+                  icon: const PixelIcon(Icons.close_rounded, size: 20),
                 ),
               ),
             ],
@@ -654,12 +656,12 @@ class _EditorCard extends StatelessWidget {
                     : () => Clipboard.setData(
                         ClipboardData(text: controller.text),
                       ),
-                icon: const Icon(Icons.copy_rounded, size: 16),
+                icon: const PixelIcon(Icons.copy_rounded, size: 16),
                 label: Text(l.copy),
               ),
               TextButton.icon(
                 onPressed: controller.busy ? null : controller.importTextFile,
-                icon: const Icon(Icons.upload_file_rounded, size: 16),
+                icon: const PixelIcon(Icons.upload_file_rounded, size: 16),
                 label: Text(l.importFile),
               ),
             ],
@@ -748,20 +750,17 @@ class _ControlsCard extends StatelessWidget {
               ],
             ],
           ),
-          if (controller.speaking && controller.chunkTotal > 1) ...<Widget>[
+          if (controller.speaking) ...<Widget>[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: (controller.chunkIndex + 1) / controller.chunkTotal,
-                minHeight: 6,
-                backgroundColor: p.goldSoft,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${l.chunk} ${controller.chunkIndex + 1} / ${controller.chunkTotal}',
-              style: TextStyle(fontSize: 12, color: p.muted),
+            ProgressMonitor(
+              progress: controller.chunkTotal <= 0
+                  ? 0
+                  : (controller.chunkIndex + 1) / controller.chunkTotal,
+              stage: controller.chunkTotal <= 0
+                  ? l.monitorWaiting
+                  : '${l.chunk} ${controller.chunkIndex + 1} / '
+                        '${controller.chunkTotal}',
+              myanmar: l.isMyanmar,
             ),
           ],
           const SizedBox(height: 8),
@@ -807,17 +806,17 @@ class _ControlsCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  icon: const Icon(Icons.play_circle_outline, size: 18),
+                  icon: const PixelIcon(Icons.play_circle_outline, size: 18),
                   label: Text(l.openPlayer),
                 ),
                 TextButton.icon(
                   onPressed: controller.saveExisting,
-                  icon: const Icon(Icons.download_rounded, size: 18),
+                  icon: const PixelIcon(Icons.download_rounded, size: 18),
                   label: Text(l.download),
                 ),
                 TextButton.icon(
                   onPressed: controller.shareLast,
-                  icon: const Icon(Icons.share_outlined, size: 18),
+                  icon: const PixelIcon(Icons.share_outlined, size: 18),
                   label: Text(l.share),
                 ),
               ],
@@ -1069,7 +1068,7 @@ class _PlanCard extends StatelessWidget {
             child: TextButton.icon(
               onPressed: () =>
                   Clipboard.setData(ClipboardData(text: controller.debugInfo)),
-              icon: const Icon(Icons.copy_rounded, size: 15),
+              icon: const PixelIcon(Icons.copy_rounded, size: 15),
               label: Text(l.debugInfo),
             ),
           ),

@@ -1,0 +1,1164 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recap Studio — layout demo</title>
+<style>
+@font-face{
+  font-family:'NotoMyanmar';
+  src:url('../onboarding/fonts/NotoSansMyanmar.ttf') format('truetype');
+  font-display:swap;
+}
+:root{
+  --cream:#F6F2FF; --card:#FFFFFF; --ink:#1B1230; --muted:#6B647F;
+  --teal:#5B21B6; --teal-deep:#2E1065; --gold:#7C3AED;
+  --soft:#EDE9FE; --on-teal:#FFFFFF; --line:rgba(27,18,48,.08);
+  --shadow:0 5px 18px rgba(27,18,48,.07);
+}
+[data-theme="dark"]{
+  --cream:#0E0A1A; --card:#1A1230; --ink:#EDE9FE; --muted:#A99FC4;
+  --teal:#A78BFA; --teal-deep:#12081F; --gold:#C4B5FD;
+  --soft:#2B1B4A; --on-teal:#FFFFFF; --line:rgba(237,233,254,.09);
+  --shadow:0 6px 20px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0;font-family:'NotoMyanmar',system-ui,-apple-system,'Segoe UI',sans-serif;
+  background:radial-gradient(1200px 800px at 50% -10%,#2b2340 0%,#151021 55%,#0b0813 100%);
+  color:#EDE9FE;display:flex;flex-direction:column;align-items:center;
+  gap:18px;padding:28px 16px 40px;
+}
+.demo-head{text-align:center;max-width:620px}
+.demo-head h1{margin:0 0 6px;font-size:19px;letter-spacing:.2px}
+.demo-head p{margin:0;font-size:13px;line-height:1.6;color:#B9AFD0}
+.theme-row{display:flex;gap:8px;align-items:center;font-size:12px;color:#B9AFD0}
+.theme-row button{
+  border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);
+  color:#EDE9FE;border-radius:999px;padding:7px 14px;font:inherit;font-size:12px;cursor:pointer;
+}
+.theme-row button[aria-pressed="true"]{background:#7C3AED;border-color:#7C3AED;color:#fff}
+
+/* ---------- phone frame ---------- */
+.phone{
+  position:relative;width:390px;height:844px;flex:0 0 auto;
+  border-radius:46px;border:10px solid #0b0912;background:var(--cream);
+  box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06) inset;
+  overflow:hidden;display:flex;flex-direction:column;color:var(--ink);
+  transition:background .2s ease,color .2s ease;
+}
+.notch{
+  position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  width:118px;height:26px;border-radius:16px;background:#0b0912;z-index:20;
+}
+.statusbar{
+  height:38px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-size:12.5px;font-weight:700;color:var(--ink);flex:0 0 auto;
+}
+.statusbar .right{display:flex;align-items:center;gap:6px;font-size:12px}
+
+/* ---------- top bar ---------- */
+.topbar{
+  height:54px;flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:0 8px;
+}
+.iconbtn{
+  width:44px;height:44px;border:0;background:transparent;color:var(--ink);
+  display:grid;place-items:center;border-radius:12px;cursor:pointer;font-size:21px;
+}
+.iconbtn:disabled{color:var(--muted);opacity:.42;cursor:default}
+.iconbtn:active:not(:disabled){background:var(--soft)}
+.badge{
+  width:44px;height:44px;display:grid;place-items:center;flex:0 0 auto;
+}
+.badge span{
+  width:30px;height:30px;border-radius:9px;background:linear-gradient(145deg,var(--gold),var(--teal));
+  color:#fff;display:grid;place-items:center;font-size:14px;font-weight:800;
+}
+.vdiv{width:1px;height:22px;background:var(--line);margin:0 2px}
+.spacer{flex:1}
+.textbtn{
+  border:0;background:transparent;color:var(--teal);font:inherit;font-size:13px;
+  font-weight:700;padding:10px;border-radius:10px;cursor:pointer;white-space:nowrap;
+}
+.textbtn:active{background:var(--soft)}
+.pill{
+  border:0;background:var(--teal);color:var(--on-teal);font:inherit;font-size:13px;
+  font-weight:800;padding:0 18px;height:40px;border-radius:999px;cursor:pointer;
+  box-shadow:0 6px 14px rgba(91,33,182,.28);white-space:nowrap;
+}
+.pill:disabled{opacity:.35;box-shadow:none;cursor:default}
+.pill:active:not(:disabled){transform:translateY(1px)}
+
+/* ---------- scroll body ---------- */
+.body{flex:1;min-height:0;display:flex;flex-direction:column}
+
+/* ---------- preview ---------- */
+.preview-card{
+  margin:2px 10px 0;background:var(--card);border:1px solid var(--line);
+  border-radius:18px;padding:8px;box-shadow:var(--shadow);flex:0 0 auto;
+}
+.target-row{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.target-row .tune{font-size:15px;color:var(--teal)}
+.target{
+  border:1px solid var(--line);background:var(--cream);color:var(--ink);
+  font:inherit;font-size:12px;font-weight:700;height:36px;padding:0 10px;
+  border-radius:8px;display:flex;align-items:center;gap:6px;cursor:pointer;
+  max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.target:active{background:var(--soft)}
+.live-head{display:flex;align-items:center;gap:6px;padding:2px 2px 6px}
+.live-icon{font-size:15px;color:var(--gold)}
+.live-title{flex:1;min-width:0;line-height:1.15}
+.live-title b{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-title small{display:block;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-hint{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.switch{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 auto}
+.switch input{opacity:0;width:0;height:0}
+.switch i{
+  position:absolute;inset:0;background:var(--line);border-radius:999px;transition:.18s;
+  border:1px solid var(--line);
+}
+.switch i:before{
+  content:"";position:absolute;width:18px;height:18px;border-radius:50%;
+  left:3px;top:2.5px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.18s;
+}
+.switch input:checked + i{background:var(--teal);border-color:var(--teal)}
+.switch input:checked + i:before{transform:translateX(18px)}
+.stage{
+  position:relative;height:184px;border-radius:14px;overflow:hidden;background:#08070d;
+  display:grid;place-items:center;
+}
+.stage .scene{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(120px 90px at 62% 38%,rgba(255,255,255,.20),transparent 70%),
+    radial-gradient(220px 160px at 30% 20%,rgba(167,139,250,.22),transparent 70%),
+    linear-gradient(160deg,#1a1d26 0%,#0d0f16 55%,#070609 100%);
+}
+.stage .scene:after{
+  content:"";position:absolute;left:50%;top:44%;width:86px;height:86px;margin-left:-43px;
+  border-radius:50%;background:radial-gradient(circle at 35% 30%,#5d5a66,#2a2830 70%);
+  filter:blur(.4px);opacity:.85;
+}
+.stage .topline{
+  position:absolute;top:9px;left:0;right:0;display:flex;justify-content:space-between;
+  padding:0 12px;font-size:8.5px;letter-spacing:.4px;color:rgba(255,255,255,.88);
+  text-transform:uppercase;font-weight:700;
+}
+.stage .topline em{font-style:normal;font-size:7px;color:#9c8fc4;letter-spacing:.6px}
+.stage .center{
+  position:relative;z-index:2;text-align:center;color:#fff;
+}
+.stage .center .glyph{display:block;color:rgba(255,255,255,.9);margin:0 auto 6px}
+.stage .center small{display:block;font-size:9.5px;color:rgba(255,255,255,.72)}
+.stage .subtitle{
+  position:absolute;left:8px;right:8px;bottom:22px;z-index:2;text-align:center;
+  font-size:26px;font-weight:700;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.8);
+  line-height:1.2;
+}
+.stage .badge-free{
+  position:absolute;right:10px;bottom:9px;z-index:2;font-size:7px;color:#cfc6e6;
+  border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:2px 6px;
+}
+
+/* ---------- timeline ---------- */
+.tl-card{
+  margin:4px 10px 0;background:var(--card);border:1px solid var(--line);
+  border-radius:18px;padding:6px 8px;box-shadow:var(--shadow);flex:0 0 auto;
+}
+.tl-head{display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:5px}
+.tl-head .clip{color:var(--muted);font-weight:600}
+.tl-body{position:relative;height:74px}
+.track{position:absolute;left:0;right:0;border-radius:6px;overflow:hidden}
+.track.video{top:0;height:24px;background:linear-gradient(90deg,var(--teal-deep),var(--teal))}
+.track.video .label{
+  position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 6px;
+  font-size:8px;font-weight:700;color:#fff;
+}
+.track.subs{top:29px;height:17px;background:var(--cream);display:flex;gap:3px;padding:2px}
+.track.subs i{display:block;height:100%;border-radius:4px;background:var(--teal);opacity:.55}
+.track.audio{top:50px;height:17px;background:var(--cream);display:flex;align-items:center;padding:0 6px;
+  font-size:7.5px;color:var(--muted);gap:4px}
+.playhead{position:absolute;top:-3px;bottom:0;left:31%;width:2px;background:var(--teal);border-radius:2px}
+.playhead:before{
+  content:"";position:absolute;top:-3px;left:-3px;width:8px;height:8px;border-radius:50%;background:var(--teal);
+}
+
+/* ---------- panel ---------- */
+.panel{
+  flex:1;min-height:0;overflow-y:auto;padding:8px 10px 12px;
+  scrollbar-width:thin;
+}
+.panel::-webkit-scrollbar{width:4px}
+.panel::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.panel-head h2{margin:0;font-size:15px;font-weight:800;letter-spacing:.1px}
+.panel-head .sub{color:var(--teal);font-size:12px;font-weight:700;white-space:nowrap}
+.panel-head .muted{color:var(--muted);font-size:13px}
+.panel-head .link{
+  border:0;background:transparent;color:var(--teal);font:inherit;font-size:12px;font-weight:700;
+  padding:6px 4px;cursor:pointer;white-space:nowrap;
+}
+.dropzone{
+  height:88px;border:1.4px dashed color-mix(in srgb,var(--teal) 48%,transparent);
+  border-radius:16px;display:flex;align-items:center;justify-content:center;gap:8px;
+  color:var(--teal);font-size:14px;font-weight:700;cursor:pointer;background:transparent;
+  width:100%;font-family:inherit;
+}
+.dropzone:active{background:color-mix(in srgb,var(--teal) 7%,transparent)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.tile{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;cursor:pointer;padding:8px 4px;font-family:inherit;color:var(--ink);
+  transition:border-color .15s ease,transform .08s ease;
+}
+.tile:active{transform:scale(.97)}
+.tile .ic{font-size:21px;line-height:1}
+.tile .lb{font-size:10.5px;font-weight:700;text-align:center;line-height:1.2}
+.tile.danger{color:#E0524A}
+.tile.selected{border:2px solid var(--teal);background:color-mix(in srgb,var(--teal) 7%,var(--card))}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;
+  box-shadow:var(--shadow);margin-top:8px;
+}
+.card h3{margin:0 0 8px;font-size:12.5px;font-weight:800}
+.row{display:flex;align-items:center;gap:8px}
+.row + .row{margin-top:8px}
+.field{flex:1;min-width:0}
+.field label{display:block;font-size:10.5px;color:var(--muted);margin-bottom:3px;font-weight:600}
+.input,.select{
+  width:100%;height:38px;border-radius:10px;border:1px solid var(--line);
+  background:var(--cream);color:var(--ink);font:inherit;font-size:12.5px;padding:0 10px;
+}
+.segmented{
+  display:flex;background:var(--cream);border:1px solid var(--line);border-radius:999px;
+  padding:3px;gap:2px;margin-bottom:8px;
+}
+.segmented button{
+  flex:1;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;
+  font-weight:700;height:32px;border-radius:999px;cursor:pointer;
+}
+.segmented button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;
+  height:34px;padding:0 14px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;
+}
+.chip[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:var(--on-teal)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.sw[aria-pressed="true"]{border-color:var(--teal);box-shadow:0 0 0 2px var(--card) inset}
+.slider{width:100%;accent-color:var(--teal)}
+.thumb-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.thumb{
+  flex:0 0 auto;width:64px;border-radius:12px;border:2px solid transparent;background:var(--cream);
+  padding:6px;text-align:center;font-size:10px;color:var(--muted);cursor:pointer;font-family:inherit;
+}
+.thumb[aria-pressed="true"]{border-color:var(--teal);color:var(--ink);font-weight:700}
+.thumb .box{height:34px;border-radius:8px;border:1.4px solid var(--muted);margin-bottom:5px}
+.thumb[aria-pressed="true"] .box{border-color:var(--teal)}
+.sub-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px}
+.sub-row .grow{flex:1;min-width:0}
+.sub-row .name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub-row .meta{font-size:10.5px;color:var(--muted)}
+.mini-pill{
+  border:1px solid var(--line);background:var(--cream);color:var(--ink);border-radius:999px;
+  font:inherit;font-size:11px;font-weight:700;height:28px;padding:0 10px;cursor:pointer;
+}
+.mini-pill[aria-pressed="true"]{background:var(--teal);color:var(--on-teal);border-color:var(--teal)}
+.empty-note{font-size:12.5px;color:var(--muted);margin:2px 0 8px}
+.kv{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px}
+.bar{height:6px;border-radius:999px;background:var(--soft);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:38%;background:var(--teal);border-radius:999px}
+
+/* ---------- dock ---------- */
+.dock{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-evenly;
+  background:var(--card);border-top:1px solid var(--line);padding:7px 4px;
+}
+.dock button{
+  border:0;background:transparent;color:var(--muted);height:44px;min-width:40px;
+  border-radius:999px;display:flex;align-items:center;justify-content:center;gap:6px;
+  font:inherit;cursor:pointer;padding:0 10px;transition:background .18s ease,color .18s ease,padding .18s ease;
+}
+.dock button .d-ic{font-size:19px;line-height:1}
+.dock button .d-lb{display:none;font-size:11.5px;font-weight:800;white-space:nowrap}
+.dock button[aria-pressed="true"]{background:var(--teal);color:var(--on-teal);padding:0 12px}
+.dock button[aria-pressed="true"] .d-ic{font-size:17px}
+.dock button[aria-pressed="true"] .d-lb{display:inline}
+
+/* ---------- toast ---------- */
+.toast{
+  position:absolute;left:14px;right:14px;bottom:74px;z-index:30;
+  background:color-mix(in srgb,var(--ink) 92%,transparent);color:var(--cream);
+  border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.4;
+  opacity:0;transform:translateY(8px);transition:.2s ease;pointer-events:none;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+.hidden{display:none!important}
+.hintline{font-size:11px;color:var(--muted);line-height:1.45;margin-top:6px}
+@media (max-width:460px){
+  body{padding:14px 8px 24px}
+  .phone{width:100%;max-width:390px;height:min(844px,calc(100dvh - 120px));border-radius:34px;border-width:7px}
+}
+
+/* ---------- 8-bit buttons only ---------- */
+.px{display:block;image-rendering:pixelated;flex:0 0 auto}
+.ico{display:block;flex:0 0 auto}
+.flow{list-style:none;margin:6px 0 0;padding:0;font-size:11px;color:var(--muted);line-height:1.7}
+.flow li:before{content:"✓";color:var(--teal);font-weight:800;margin-right:6px}
+.engine{display:inline-block;font-size:9.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 7px;margin-left:6px}
+.pxslot{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px}
+.pill,.textbtn,.tile,.dropzone,.target,.chip,.mini-pill,.thumb,.sw,
+.segmented button,.dock button{
+  border-radius:12px!important;
+  border:2px solid var(--ink)!important;
+  box-shadow:2px 2px 0 var(--ink);
+  transition:transform .06s steps(2),box-shadow .06s steps(2);
+}
+.pill{box-shadow:3px 3px 0 var(--ink);height:38px}
+.pill:active:not(:disabled),.tile:active,.dropzone:active,.target:active,
+.chip:active,.mini-pill:active,.thumb:active,.dock button:active{
+  transform:translate(2px,2px);
+  box-shadow:none!important;
+}
+.pill:active:not(:disabled){transform:translate(3px,3px)}
+.textbtn{box-shadow:none;border-color:transparent!important}
+.segmented{border-radius:999px;padding:3px;gap:3px}
+.segmented button{border-color:transparent!important;box-shadow:none;background:transparent}
+.segmented button[aria-pressed="true"]{
+  border-color:var(--ink)!important;box-shadow:2px 2px 0 var(--ink);
+  background:var(--card);margin:0;
+}
+.dock button{border-color:transparent!important;box-shadow:none}
+.dock button[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--teal) 16%,var(--card))!important;
+  border-color:var(--teal)!important;
+  box-shadow:2px 2px 0 var(--teal);
+}
+.sw{border-width:2px!important}
+.sw[aria-pressed="true"]{border-color:var(--ink)!important;box-shadow:2px 2px 0 var(--ink)}
+.sw-custom{position:relative;overflow:hidden;background:conic-gradient(#ef5350,#ffe066,#66bb6a,#42a5f5,#ab47bc,#ef5350)!important}
+.sw-custom input{position:absolute;inset:-6px;width:150%;height:150%;opacity:0;cursor:pointer}
+.card-gray{background:color-mix(in srgb,var(--ink) 8%,var(--card))}
+.thumb .box{transition:transform .18s steps(3)}
+.thumb[aria-pressed="true"] .box{animation:tPulse 1.2s steps(4) infinite}
+@keyframes tPulse{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+.t-fade{animation:tFade .7s steps(6) both}
+.t-slide{animation:tSlide .7s steps(6) both}
+.t-zoom{animation:tZoom .7s steps(6) both}
+.t-type{animation:tType .9s steps(9) both}
+@keyframes tFade{from{opacity:0}to{opacity:1}}
+@keyframes tSlide{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@keyframes tZoom{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:none}}
+@keyframes tType{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.transition-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.transition-row .thumb{width:70px}
+.transition-row .preview{height:34px;display:grid;place-items:center;font-weight:800;font-size:13px;color:var(--ink);border:1.6px solid var(--muted);margin-bottom:5px;background:var(--card)}
+.transition-row .thumb[aria-pressed="true"] .preview{
+  border-color:var(--teal);color:var(--teal);
+  animation:tPulse 1.2s steps(4) infinite;
+}
+</style>
+</head>
+<body>
+
+<div class="demo-head">
+  <h1>Recap Studio — layout demo</h1>
+  <p>ဒီ HTML frame က အသစ်ပြင်ထားတဲ့ Recap Page ရဲ့ layout နဲ့ button တွေကို ပြထားတာပါ။
+     Tool dock ကို နှိပ်ပြီး panel တစ်ခုချင်း ကြည့်နိုင်ပါတယ်။</p>
+</div>
+<div class="theme-row">
+  <span>Theme</span>
+  <button id="themeLight" aria-pressed="true">အလင်း</button>
+  <button id="themeDark" aria-pressed="false">အမှောင်</button>
+</div>
+
+<div class="phone" id="phone" data-theme="light">
+  <div class="notch"></div>
+  <div class="statusbar">
+    <span>1:18 PM</span>
+    <span class="right">▂▄▆ &nbsp; ◔ &nbsp; 19 ⚡</span>
+  </div>
+
+  <header class="topbar">
+    <div class="badge"><span>Z</span></div>
+    <span class="vdiv"></span>
+    <button class="iconbtn" id="undoBtn" title="နောက်ပြန်" disabled><span data-px="undo" data-px-size="20"></span></button>
+    <button class="iconbtn" id="redoBtn" title="ရှေ့သို့" disabled><span data-px="redo" data-px-size="20"></span></button>
+    <span class="spacer"></span>
+    <button class="textbtn" id="saveBtn">မူကြမ်း သိမ်း</button>
+    <button class="pill" id="exportBtn" disabled>ထုတ်မည်</button>
+  </header>
+
+  <div class="body">
+    <section class="preview-card">
+      <div class="target-row">
+        <span class="tune" data-icon="slider"></span>
+        <button class="target" id="targetBtn">တည်းဖြတ်နေသည်: စာတန်းထိုး ▾</button>
+      </div>
+      <div class="live-head">
+        <span class="live-icon" data-icon="film"></span>
+        <div class="live-title">
+          <b>Live Box Player</b>
+          <small>ပုံစံ အလိုက်အထို</small>
+        </div>
+        <button class="iconbtn" style="width:30px;height:30px;font-size:15px;color:var(--teal)" title="Play"><span data-px="play" data-px-size="16"></span></button>
+        <span class="live-hint">တိုက်ရိုက် ထိန်း</span>
+        <label class="switch"><input type="checkbox" id="touchSwitch" checked><i></i></label>
+        <button class="iconbtn" style="width:30px;height:30px;font-size:15px;color:var(--teal)" title="စာတန်း"><span data-px="tune" data-px-size="16"></span></button>
+      </div>
+
+      <div class="stage">
+        <div class="scene"></div>
+        <div class="topline"><span>Cinematic Movie Recap</span><em>ZERO ONNX</em></div>
+        <div class="center">
+          <span class="glyph" data-icon="play" data-icon-size="22"></span>
+          <small>Live preview</small>
+        </div>
+        <div class="subtitle" id="previewSubtitle">မင်္ဂလာပါ</div>
+        <span class="badge-free">16:9</span>
+      </div>
+    </section>
+
+    <section class="tl-card">
+      <div class="tl-head"><span id="tlTime">0:00 / 0:00</span><span class="clip" id="tlClip">1 clip</span></div>
+      <div class="tl-body">
+        <div class="track video"><div class="label"><span data-icon="film" data-icon-size="12"></span><span id="tlName">Video</span></div></div>
+        <div class="track subs">
+          <i style="width:22%"></i><i style="width:31%"></i><i style="width:18%"></i><i style="width:26%"></i>
+        </div>
+        <div class="track audio"><span data-icon="music" data-icon-size="12"></span><span>Audio</span></div>
+        <div class="playhead" id="playhead" style="left:31%"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel">
+
+      <!-- CLIP -->
+      <div class="panel-page" data-tool="clip">
+        <div class="panel-head">
+          <h2>Clip 1 · Video</h2>
+          <span class="sub" id="keepLabel">ထိန်းထားမည် 00:00 - 00:00</span>
+        </div>
+        <button class="dropzone" data-action="import">
+          <span data-px="film" data-px-size="20"></span><span>ဗီဒီယို တင်မည်</span>
+        </button>
+        <div class="grid">
+          <button class="tile" data-action="import"><span class="ic" data-px="film" data-px-size="22"></span><span class="lb">ရုပ်ရှင်</span></button>
+          <button class="tile" data-action="srt"><span class="ic" data-px="srt" data-px-size="22"></span><span class="lb">SRT</span></button>
+          <button class="tile" data-action="audio"><span class="ic" data-px="audio" data-px-size="22"></span><span class="lb">အသံ</span></button>
+          <button class="tile" data-action="voice"><span class="ic" data-px="voice" data-px-size="22"></span><span class="lb">အသံထွက်</span></button>
+          <button class="tile" data-action="image"><span class="ic" data-px="image" data-px-size="22"></span><span class="lb">ပုံ</span></button>
+          <button class="tile" data-action="script"><span class="ic" data-px="script" data-px-size="22"></span><span class="lb">Auto script</span></button>
+          <button class="tile danger" data-action="remove"><span class="ic" data-px="trash" data-px-size="22"></span><span class="lb">ဖျက်မည်</span></button>
+        </div>
+        <div class="card">
+          <h3>Subtitles Stream</h3>
+          <div class="sub-row cue-row">
+            <span class="mini-pill" aria-pressed="true">1</span>
+            <span class="grow"><span class="name">မင်္ဂလာပါ</span></span>
+            <span class="meta">0.0 – 1.2s</span>
+          </div>
+          <div class="sub-row cue-row">
+            <span class="mini-pill" aria-pressed="false">2</span>
+            <span class="grow"><span class="name">စမ်းသပ်မှု</span></span>
+            <span class="meta">1.4 – 2.6s</span>
+          </div>
+          <div class="kv"><span id="cueCount">0 cues</span><span>⤢</span></div>
+        </div>
+      </div>
+
+      <!-- TEXT -->
+      <div class="panel-page hidden" data-tool="text">
+        <div class="panel-head">
+          <h2>စာသား ကိရိယာများ</h2>
+          <button class="link" data-action="translate"><span data-px="translate" data-px-size="14"></span> ဘာသာပြန်</button>
+        </div>
+        <div class="segmented">
+          <button data-mode="offline" aria-pressed="true">အော့ဖ်လိုင်း</button>
+          <button data-mode="online" aria-pressed="false">အွန်လိုင်း</button>
+        </div>
+        <div class="card">
+          <h3>ခေါင်းစဉ်</h3>
+          <input class="input" id="titleInput" value="Cinematic Movie Recap">
+          <div class="row">
+            <div class="field"><label>အနေအထား</label>
+              <select class="select"><option>အောက်ခြေ</option><option>အလယ်</option><option>အပေါ်</option></select>
+            </div>
+            <div class="field"><label>ညှိမှု</label>
+              <select class="select"><option>အလယ်</option><option>ဘယ်</option><option>ညာ</option></select>
+            </div>
+            <div class="field"><label>လိုင်း</label>
+              <select class="select"><option>2</option><option>1</option><option>3</option></select>
+            </div>
+          </div>
+        </div>
+        <div class="card card-gray">
+          <h3>ဖောင့်</h3>
+          <div class="chips">
+            <button class="chip" aria-pressed="true">Noto Sans</button>
+            <button class="chip" aria-pressed="false">Padauk</button>
+            <button class="chip" aria-pressed="false">Akkhayar</button>
+          </div>
+          <h3 style="margin-top:10px">အရွယ်</h3>
+          <div class="segmented">
+            <button aria-pressed="false">S</button>
+            <button aria-pressed="true">M</button>
+            <button aria-pressed="false">L</button>
+          </div>
+          <h3>စာသား အရောင် <span style="color:var(--muted);font-weight:600">(အရောင်စုံ)</span></h3>
+          <div class="swatches">
+            <button class="sw" data-color="#FFFFFF" aria-pressed="true" style="background:#FFFFFF"></button>
+            <button class="sw" data-color="#000000" aria-pressed="false" style="background:#000000"></button>
+            <button class="sw" data-color="#BDBDBD" aria-pressed="false" style="background:#BDBDBD"></button>
+            <button class="sw" data-color="#FFE066" aria-pressed="false" style="background:#FFE066"></button>
+            <button class="sw" data-color="#FFB74D" aria-pressed="false" style="background:#FFB74D"></button>
+            <button class="sw" data-color="#EF5350" aria-pressed="false" style="background:#EF5350"></button>
+            <button class="sw" data-color="#EC407A" aria-pressed="false" style="background:#EC407A"></button>
+            <button class="sw" data-color="#AB47BC" aria-pressed="false" style="background:#AB47BC"></button>
+            <button class="sw" data-color="#7E57C2" aria-pressed="false" style="background:#7E57C2"></button>
+            <button class="sw" data-color="#42A5F5" aria-pressed="false" style="background:#42A5F5"></button>
+            <button class="sw" data-color="#26A69A" aria-pressed="false" style="background:#26A69A"></button>
+            <button class="sw" data-color="#66BB6A" aria-pressed="false" style="background:#66BB6A"></button>
+            <button class="sw" data-color="#8D6E63" aria-pressed="false" style="background:#8D6E63"></button>
+            <button class="sw" data-color="#FFF3E0" aria-pressed="false" style="background:#FFF3E0"></button>
+            <label class="sw sw-custom" title="အရောင် အားလုံး">
+              <input type="color" id="customColor" value="#ffffff" aria-label="အရောင် ရွေးမည်">
+            </label>
+          </div>
+          <h3 style="margin-top:10px">နောက်ခံ အလင်း/အမှောင်</h3>
+          <input class="slider" type="range" min="0" max="100" value="55" id="opacityRange">
+        </div>
+        <div class="card card-gray">
+          <div class="panel-head" style="margin:0 0 8px">
+            <h3 style="margin:0">စာသား ကူးပြောင်းမှု</h3>
+            <button class="link" id="replayTransition">▶ ပြန်ကြည့်</button>
+          </div>
+          <div class="transition-row">
+            <button class="thumb" data-transition="t-fade" aria-pressed="true"><span class="preview">Aa</span>Fade</button>
+            <button class="thumb" data-transition="t-slide" aria-pressed="false"><span class="preview">Aa</span>Slide</button>
+            <button class="thumb" data-transition="t-zoom" aria-pressed="false"><span class="preview">Aa</span>Zoom</button>
+            <button class="thumb" data-transition="t-type" aria-pressed="false"><span class="preview">Aa</span>Type</button>
+          </div>
+          <div class="hintline">ရွေးထားတဲ့ animation ကို preview မှာ ချက်ချင်း ပြပါမည်။</div>
+        </div>
+      </div>
+
+      <!-- STICKER -->
+      <div class="panel-page hidden" data-tool="sticker">
+        <div class="panel-head">
+          <h2 class="muted" id="stickerCount">Sticker မရှိသေးပါ</h2>
+          <button class="link" data-action="image">+ ပုံ ထည့်မည်</button>
+        </div>
+        <button class="dropzone" data-action="image"><span data-px="image" data-px-size="20"></span><span>ပုံ ထည့်မည်</span></button>
+        <div class="card">
+          <h3>Overlay tools</h3>
+          <div class="row">
+            <button class="mini-pill" aria-pressed="true">ရွေးထား</button>
+            <button class="mini-pill">ရွှေ့</button>
+            <button class="mini-pill">အရွယ်</button>
+            <button class="mini-pill">အလွှာ</button>
+          </div>
+          <div class="kv"><span>Frame · Border · Shadow · Opacity</span><span data-icon="film" data-icon-size="14"></span></div>
+        </div>
+      </div>
+
+      <!-- MARK -->
+      <div class="panel-page hidden" data-tool="mark">
+        <div class="panel-head">
+          <h2>Effects</h2>
+          <button class="link" data-action="wiper"><span data-px="translate" data-px-size="14"></span> Wiper</button>
+        </div>
+        <div class="card">
+          <div class="row">
+            <div class="grow"><h3 style="margin:0">Effects &amp; Motion</h3>
+              <div class="hintline">Colour grades preview live; particles and transitions apply on render.</div>
+            </div>
+            <span class="meta">2 ရွေးထား</span>
+          </div>
+          <div class="bar"><i></i></div>
+        </div>
+        <div class="card">
+          <h3>Motion library</h3>
+          <div class="thumb-row">
+            <button class="thumb" aria-pressed="true"><span class="box"></span>None</button>
+            <button class="thumb" aria-pressed="false"><span class="box"></span>Pan</button>
+            <button class="thumb" aria-pressed="false"><span class="box"></span>Zoom</button>
+            <button class="thumb" aria-pressed="false"><span class="box"></span>Wave</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MUSIC -->
+      <div class="panel-page hidden" data-tool="music">
+        <button class="dropzone" data-action="audio"><span data-px="music" data-px-size="20"></span><span>စက်ထဲမှ ဂီတ ရွေးမည်</span></button>
+        <div class="hintline">ထုတ်ချိန်တွင် ဂီတကို ဗီဒီယိုအသံနှင့် ရောပါမည်။</div>
+        <div class="card">
+          <h3>အသံ တင်မည်</h3>
+          <div class="kv" style="margin:0 0 8px"><span>အသံ မရှိသေးပါ</span><span>—</span></div>
+          <button class="mini-pill" data-action="audio">ဂီတ ရွေးမည်</button>
+        </div>
+        <div class="card">
+          <div class="row">
+            <div class="grow"><h3 style="margin:0">Voice / narration</h3>
+              <div class="hintline">Nara အသံဖြင့် ဖတ်ပါမည်</div>
+            </div>
+            <label class="switch"><input type="checkbox" checked><i></i></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- FRAME -->
+      <div class="panel-page hidden" data-tool="frame">
+        <div class="panel-head"><h2>ဗီဒီယို တစ်ခုလုံး၏ frame</h2></div>
+        <div class="thumb-row">
+          <button class="thumb" data-aspect="original" aria-pressed="true"><span class="box" style="width:22px;height:34px;margin:0 auto 5px"></span>Original</button>
+          <button class="thumb" data-aspect="9:16" aria-pressed="false"><span class="box" style="width:20px;height:34px;margin:0 auto 5px"></span>9:16</button>
+          <button class="thumb" data-aspect="16:9" aria-pressed="false"><span class="box" style="width:38px;height:22px;margin:6px auto 11px"></span>16:9</button>
+          <button class="thumb" data-aspect="1:1" aria-pressed="false"><span class="box" style="width:28px;height:28px;margin:3px auto 8px"></span>1:1</button>
+          <button class="thumb" data-aspect="4:5" aria-pressed="false"><span class="box" style="width:24px;height:30px;margin:2px auto 7px"></span>4:5</button>
+        </div>
+        <div class="card">
+          <div class="row">
+            <span class="field" style="flex:0 0 96px;font-size:12px;color:var(--muted)">Off frame clips</span>
+            <div class="segmented" style="flex:1;margin:0">
+              <button data-fit="fit" aria-pressed="true">Fit</button>
+              <button data-fit="fill" aria-pressed="false">Fill</button>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <span class="field" style="flex:0 0 96px;font-size:12px;color:var(--muted)">နောက်ခံ</span>
+            <div class="chips">
+              <button class="chip" data-bg="blur" aria-pressed="true">Blur</button>
+              <button class="chip" data-bg="black" aria-pressed="false">Black</button>
+              <button class="chip" data-bg="white" aria-pressed="false">White</button>
+              <button class="chip" data-bg="other" aria-pressed="false">Other</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <div class="field"><label>ထွက်ရှိ အရွယ်</label>
+              <select class="select"><option>1080 × 1920</option><option>720 × 1280</option></select>
+            </div>
+            <div class="field"><label>Aspect</label>
+              <div class="input" style="display:flex;align-items:center" id="aspectLabel">9:16</div>
+            </div>
+          </div>
+          <div class="kv"><span>1080 × 1920 · follow the source orientation</span></div>
+        </div>
+        <div class="card">
+          <h3>Watermark</h3>
+          <input class="input" value="ZERO ONNX">
+          <div class="hintline">Watermark ပြင်ရန် ငွေပေးချေမှု လိုအပ်ပါသည်။</div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div class="grow">
+              <h3 style="margin:0">ASR on / off</h3>
+              <div class="hintline">Render မလုပ်ခင် အသံမှ မြန်မာ စာတန်း အလိုအလျောက် ထုတ်မည်</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="asrToggle"><i></i></label>
+          </div>
+          <div id="asrFlow" class="hidden">
+            <div class="card-gray" style="border-radius:10px;padding:8px;margin-top:8px">
+              <b style="font-size:11.5px">ASR Auto Workflow</b>
+              <ol class="flow">
+                <li>အသံကို ခွဲထုတ်မည် (ffmpeg / stream cutting)</li>
+                <li>ASR running…</li>
+                <li>မြန်မာ စာတန်း OK</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div class="grow">
+              <h3 style="margin:0">Speaker on / off</h3>
+              <div class="hintline">Nara အသံဖြင့် ဖတ်မည်</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="speakerToggle" checked><i></i></label>
+          </div>
+          <div id="voiceList" style="margin-top:8px">
+            <div class="hintline" style="margin:0 0 5px">Model list — အသံ ရွေးပါ</div>
+            <div class="chips">
+              <button class="chip" data-voice="နီလာ" aria-pressed="true">နီလာ</button>
+              <button class="chip" data-voice="မောင်မောင်" aria-pressed="false">မောင်မောင်</button>
+              <button class="chip" data-voice="သီတာ" aria-pressed="false">သီတာ</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div class="grow">
+              <h3 style="margin:0">Auto Scene on / off</h3>
+              <div class="hintline">Scene ခွဲပြီး အနည်းဆုံး အရှည် ရွေးမည်</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="sceneToggle" checked><i></i></label>
+          </div>
+          <div id="sceneMin" style="margin-top:8px">
+            <div class="hintline" style="margin:0 0 5px">အနည်းဆုံး အရှည်</div>
+            <div class="chips">
+              <button class="chip" data-min="2" aria-pressed="false">2 min</button>
+              <button class="chip" data-min="3" aria-pressed="true">3 min</button>
+              <button class="chip" data-min="4" aria-pressed="false">4 min</button>
+              <button class="chip" data-min="5" aria-pressed="false">5 min</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </div>
+
+  <nav class="dock" id="dock">
+    <button data-tool="clip" aria-label="Clip" aria-pressed="true"><span class="d-ic pxslot" data-px="film" data-px-size="19"></span><span class="d-lb">Clip</span></button>
+    <button data-tool="text" aria-label="စာသား" aria-pressed="false"><span class="d-ic pxslot" data-px="text" data-px-size="19"></span><span class="d-lb">စာသား</span></button>
+    <button data-tool="sticker" aria-label="Sticker" aria-pressed="false"><span class="d-ic pxslot" data-px="smile" data-px-size="19"></span><span class="d-lb">Sticker</span></button>
+    <button data-tool="mark" aria-label="Mark" aria-pressed="false"><span class="d-ic pxslot" data-px="pen" data-px-size="19"></span><span class="d-lb">Mark</span></button>
+    <button data-tool="music" aria-label="ဂီတ" aria-pressed="false"><span class="d-ic pxslot" data-px="music" data-px-size="19"></span><span class="d-lb">ဂီတ</span></button>
+    <button data-tool="frame" aria-label="Frame" aria-pressed="false"><span class="d-ic pxslot" data-px="frame" data-px-size="19"></span><span class="d-lb">Frame</span></button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function(){
+
+  const PIXEL = {
+    close:['10000001','01000010','00100100','00011000','00011000','00100100','01000010','10000001'],
+    undo:['00001000','00011000','00111000','01111111','00111000','00011000','00001000','00000000'],
+    redo:['00010000','00011000','00011100','11111110','00011100','00011000','00010000','00000000'],
+    save:['11111111','10000001','10111101','10111101','10111101','10000001','11111111','00000000'],
+    export:['00000111','00000110','00001100','00011000','00110000','01100000','11000000','00000000'],
+    film:['11111111','10101010','11111111','10000001','10100101','10000001','11111111','00000000'],
+    movie:['11111111','10101010','11111111','10000001','10100101','10000001','11111111','00000000'],
+    text:['11111111','00011000','00011000','00011000','00011000','00011000','00011000','00000000'],
+    smile:['00111100','01000010','10100101','10000001','10100101','10011001','01000010','00111100'],
+    pen:['00000110','00001110','00011100','00111000','01110000','11100000','11000000','00000000'],
+    music:['00011000','00111100','00100100','00100100','00100100','01100110','01100110','00000000'],
+    frame:['11000011','11000011','00000000','00000000','00000000','00000000','11000011','11000011'],
+    play:['00011000','00111000','01111000','11111000','01111000','00111000','00011000','00000000'],
+    gear:['00111100','01011010','11011011','11111111','11011011','01011010','00111100','00000000'],
+    tune:['00000000','11111111','00011000','00000000','11111111','00011000','00000000','00000000'],
+    srt:['00111110','00100010','00101010','00100100','00100010','00100010','00111110','00000000'],
+    audio:['00010000','00110000','01110000','11111111','11111111','01110000','00110000','00010000'],
+    voice:['00011000','00111100','00111100','00111100','00011000','00100100','01011010','00000000'],
+    image:['00000000','00111000','01000100','00000000','00110000','01111000','11111100','00000000'],
+    scenes:['11111111','10100101','10100101','11111111','10100101','10100101','11111111','00000000'],
+    script:['00011000','00011000','01111110','11111111','01111110','00011000','00011000','00000000'],
+    trash:['00111100','01111110','11111111','01111110','01111110','01111110','00111100','00000000'],
+    plus:['00011000','00011000','00011000','11111111','11111111','00011000','00011000','00011000'],
+    translate:['00000000','00111110','01100000','11111111','00000110','01111100','00000000','00000000'],
+    check:['00000001','00000011','00000110','00001100','10011000','11110000','01100000','00000000']
+  };
+
+  const ICONS = {
+    close:'<path d="M6 6l12 12M18 6L6 18"/>',
+    undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 010 14h-2"/>',
+    redo:'<path d="M15 14l5-5-5-5"/><path d="M20 9h-9a7 7 0 000 14h2"/>',
+    play:'<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/>',
+    pause:'<rect x="7" y="5" width="3" height="14" fill="currentColor" stroke="none"/><rect x="14" y="5" width="3" height="14" fill="currentColor" stroke="none"/>',
+    slider:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
+    film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    file:'<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
+    speaker:'<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18 6a9 9 0 010 12"/>',
+    mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+    image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5L5 20"/>',
+    grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+    sparkle:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+    trash:'<path d="M4 7h16M10 7V5h4v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    music:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+    frame:'<path d="M7 3v18M17 3v18M3 7h18M3 17h18"/>',
+    menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+    download:'<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+    copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h8"/>',
+    share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/>',
+    translate:'<path d="M4 5h8M8 5v2c0 4-2 6-4 7M5 9c1 2 3 3 5 4"/><path d="M14 19l4-9 4 9M15.5 16h5"/>'
+  };
+  function iconSvg(name, size){
+    return '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || ICONS.frame) + '</svg>';
+  }
+  document.querySelectorAll('[data-icon]').forEach(el => {
+    el.innerHTML = iconSvg(el.dataset.icon, Number(el.dataset.iconSize || 20));
+  });
+
+  // Retro pixel line icons on a 16x16 grid (thin, crisp strokes).
+  const PIXP = {
+    play:'<path d="M5 3l8 5-8 5z"/>',
+    undo:'<path d="M5 5H2v3"/><path d="M2 8a6 6 0 1 0 3-5"/>',
+    redo:'<path d="M11 5h3v3"/><path d="M14 8a6 6 0 1 1-3-5"/>',
+    tune:'<path d="M2 5h12M2 11h12"/><rect x="4.5" y="3" width="2" height="4"/><rect x="9.5" y="9" width="2" height="4"/>',
+    film:'<rect x="2" y="3" width="12" height="10"/><path d="M5 3v10M11 3v10M2 6h3M2 10h3M11 6h3M11 10h3"/>',
+    srt:'<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/><path d="M6 9h4M6 11h4"/>',
+    audio:'<path d="M3 6h3l4-3v10L6 10H3z"/><path d="M12 5l2 3-2 3"/>',
+    voice:'<rect x="6" y="2" width="4" height="7" rx="2"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/>',
+    mic:'<rect x="6" y="2" width="4" height="7" rx="2"/><path d="M4 8a4 4 0 0 0 8 0M8 12v2"/>',
+    image:'<rect x="2" y="3" width="12" height="10"/><circle cx="6" cy="6" r="1.2"/><path d="M2 12l4-4 3 3 2-2 3 3"/>',
+    scenes:'<rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/>',
+    script:'<path d="M8 2l1.5 4.5L14 8l-4.5 1.5L8 14l-1.5-4.5L2 8l4.5-1.5z"/>',
+    trash:'<path d="M2 4h12M6 4V2h4v2M4 4l1 10h6l1-10"/><path d="M7 6v6M9 6v6"/>',
+    music:'<path d="M6 12V4l7-1v8"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="11" r="1.5"/>',
+    frame:'<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/>',
+    menu:'<path d="M2 4h12M2 8h12M2 12h12"/>',
+    download:'<path d="M8 2v8M5 8l3 3 3-3M2 13h12"/>',
+    copy:'<rect x="5" y="5" width="9" height="9"/><path d="M3 11V3h8"/>',
+    share:'<circle cx="3" cy="8" r="1.5"/><circle cx="12" cy="3" r="1.5"/><circle cx="12" cy="13" r="1.5"/><path d="M4.3 7.2l6.4-3.4M4.3 8.8l6.4 3.4"/>',
+    translate:'<path d="M2 4h7M5.5 4v1c0 3-1.5 5-3 6M3 7c1 2 2.5 3 4 3"/><path d="M9 13l3-7 3 7M10 11h4"/>',
+    gear:'<circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/>',
+    info:'<circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 5h.01"/>',
+    text:'<path d="M2 3h12M8 3v10"/>',
+    smile:'<circle cx="8" cy="8" r="6"/><path d="M5.5 9.5c.8 1.2 1.8 1.8 2.5 1.8s1.7-.6 2.5-1.8"/><path d="M6 6h.01M10 6h.01"/>',
+    pen:'<path d="M3 13l1-3 7-7 2 2-7 7z"/><path d="M10 4l2 2"/>',
+    check:'<path d="M3 8l3 3 7-7"/>',
+    search:'<circle cx="7" cy="7" r="4"/><path d="M10 10l4 4"/>',
+    globe:'<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',
+    assistant:'<rect x="3" y="4" width="10" height="8" rx="2"/><path d="M6 8h.01M10 8h.01"/><path d="M8 4V2M5 12v2M11 12v2"/>',
+    transfer:'<path d="M5 2v10M2 9l3 3 3-3M11 14V4M8 7l3-3 3 3"/>'
+  };
+  function pxSvg(name, size){
+    const body = PIXP[name] || PIXP.frame;
+    return '<svg class="px" width="' + size + '" height="' + size + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" aria-hidden="true">' + body + '</svg>';
+  }
+
+  document.querySelectorAll('[data-px]').forEach(el => {
+    el.innerHTML = pxSvg(el.dataset.px, Number(el.dataset.pxSize || 20));
+  });
+
+  const phone = document.getElementById('phone');
+  const dock = document.getElementById('dock');
+  const panel = document.getElementById('panel');
+  const toast = document.getElementById('toast');
+  const exportBtn = document.getElementById('exportBtn');
+  const undoBtn = document.getElementById('undoBtn');
+  const redoBtn = document.getElementById('redoBtn');
+
+  const state = {
+    tool:'clip', video:false, cues:0,
+    title:'Cinematic Movie Recap', size:'M', opacity:55,
+    aspect:'original', fit:'fit', bg:'blur', theme:'light',
+    textColor:'#FFFFFF', transition:'t-fade',
+    asr:false, speaker:true, autoScene:true, min:3
+  };
+  let past = [], future = [], toastTimer = null;
+
+  // Deep link for the demo: /recap/#text opens the Text panel.
+  const hash = location.hash.replace('#', '');
+  const initialTool = hash.replace('-end', '');
+  const startAtEnd = hash.endsWith('-end');
+  if (['clip','text','sticker','mark','music','frame'].includes(initialTool)) {
+    state.tool = initialTool;
+  }
+
+  const snapshot = () => JSON.stringify(state);
+
+  function commit(prev){
+    past.push(prev);
+    if(past.length > 40) past.shift();
+    future = [];
+    syncHistory();
+  }
+  function syncHistory(){
+    undoBtn.disabled = past.length === 0;
+    redoBtn.disabled = future.length === 0;
+  }
+  function restore(json){
+    Object.assign(state, JSON.parse(json));
+    renderAll();
+  }
+
+  function showToast(text){
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  function setTool(tool){
+    if(state.tool === tool) return;
+    const prev = snapshot();
+    state.tool = tool;
+    commit(prev);
+    renderAll();
+  }
+
+  function syncDock(){
+    dock.querySelectorAll('button').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.tool === state.tool));
+    });
+  }
+
+  function syncPanels(){
+    panel.querySelectorAll('.panel-page').forEach(p => {
+      p.classList.toggle('hidden', p.dataset.tool !== state.tool);
+    });
+    panel.scrollTop = 0;
+  }
+
+  function syncVideo(){
+    document.getElementById('tlName').textContent = state.video ? 'VID_20261222.mp4' : 'Video';
+    document.getElementById('tlTime').textContent = state.video ? '0:00 / 3:19' : '0:00 / 0:00';
+    document.getElementById('tlClip').textContent = state.video ? '1 clip' : 'No clip';
+    document.getElementById('keepLabel').textContent =
+      'ထိန်းထားမည် ' + (state.video ? '00:00 - 03:19' : '00:00 - 00:00');
+    exportBtn.disabled = !(state.video && state.cues > 0);
+    document.getElementById('previewSubtitle').textContent =
+      state.video ? 'မင်္ဂလာပါ' : 'ဗီဒီယို တင်ပါ';
+    const hasCues = state.video && state.cues > 0;
+    document.querySelectorAll('.track.subs i').forEach(bar => {
+      bar.style.display = hasCues ? '' : 'none';
+    });
+    document.querySelectorAll('.cue-row').forEach(row => {
+      row.classList.toggle('hidden', !hasCues);
+    });
+    document.getElementById('cueCount').textContent = hasCues ? '2 cues' : '0 cues';
+    document.getElementById('playhead').style.display =
+      state.video ? '' : 'none';
+  }
+
+  function applyTransition(animate){
+    const sub = document.getElementById('previewSubtitle');
+    sub.style.color = state.textColor;
+    sub.classList.remove('t-fade','t-slide','t-zoom','t-type');
+    if(!animate) return;
+    void sub.offsetWidth;
+    sub.classList.add(state.transition);
+  }
+
+  function syncControls(){
+    const title = document.getElementById('titleInput');
+    if(title && title.value !== state.title) title.value = state.title;
+    const range = document.getElementById('opacityRange');
+    if(range && Number(range.value) !== state.opacity) range.value = state.opacity;
+    document.getElementById('aspectLabel').textContent = state.aspect === 'original' ? '9:16' : state.aspect;
+    applyTransition(false);
+    phone.dataset.theme = state.theme;
+    document.getElementById('themeLight').setAttribute('aria-pressed', String(state.theme === 'light'));
+    document.getElementById('themeDark').setAttribute('aria-pressed', String(state.theme === 'dark'));
+  }
+
+  function renderAll(){ syncDock(); syncPanels(); syncVideo(); syncControls(); }
+
+  function act(name){
+    const prev = snapshot();
+    switch(name){
+      case 'import':
+        state.video = true; state.cues = Math.max(state.cues, 2);
+        commit(prev); renderAll();
+        showToast('ဗီဒီယို တင်ပြီး · 3:19 · 1 clip');
+        break;
+      case 'srt':
+        state.cues = 2; commit(prev); renderAll();
+        showToast('SRT ဖိုင်တွင် cue 2 ခု ထည့်ပြီး');
+        break;
+      case 'remove':
+        if(!state.video){ showToast('ဖျက်ရန် ဗီဒီယို မရှိပါ'); return; }
+        state.video = false; state.cues = 0;
+        commit(prev); renderAll();
+        showToast('ဗီဒီယို ဖျက်ပြီး');
+        break;
+      case 'audio': showToast('ဂီတ ရွေးချယ်မှု (demo)'); break;
+      case 'voice': showToast('အသံ အသစ် ဖမ်းယူမှု (demo)'); break;
+      case 'image': showToast('ပုံ ထည့်မှု (demo)'); break;
+      case 'script': showToast('Auto script (demo)'); break;
+      case 'translate': showToast('ဘာသာပြန် (demo)'); break;
+      case 'wiper': showToast('Wiper ကူးပြောင်းမှု (demo)'); break;
+    }
+  }
+
+  dock.addEventListener('click', e => {
+    const b = e.target.closest('button[data-tool]');
+    if(b) setTool(b.dataset.tool);
+  });
+
+  panel.addEventListener('click', e => {
+    const action = e.target.closest('[data-action]');
+    if(action){ act(action.dataset.action); return; }
+
+    const mode = e.target.closest('[data-mode]');
+    if(mode){
+      panel.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === mode)));
+      showToast(mode.dataset.mode === 'offline' ? 'အော့ဖ်လိုင်း စနစ်' : 'အွန်လိုင်း စနစ်');
+      return;
+    }
+
+    const aspect = e.target.closest('[data-aspect]');
+    if(aspect){
+      const prev = snapshot();
+      state.aspect = aspect.dataset.aspect;
+      panel.querySelectorAll('[data-aspect]').forEach(b => b.setAttribute('aria-pressed', String(b === aspect)));
+      commit(prev); syncControls();
+      return;
+    }
+
+    const fit = e.target.closest('[data-fit]');
+    if(fit){
+      const prev = snapshot();
+      state.fit = fit.dataset.fit;
+      panel.querySelectorAll('[data-fit]').forEach(b => b.setAttribute('aria-pressed', String(b === fit)));
+      commit(prev);
+      return;
+    }
+
+    const bg = e.target.closest('[data-bg]');
+    if(bg){
+      const prev = snapshot();
+      state.bg = bg.dataset.bg;
+      panel.querySelectorAll('[data-bg]').forEach(b => b.setAttribute('aria-pressed', String(b === bg)));
+      commit(prev);
+      return;
+    }
+
+    const chip = e.target.closest('.chip');
+    if(chip && !chip.dataset.bg){
+      chip.parentElement.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b === chip)));
+      return;
+    }
+
+    const thumb = e.target.closest('.thumb');
+    if(thumb){
+      const prev = snapshot();
+      thumb.parentElement.querySelectorAll('.thumb').forEach(b => b.setAttribute('aria-pressed', String(b === thumb)));
+      if(thumb.dataset.transition){
+        state.transition = thumb.dataset.transition;
+        applyTransition(true);
+        commit(prev);
+        showToast('စာသား ကူးပြောင်းမှု: ' + thumb.textContent.trim());
+      }
+      return;
+    }
+
+    const sw = e.target.closest('.sw');
+    if(sw && sw.dataset.color){
+      const prev = snapshot();
+      state.textColor = sw.dataset.color;
+      sw.parentElement.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', String(b === sw)));
+      applyTransition(false);
+      commit(prev);
+      return;
+    }
+
+    const mini = e.target.closest('.mini-pill');
+    if(mini && !mini.dataset.action){
+      mini.parentElement.querySelectorAll('.mini-pill').forEach(b => b.setAttribute('aria-pressed', String(b === mini)));
+    }
+  });
+
+  const titleInput = document.getElementById('titleInput');
+  if(titleInput){
+    titleInput.addEventListener('change', () => {
+      const prev = snapshot();
+      state.title = titleInput.value.trim() || 'Untitled';
+      commit(prev);
+    });
+  }
+
+  const opacityRange = document.getElementById('opacityRange');
+  if(opacityRange){
+    opacityRange.addEventListener('change', () => {
+      const prev = snapshot();
+      state.opacity = Number(opacityRange.value);
+      commit(prev);
+    });
+  }
+
+  document.getElementById('saveBtn').addEventListener('click', () => {
+    showToast('မူကြမ်း သိမ်းပြီး · recap_draft.json');
+  });
+
+  exportBtn.addEventListener('click', () => {
+    if(exportBtn.disabled) return;
+    showToast('Recap ထုတ်နေသည်… (demo)');
+    exportBtn.disabled = true;
+    setTimeout(() => { exportBtn.disabled = false; showToast('Recap ဗီဒီယို အဆင်သင့် (demo)'); }, 1600);
+  });
+
+  undoBtn.addEventListener('click', () => {
+    if(!past.length) return;
+    future.push(snapshot());
+    restore(past.pop());
+    syncHistory();
+    showToast('နောက်ပြန်');
+  });
+
+  redoBtn.addEventListener('click', () => {
+    if(!future.length) return;
+    past.push(snapshot());
+    restore(future.pop());
+    syncHistory();
+    showToast('ရှေ့သို့');
+  });
+
+  document.getElementById('themeLight').addEventListener('click', () => {
+    const prev = snapshot(); state.theme = 'light'; commit(prev); syncControls();
+  });
+  document.getElementById('themeDark').addEventListener('click', () => {
+    const prev = snapshot(); state.theme = 'dark'; commit(prev); syncControls();
+  });
+
+  document.getElementById('targetBtn').addEventListener('click', () => {
+    const targets = ['စာတန်းထိုး','ခေါင်းစဉ်','Watermark','Logo','Text cover'];
+    const current = document.getElementById('targetBtn').textContent.split(': ')[1].replace(' ▾','');
+    const next = targets[(targets.indexOf(current) + 1) % targets.length];
+    document.getElementById('targetBtn').textContent = 'တည်းဖြတ်နေသည်: ' + next + ' ▾';
+  });
+
+  const customColor = document.getElementById('customColor');
+  if(customColor){
+    customColor.addEventListener('input', () => {
+      state.textColor = customColor.value.toUpperCase();
+      document.querySelectorAll('.sw[data-color]').forEach(b => b.setAttribute('aria-pressed','false'));
+      applyTransition(false);
+    });
+  }
+
+  const replay = document.getElementById('replayTransition');
+  if(replay){
+    replay.addEventListener('click', () => applyTransition(true));
+  }
+
+  const asrToggle = document.getElementById('asrToggle');
+  const asrFlow = document.getElementById('asrFlow');
+  if(asrToggle){
+    asrToggle.addEventListener('change', () => {
+      asrFlow.classList.toggle('hidden', !asrToggle.checked);
+      state.asr = asrToggle.checked;
+      if(asrToggle.checked) showToast('ASR Auto Workflow ဖွင့်ထားသည်');
+    });
+  }
+  const speakerToggle = document.getElementById('speakerToggle');
+  const voiceList = document.getElementById('voiceList');
+  if(speakerToggle){
+    speakerToggle.addEventListener('change', () => {
+      voiceList.classList.toggle('hidden', !speakerToggle.checked);
+      state.speaker = speakerToggle.checked;
+    });
+  }
+  const sceneToggle = document.getElementById('sceneToggle');
+  const sceneMin = document.getElementById('sceneMin');
+  if(sceneToggle){
+    sceneToggle.addEventListener('change', () => {
+      sceneMin.classList.toggle('hidden', !sceneToggle.checked);
+      state.autoScene = sceneToggle.checked;
+    });
+  }
+
+  // Keep the demo honest about state: no video means no export.
+  syncHistory();
+  renderAll();
+  if (startAtEnd) {
+    requestAnimationFrame(() => {
+      panel.scrollTop = panel.scrollHeight;
+    });
+  }
+})();
+</script>
+</body>
+</html>

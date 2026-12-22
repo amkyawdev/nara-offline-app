@@ -69,14 +69,17 @@ provides account activation and the Telegram admin bot.
 
 ## Screens
 
-| Area | What you see |
-| --- | --- |
-| TTS | Editor, voice cards, quota and playback dock |
-| Recap | Live box player, subtitles, timeline and tools |
-| Settings | Preferences, AI and cloud, app, about |
-| About | App info, admin contact, credits |
+| TTS Studio | Recap Studio |
+| :---: | :---: |
+| <img src="docs/screenshots/tts.png" width="250" alt="TTS Studio"> | <img src="docs/screenshots/recap.png" width="250" alt="Recap Studio"> |
+| Editor, voice cards, quota and playback dock | Live box player, timeline and tool dock |
 
-> Screenshots are captured from the release build; see
+| Settings | About |
+| :---: | :---: |
+| <img src="docs/screenshots/settings.png" width="250" alt="Settings"> | <img src="docs/screenshots/about.png" width="250" alt="About"> |
+| Preferences, AI and cloud, storage | App info, version and admin contact |
+
+> Captured from version 3.0.4 (build 20044) on a 390 × 844 viewport. See
 > [`docs/device-tests`](docs/device-tests) for the manual checklist.
 
 ## Install

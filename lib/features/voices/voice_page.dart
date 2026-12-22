@@ -8,6 +8,7 @@ import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/tts/providers/tts_provider.dart';
 import 'package:nara_tts/core/storage/voice_store.dart';
 import 'package:nara_tts/shared/models/voices.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Download, select and delete the four Nara voices.
 class VoicesScreen extends StatefulWidget {
@@ -432,7 +433,7 @@ class _VoiceCard extends StatelessWidget {
                     IconButton(
                       onPressed: busy ? null : onDelete,
                       tooltip: l.delete,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                      icon: const PixelIcon(Icons.delete_outline_rounded, size: 20),
                     ),
                   ],
                 ),
@@ -448,7 +449,7 @@ class _VoiceCard extends StatelessWidget {
                 const Spacer(),
                 FilledButton.icon(
                   onPressed: busy ? null : onDownload,
-                  icon: const Icon(Icons.download_rounded, size: 18),
+                  icon: const PixelIcon(Icons.download_rounded, size: 18),
                   label: Text(l.download),
                   style: FilledButton.styleFrom(
                     backgroundColor: p.teal,

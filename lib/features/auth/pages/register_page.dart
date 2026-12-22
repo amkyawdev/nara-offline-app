@@ -7,6 +7,7 @@ import 'package:nara_tts/core/settings/app_settings.dart';
 import 'package:nara_tts/core/settings/app_strings.dart';
 import 'package:nara_tts/features/auth/providers/activation_controller.dart';
 import 'package:nara_tts/features/auth/services/google_auth_service.dart';
+import 'package:nara_tts/app/pixel_ui.dart';
 
 /// Registration gate: e-mail → admin approval → 6-digit code → app unlocked.
 class RegisterPage extends StatefulWidget {
@@ -153,7 +154,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             prefixIcon: const Icon(Icons.lock_outline_rounded),
                             suffixIcon: IconButton(
                               onPressed: () => setState(() => _obscure = !_obscure),
-                              icon: Icon(
+                              icon: PixelIcon(
                                 _obscure
                                     ? Icons.visibility_off_outlined
                                     : Icons.visibility_outlined,
@@ -187,7 +188,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: controller.busy ? null : _googleRegister,
-                          icon: const Icon(Icons.account_circle_outlined, size: 18),
+                          icon: const PixelIcon(Icons.account_circle_outlined, size: 18),
                           label: Text(l.continueWithGoogle),
                         ),
                       ],
@@ -418,7 +419,7 @@ class _LockNotice extends StatelessWidget {
           const SizedBox(height: 6),
           TextButton.icon(
             onPressed: controller.connectAdmin,
-            icon: const Icon(Icons.support_agent_rounded, size: 18),
+            icon: const PixelIcon(Icons.support_agent_rounded, size: 18),
             label: Text(l.connectAdmin),
           ),
         ],
@@ -440,7 +441,7 @@ class _TopBar extends StatelessWidget {
         if (Navigator.of(context).canPop())
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_rounded),
+            icon: const PixelIcon(Icons.arrow_back_rounded),
             tooltip: l.back,
           )
         else
@@ -677,7 +678,7 @@ class _AdminCard extends StatelessWidget {
                 );
               }
             },
-            icon: const Icon(Icons.chat_bubble_outline, size: 18),
+            icon: const PixelIcon(Icons.chat_bubble_outline, size: 18),
             label: Text(l.connectAdmin),
             style: FilledButton.styleFrom(
               backgroundColor: p.teal,

@@ -5,18 +5,23 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 
 /**
  * Small host bridge for things the offline engine does not cover:
@@ -32,6 +37,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private var pendingWavResult: MethodChannel.Result? = null
     private var pendingVideoResult: MethodChannel.Result? = null
     private var pendingAudioResult: MethodChannel.Result? = null
+    private var pendingImagesResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -204,11 +210,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 type = "audio/*"
                 putExtra(
                     Intent.EXTRA_MIME_TYPES,
-                    arrayOf("audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/*"),
-                )
-                putExtra(
-                    Intent.EXTRA_MIME_TYPES,
-                    arrayOf("audio/wav", "audio/x-wav", "audio/wave"),
+                    arrayOf("audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav"),
                 )
             }
             activity.startActivityForResult(intent, WAV_REQUEST_CODE)
@@ -242,15 +244,15 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             return
         }
         pendingVideoResult = result
-        try {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "video/*"
-            }
-            activity.startActivityForResult(intent, VIDEO_REQUEST_CODE)
-        } catch (error: Exception) {
+        val launched = launchPicker(
+            photoPickerIntent("video/*"),
+            documentIntent("video/*", multiple = false),
+            legacyIntent("video/*", multiple = false),
+            VIDEO_REQUEST_CODE,
+        )
+        if (!launched) {
             pendingVideoResult = null
-            result.error("picker_failed", error.message, null)
+            result.error("no_picker", "No video picker is available", null)
         }
     }
 
@@ -260,17 +262,58 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             return
         }
         pendingImagesResult = result
-        try {
-            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "image/*"
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            }
-            activity.startActivityForResult(intent, IMAGE_REQUEST_CODE)
-        } catch (error: Exception) {
+        val launched = launchPicker(
+            photoPickerIntent("image/*"),
+            documentIntent("image/*", multiple = true),
+            legacyIntent("image/*", multiple = true),
+            IMAGE_REQUEST_CODE,
+        )
+        if (!launched) {
             pendingImagesResult = null
-            result.success(pickResult("error:${error.message}", emptyList()))
+            result.success(pickResult("no_picker", emptyList()))
         }
+    }
+
+    /** Android 13+ system photo picker; null on older devices. */
+    private fun photoPickerIntent(mime: String): Intent? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+            type = mime
+            if (mime.startsWith("image/")) {
+                putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 10)
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    private fun documentIntent(mime: String, multiple: Boolean): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+    private fun legacyIntent(mime: String, multiple: Boolean): Intent =
+        Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+    /** Tries each intent in order and reports whether one of them launched. */
+    private fun launchPicker(vararg intents: Intent?, requestCode: Int): Boolean {
+        for (intent in intents) {
+            if (intent == null) continue
+            try {
+                activity.startActivityForResult(intent, requestCode)
+                return true
+            } catch (_: Throwable) {
+                // Try the next, more compatible picker.
+            }
+        }
+        return false
     }
 
     private fun pickResult(
@@ -287,21 +330,25 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 try {
                     val name = displayName(uri) ?: "image"
                     val extension = name.substringAfterLast('.', "")
-                        .takeIf { it.length in 2..5 }
+                        .lowercase()
+                        .takeIf { it in IMAGE_EXTENSIONS }
                         ?: when (context.contentResolver.getType(uri)) {
                             "image/png" -> "png"
                             "image/webp" -> "webp"
+                            "image/gif" -> "gif"
                             else -> "jpg"
                         }
                     val target = File(
                         dir,
                         "img-${System.currentTimeMillis()}-${copied.size}.$extension",
                     )
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(target).use { output ->
-                            input.copyTo(output, 1 shl 20)
-                        }
-                    } ?: continue
+                    val saved = runCatching {
+                        saveImage(uri, target, extension)
+                    }.getOrDefault(false)
+                    if (!saved) {
+                        target.delete()
+                        continue
+                    }
                     copied.add(
                         mapOf(
                             "name" to name,
@@ -309,18 +356,101 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                             "size" to target.length(),
                         ),
                     )
-                } catch (_: Exception) {
-                    // Skip an unreadable pick; the rest still import.
+                } catch (_: Throwable) {
+                    // Skip an unreadable or oversized pick; the rest still import.
                 }
             }
             main.post {
-                if (copied.isEmpty()) {
-                    result.success(pickResult("copy_failed", emptyList()))
-                } else {
-                    result.success(pickResult("ok", copied))
+                runCatching {
+                    if (copied.isEmpty()) {
+                        result.success(pickResult("copy_failed", emptyList()))
+                    } else {
+                        result.success(pickResult("ok", copied))
+                    }
                 }
             }
         }.start()
+    }
+
+    /**
+     * Writes a picker image at a bounded resolution. Full-resolution phone
+     * photos (50 MP+) used to be copied and decoded as-is, which could kill the
+     * app with an OutOfMemoryError; sampling here keeps the library small.
+     */
+    private fun saveImage(uri: Uri, target: File, extension: String): Boolean {
+        val resolver = context.contentResolver
+        if (extension == "gif") return copyRaw(uri, target, MAX_IMAGE_BYTES)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        try {
+            resolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+        } catch (_: Throwable) {
+            return false
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            // Not a bitmap (e.g. SVG): copy a small file as-is.
+            return copyRaw(uri, target, MAX_IMAGE_BYTES)
+        }
+        var sample = 1
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largest / sample > MAX_IMAGE_DIM) sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = try {
+            resolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, options)
+            }
+        } catch (_: Throwable) {
+            null
+        } ?: return false
+        try {
+            val format = when (extension) {
+                "png" -> Bitmap.CompressFormat.PNG
+                "webp" ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        Bitmap.CompressFormat.WEBP
+                    }
+                else -> Bitmap.CompressFormat.JPEG
+            }
+            FileOutputStream(target).use { output ->
+                bitmap.compress(format, 90, output)
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        return target.length() > 0
+    }
+
+    private fun copyRaw(uri: Uri, target: File, limit: Long): Boolean {
+        val source = try {
+            context.contentResolver.openInputStream(uri)
+        } catch (_: Throwable) {
+            null
+        } ?: return false
+        return try {
+            source.use { input ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(1 shl 16)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > limit) return false
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            target.length() > 0
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun quotaKey(identity: String): String =
@@ -405,6 +535,19 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             val uri = data.data!!
             val name = displayName(uri) ?: "video"
             val main = Handler(Looper.getMainLooper())
+            val declared = sizeOf(uri)
+            if (declared > MAX_VIDEO_COPY_BYTES) {
+                // Copying a multi-gigabyte video can fill the disk or be killed;
+                // Media3 can stream straight from the content URI instead.
+                result.success(
+                    mapOf(
+                        "name" to name,
+                        "size" to declared,
+                        "uri" to uri.toString(),
+                    ),
+                )
+                return true
+            }
             Thread {
                 try {
                     runCatching {
@@ -431,25 +574,29 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                         }
                     } ?: throw IllegalStateException("cannot open the video")
                     main.post {
-                        result.success(
-                            mapOf(
-                                "name" to name,
-                                "size" to target.length(),
-                                "uri" to uri.toString(),
-                                "path" to target.absolutePath,
-                            ),
-                        )
+                        runCatching {
+                            result.success(
+                                mapOf(
+                                    "name" to name,
+                                    "size" to target.length(),
+                                    "uri" to uri.toString(),
+                                    "path" to target.absolutePath,
+                                ),
+                            )
+                        }
                     }
-                } catch (error: Exception) {
+                } catch (error: Throwable) {
                     // Fall back to the content URI; Media3 can often read it.
                     main.post {
-                        result.success(
-                            mapOf(
-                                "name" to name,
-                                "size" to sizeOf(uri),
-                                "uri" to uri.toString(),
-                            ),
-                        )
+                        runCatching {
+                            result.success(
+                                mapOf(
+                                    "name" to name,
+                                    "size" to sizeOf(uri),
+                                    "uri" to uri.toString(),
+                                ),
+                            )
+                        }
                     }
                 }
             }.start()
@@ -483,24 +630,28 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
                         }
                     } ?: throw IllegalStateException("cannot open the audio")
                     main.post {
-                        result.success(
-                            mapOf(
-                                "name" to name,
-                                "size" to target.length(),
-                                "uri" to uri.toString(),
-                                "path" to target.absolutePath,
-                            ),
-                        )
+                        runCatching {
+                            result.success(
+                                mapOf(
+                                    "name" to name,
+                                    "size" to target.length(),
+                                    "uri" to uri.toString(),
+                                    "path" to target.absolutePath,
+                                ),
+                            )
+                        }
                     }
-                } catch (error: Exception) {
+                } catch (error: Throwable) {
                     main.post {
-                        result.success(
-                            mapOf(
-                                "name" to name,
-                                "size" to sizeOf(uri),
-                                "uri" to uri.toString(),
-                            ),
-                        )
+                        runCatching {
+                            result.success(
+                                mapOf(
+                                    "name" to name,
+                                    "size" to sizeOf(uri),
+                                    "uri" to uri.toString(),
+                                ),
+                            )
+                        }
                     }
                 }
             }.start()
@@ -517,7 +668,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         try {
             val name = displayName(uri) ?: "import.txt"
             val bytes = context.contentResolver.openInputStream(uri)
-                ?.use { it.readBytes() }
+                ?.use { readAtMost(it, MAX_IMPORT_BYTES) }
                 ?: ByteArray(0)
             val content = decodeText(bytes).take(MAX_IMPORT_CHARS)
             result.success(mapOf("name" to name, "content" to content))
@@ -554,6 +705,29 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             }
         }
         return text.removePrefix("\uFEFF")
+    }
+
+    private fun readAtMost(input: InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(1 shl 16)
+        var total = 0
+        while (total < limit) {
+            val read = input.read(buffer, 0, minOf(buffer.size, limit - total))
+            if (read <= 0) break
+            out.write(buffer, 0, read)
+            total += read
+        }
+        return out.toByteArray()
+    }
+
+    /** Releases any pending picker replies when the activity goes away. */
+    fun dispose() {
+        pendingFileResult = null
+        pendingWavResult = null
+        pendingVideoResult = null
+        pendingAudioResult = null
+        pendingImagesResult = null
+        pendingPermissionResult = null
     }
 
     private fun displayName(uri: Uri): String? {
@@ -610,8 +784,11 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
         Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
 
     private companion object {
-        @Volatile
-        var pendingImagesResult: MethodChannel.Result? = null
+        val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
+        const val MAX_IMAGE_DIM = 2048
+        const val MAX_IMAGE_BYTES = 8L * 1024 * 1024
+        const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
+        const val MAX_VIDEO_COPY_BYTES = 1_500_000_000L
         const val IMAGE_REQUEST_CODE = 4405
         const val KEY_LICENSE = "license"
         const val KEY_EMAIL = "email"
