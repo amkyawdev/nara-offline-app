@@ -71,7 +71,7 @@ provides account activation and the Telegram admin bot.
 
 | TTS Studio | Recap Studio |
 | :---: | :---: |
-| <img src="docs/screenshots/tts.png" width="250" alt="TTS Studio"> | <img src="docs/screenshots/recap.png" width="250" alt="Recap Studio"> |
+| <img src="docs/screenshots/tts.png" width="150" alt="TTS Studio"> | <img src="docs/screenshots/recap.png" width="250" alt="Recap Studio"> |
 | Editor, voice cards, quota and playback dock | Live box player, timeline and tool dock |
 
 | Settings | About |
