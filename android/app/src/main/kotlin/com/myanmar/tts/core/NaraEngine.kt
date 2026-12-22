@@ -98,6 +98,48 @@ class NaraEngine(private val context: Context) :
         ),
     )
     private val movieWorker = SequentialMovieWorker(context)
+
+    // Auto Scene models: shot detection, visual embeddings and voice activity.
+    private val sceneTransnet = CloneModelStore(
+        File(context.filesDir, "scene_models/transnet"),
+        "edgetools/transnetv2",
+        listOf(
+            CloneModelStore.FileSpec(
+                "transnetv2.onnx",
+                31_250_929L,
+                "c4d54a682bace32f25136ef83ca2c9d403e8f8193775efeb995172a0d95a8e0c",
+            ),
+        ),
+        baseUrls = listOf("https://huggingface.co/edgetools/transnetv2/resolve/main"),
+    )
+    private val sceneMobilenet = CloneModelStore(
+        File(context.filesDir, "scene_models/mobilenet"),
+        "onnx-community/mobilenetv3_small_100.lamb_in1k",
+        listOf(
+            CloneModelStore.FileSpec(
+                "model_int8.onnx",
+                2_728_398L,
+                "b4726af2a244cd831b1b1c2d79f667a1c162af83a8cfce90cf5f034de83e5697",
+            ),
+        ),
+        baseUrls = listOf(
+            "https://huggingface.co/onnx-community/mobilenetv3_small_100.lamb_in1k/resolve/main/onnx",
+        ),
+    )
+    private val sceneVad = CloneModelStore(
+        File(context.filesDir, "scene_models/vad"),
+        "onnx-community/silero-vad",
+        listOf(
+            CloneModelStore.FileSpec(
+                "model_int8.onnx",
+                639_383L,
+                "90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776",
+            ),
+        ),
+        baseUrls = listOf(
+            "https://huggingface.co/onnx-community/silero-vad/resolve/main/onnx",
+        ),
+    )
     private val translateModelStore = CloneModelStore(
         File(context.filesDir, "translate_models"),
         "freococo/MyanmarTranslator-210M-Pro",
@@ -462,6 +504,32 @@ class NaraEngine(private val context: Context) :
                     )
                 }
                 mapOf("ready" to asrModelStore.isReady())
+            }
+            "sceneModelsStatus" -> result.success(
+                mapOf(
+                    "transnet" to sceneTransnet.isReady(),
+                    "mobilenet" to sceneMobilenet.isReady(),
+                    "vad" to sceneVad.isReady(),
+                ),
+            )
+            "downloadSceneModels" -> async(result) {
+                for (store in listOf(sceneTransnet, sceneMobilenet, sceneVad)) {
+                    store.ensure { file, done, total ->
+                        emit(
+                            mapOf(
+                                "type" to "sceneModelDownload",
+                                "file" to file,
+                                "done" to done,
+                                "total" to total,
+                            ),
+                        )
+                    }
+                }
+                mapOf(
+                    "transnet" to sceneTransnet.isReady(),
+                    "mobilenet" to sceneMobilenet.isReady(),
+                    "vad" to sceneVad.isReady(),
+                )
             }
             "transcribeVideo" -> {
                 val uri = call.argument<String>("videoUri")

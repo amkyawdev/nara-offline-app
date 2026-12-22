@@ -896,6 +896,15 @@ class L10n {
   String get speakerNoModel =>
       t('အသံ pack မရှိသေးပါ', 'No voice pack installed');
   String get autoSceneMin => t('အနည်းဆုံး အရှည်', 'Minimum length');
+  String get sceneModelsTitle => t('Auto Scene AI models', 'Auto Scene AI models');
+  String get sceneModelsBody => t(
+    'TransNetV2 31 MB · MobileNetV3 2.7 MB · Silero VAD 0.6 MB — offline scene analysis',
+    'TransNetV2 31 MB · MobileNetV3 2.7 MB · Silero VAD 0.6 MB — offline scene analysis',
+  );
+  String get downloadSceneModels =>
+      t('ဒေါင်းလုပ် (34 MB)', 'Download (34 MB)');
+  String get sceneModelsReadyLabel =>
+      t('Auto Scene models ရပါပြီ', 'Auto Scene models ready');
   String get continuityNote => t(
     'Story continuity protection ဖွင့်ထား — အရေးကြီး setup scene များကို မဖျက်ပါ',
     'Story continuity protection is on — setup scenes are kept',

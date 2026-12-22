@@ -1493,8 +1493,9 @@ class _RecapPageState extends State<RecapPage> {
                   runSpacing: 6,
                   children: <int>[
                     for (
-                      int m = (c.autoTargetSeconds.$1 / 60).ceil();
-                      m <= (c.autoTargetSeconds.$2 / 60).floor();
+                      int m = 1;
+                      m <=
+                          (c.autoTargetSeconds.$2 ~/ 60).clamp(5, 60);
                       m++
                     )
                       m,
@@ -1582,8 +1583,129 @@ class _RecapPageState extends State<RecapPage> {
           ),
         ),
         const SizedBox(height: 6),
+        _sceneModelsCard(p, l),
+        const SizedBox(height: 6),
         _renderCard(p, l, showAction: showAction),
       ],
+    );
+  }
+
+  Widget _sceneModelsCard(NaraPalette p, L10n l) {
+    final bool ready = c.sceneModelsReady;
+    return NaraCard(
+      padding: const EdgeInsets.all(9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.memory_rounded, size: 16, color: p.teal),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  l.sceneModelsTitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              Text(
+                ready ? '3 / 3' : '${_readyModels()} / 3',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: ready ? p.teal : p.muted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            l.sceneModelsBody,
+            style: TextStyle(fontSize: 10.5, height: 1.4, color: p.muted),
+          ),
+          const SizedBox(height: 6),
+          _modelRow('TransNetV2', '31 MB', c.sceneTransnetReady, p),
+          _modelRow('MobileNetV3-Small', '2.7 MB', c.sceneMobilenetReady, p),
+          _modelRow('Silero VAD', '0.6 MB', c.sceneVadReady, p),
+          const SizedBox(height: 6),
+          if (c.sceneModelsDownloading) ...<Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: c.sceneModelsProgress <= 0 ? null : c.sceneModelsProgress,
+                minHeight: 5,
+                backgroundColor: p.goldSoft,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '${c.sceneModelsStage} '
+              '${(c.sceneModelsProgress * 100).toStringAsFixed(0)}%',
+              style: TextStyle(fontSize: 10.5, color: p.muted),
+            ),
+          ] else if (!ready)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: c.busy ? null : c.downloadSceneModels,
+                icon: const Icon(Icons.download_rounded, size: 16),
+                label: Text(l.downloadSceneModels),
+              ),
+            )
+          else
+            Row(
+              children: <Widget>[
+                Icon(Icons.check_circle_rounded, size: 15, color: p.teal),
+                const SizedBox(width: 5),
+                Text(
+                  l.sceneModelsReadyLabel,
+                  style: TextStyle(fontSize: 11, color: p.teal),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  int _readyModels() => <bool>[
+    c.sceneTransnetReady,
+    c.sceneMobilenetReady,
+    c.sceneVadReady,
+  ].where((bool value) => value).length;
+
+  Widget _modelRow(
+    String name,
+    String size,
+    bool ready,
+    NaraPalette p,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            ready ? Icons.check_circle_rounded : Icons.circle_outlined,
+            size: 12,
+            color: ready ? p.teal : p.muted,
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              name,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: p.ink,
+              ),
+            ),
+          ),
+          Text(size, style: TextStyle(fontSize: 10, color: p.muted)),
+        ],
+      ),
     );
   }
 
@@ -4527,15 +4649,26 @@ class _RecapPageState extends State<RecapPage> {
                       ),
                       OutlinedButton.icon(
                         onPressed: () async {
-                          final List<String> paths = await c.saveOutput();
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '${l.savedTo}: ${paths.join(', ')}',
+                          try {
+                            final List<String> paths = await c.saveOutput();
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  paths.isEmpty
+                                      ? 'Downloads သိမ်း၍ မရပါ'
+                                      : '${l.savedTo}: ${paths.join(', ')}',
+                                ),
                               ),
-                            ),
-                          );
+                            );
+                          } on Object catch (exception) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('သိမ်း၍ မရပါ - $exception'),
+                              ),
+                            );
+                          }
                         },
                         style: _smallButtonStyle,
                         icon: const PixelIcon(Icons.download_rounded, size: 16),

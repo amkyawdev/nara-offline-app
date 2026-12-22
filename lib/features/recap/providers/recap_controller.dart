@@ -176,6 +176,17 @@ class RecapController extends ChangeNotifier {
 
   /// Scene start times chosen by the AI selection prompt (null = local rules).
   Set<int>? aiSceneStarts;
+
+  /// Auto Scene model availability and download progress.
+  bool sceneTransnetReady = false;
+  bool sceneMobilenetReady = false;
+  bool sceneVadReady = false;
+  bool sceneModelsDownloading = false;
+  double sceneModelsProgress = 0;
+  String sceneModelsStage = '';
+
+  bool get sceneModelsReady =>
+      sceneTransnetReady && sceneMobilenetReady && sceneVadReady;
   final TranslationService _translation = TranslationService();
   final AsrService _asr = AsrService();
   /// Nara ASR (offline Burmese speech-to-text) model is installed.
@@ -285,6 +296,10 @@ class RecapController extends ChangeNotifier {
       }
       final AsrStatus asr = await engine.asrStatus();
       naraAsrReady = asr.ready;
+      final Map<String, bool> sceneModels = await engine.sceneModelsStatus();
+      sceneTransnetReady = sceneModels['transnet'] ?? false;
+      sceneMobilenetReady = sceneModels['mobilenet'] ?? false;
+      sceneVadReady = sceneModels['vad'] ?? false;
       final AsrStatus offline = await engine.translateStatus();
       translateReady = offline.ready;
       _subscription ??= engine.events.listen(_onEvent);
@@ -308,6 +323,13 @@ class RecapController extends ChangeNotifier {
       final int done = event.done ?? 0;
       asrProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0;
       asrStage = event.file ?? '';
+      notifyListeners();
+    } else if (event.type == 'sceneModelDownload') {
+      sceneModelsDownloading = true;
+      final int done = event.done ?? 0;
+      final int total = event.total ?? 0;
+      sceneModelsProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0;
+      sceneModelsStage = event.file ?? '';
       notifyListeners();
     } else if (event.type == 'asrProgress') {
       final int percent = (event.index ?? 0).clamp(0, 100);
@@ -1235,6 +1257,28 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> downloadSceneModels() async {
+    if (sceneModelsDownloading) return;
+    sceneModelsDownloading = true;
+    sceneModelsProgress = 0;
+    sceneModelsStage = 'TransNetV2';
+    notifyListeners();
+    try {
+      final Map<String, bool> ready = await engine.downloadSceneModels();
+      sceneTransnetReady = ready['transnet'] ?? false;
+      sceneMobilenetReady = ready['mobilenet'] ?? false;
+      sceneVadReady = ready['vad'] ?? false;
+      notice = sceneModelsReady
+          ? 'Auto Scene models ရပါပြီ'
+          : 'Auto Scene models တချို့ မရပါ';
+    } on Object catch (exception) {
+      notice = 'Auto Scene models ဒေါင်းလုပ် မရပါ - $exception';
+    } finally {
+      sceneModelsDownloading = false;
+      notifyListeners();
+    }
+  }
+
   void setRenderAsr(bool value) {
     renderAsr = value;
     notifyListeners();
@@ -1502,13 +1546,7 @@ class RecapController extends ChangeNotifier {
                 : cues)
             .where((SrtCue cue) => cue.endMs > cue.startMs + 50)
             .toList(growable: false);
-    final List<(int, int)> ranges =
-        autoScene && scenes.isNotEmpty && !scenesCustomized
-        ? _autoSceneRanges()
-        : scenes
-              .where((RecapScene scene) => scene.selected)
-              .map((RecapScene scene) => (scene.startMs, scene.endMs))
-              .toList(growable: false);
+    final List<(int, int)> ranges = _activeRanges;
     // When scenes exist, they decide the cut list: no selection means no cut.
     if (scenes.isNotEmpty && ranges.isEmpty) {
       selectedCues = const <SrtCue>[];
@@ -1584,7 +1622,7 @@ class RecapController extends ChangeNotifier {
         return _protectContinuity(chosen, minMs, maxMs);
       }
     }
-    final int target = (targetSeconds * 1000).round().clamp(minMs, maxMs);
+    final int target = (targetSeconds * 1000).round().clamp(60000, 600000);
     int total = 0;
     for (final RecapScene scene in scenes) {
       total += (scene.endMs - scene.startMs).clamp(1, 600000);
@@ -1821,6 +1859,17 @@ class RecapController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The scene ranges the render and the cue selection both use.
+  List<(int, int)> get _activeRanges {
+    if (autoScene && scenes.isNotEmpty && !scenesCustomized) {
+      return _autoSceneRanges();
+    }
+    return scenes
+        .where((RecapScene scene) => scene.selected)
+        .map((RecapScene scene) => (scene.startMs, scene.endMs))
+        .toList(growable: false);
+  }
+
   /// The exact spans the renderer will use: cue ranges when subtitles exist,
   /// otherwise the selected scene ranges (a silent scene cut).
   List<RecapRenderSpan> get _renderSpans {
@@ -1831,10 +1880,12 @@ class RecapController extends ChangeNotifier {
           )
           .toList(growable: false);
     }
-    return scenes
-        .where((RecapScene scene) => scene.selected)
+    // No subtitles: cut using the same ranges Auto Scene chose, not the raw
+    // scene flags (which are all true after detection).
+    return _activeRanges
         .map(
-          (RecapScene scene) => RecapRenderSpan(scene.startMs, scene.endMs, ''),
+          ((int, int) range) =>
+              RecapRenderSpan(range.$1, range.$2, ''),
         )
         .toList(growable: false);
   }
@@ -1960,17 +2011,6 @@ class RecapController extends ChangeNotifier {
       busy = false;
       notifyListeners();
       if (!ready) return;
-    }
-    if (autoScene) {
-      final (int, int) window = autoTargetSeconds;
-      final double clamped = targetSeconds.clamp(
-        window.$1.toDouble(),
-        window.$2.toDouble(),
-      );
-      if (clamped != targetSeconds) {
-        targetSeconds = clamped;
-        _selectCues();
-      }
     }
     if (autoScene && scenes.isEmpty && !detectingScenes) {
       await detectScenes();
@@ -2577,42 +2617,40 @@ class RecapController extends ChangeNotifier {
     if (result == null) throw StateError('No recap to save');
     final int stamp = DateTime.now().millisecondsSinceEpoch;
     final List<String> saved = <String>[];
-    saved.add(
-      await engine.saveToDownloads(
-        path: result.path,
-        displayName: 'zero-recap-$stamp.mp4',
-        mimeType: 'video/mp4',
-      ),
-    );
+    final List<String> failed = <String>[];
+
+    Future<void> saveOne(String? path, String name, String mime) async {
+      if (path == null || path.isEmpty) return;
+      try {
+        saved.add(
+          await engine.saveToDownloads(
+            path: path,
+            displayName: name,
+            mimeType: mime,
+          ),
+        );
+      } on Object {
+        failed.add(name);
+      }
+    }
+
+    await saveOne(result.path, 'zero-recap-$stamp.mp4', 'video/mp4');
     final String? srt = srtPath;
-    if (srt != null) {
-      saved.add(
-        await engine.saveToDownloads(
-          path: srt,
-          displayName: 'zero-recap-$stamp.${subtitleFormat.extension}',
-          mimeType: subtitleFormat.mimeType,
-        ),
-      );
-    }
+    await saveOne(
+      srt,
+      'zero-recap-$stamp.${subtitleFormat.extension}',
+      subtitleFormat.mimeType,
+    );
     final String? original = originalSrtPath;
-    if (original != null) {
-      saved.add(
-        await engine.saveToDownloads(
-          path: original,
-          displayName: 'zero-recap-$stamp-original.srt',
-          mimeType: 'application/x-subrip',
-        ),
-      );
-    }
+    await saveOne(original, 'zero-recap-$stamp-original.srt', 'application/x-subrip');
     final String? job = jobPath;
-    if (job != null) {
-      saved.add(
-        await engine.saveToDownloads(
-          path: job,
-          displayName: 'zero-recap-$stamp.json',
-          mimeType: 'application/json',
-        ),
-      );
+    await saveOne(job, 'zero-recap-$stamp.json', 'application/json');
+
+    if (failed.isNotEmpty) {
+      notice = saved.isEmpty
+          ? 'Downloads သိမ်း၍ မရပါ (${failed.length} ဖိုင်)'
+          : '${saved.length} ဖိုင် သိမ်းပြီး · ${failed.length} ဖိုင် မရပါ';
+      notifyListeners();
     }
     return saved;
   }

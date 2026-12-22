@@ -87,6 +87,32 @@ class SystemMonitor extends ChangeNotifier {
     }
   }
 
+  int _lastSelfTicks = 0;
+  int _lastSelfAt = 0;
+
+  /// Android 10+ may hide /proc/stat; the process's own CPU time still works.
+  Future<double> _readSelfCpu() async {
+    try {
+      final String text = await File('/proc/self/stat').readAsString();
+      final String afterName = text.substring(text.lastIndexOf(')') + 1).trim();
+      final List<String> parts = afterName.split(RegExp(r'\s+'));
+      // Fields 14/15 (utime/stime) are at index 11/12 after the name.
+      if (parts.length < 13) return sample.cpu;
+      final int ticks =
+          (int.tryParse(parts[11]) ?? 0) + (int.tryParse(parts[12]) ?? 0);
+      final int now = DateTime.now().millisecondsSinceEpoch;
+      final int dTicks = ticks - _lastSelfTicks;
+      final int dMs = now - _lastSelfAt;
+      _lastSelfTicks = ticks;
+      _lastSelfAt = now;
+      if (dMs <= 0 || _lastSelfAt == 0) return sample.cpu;
+      final double value = dTicks / (dMs / 1000 * 100);
+      return value.clamp(0.0, 1.0);
+    } catch (_) {
+      return sample.cpu;
+    }
+  }
+
   Future<double> _readCpu() async {
     if (kIsWeb || Platform.isWindows || Platform.isMacOS) {
       return sample.cpu;
@@ -112,9 +138,10 @@ class SystemMonitor extends ChangeNotifier {
       _lastTotalTicks = total;
       _lastIdleTicks = idle;
       if (dTotal <= 0) return sample.cpu;
-      return ((dTotal - dIdle) / dTotal).clamp(0.0, 1.0);
+      final double system = ((dTotal - dIdle) / dTotal).clamp(0.0, 1.0);
+      return system > 0 ? system : await _readSelfCpu();
     } catch (_) {
-      return sample.cpu;
+      return await _readSelfCpu();
     }
   }
 

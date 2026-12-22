@@ -591,6 +591,25 @@ class NaraEngine {
   Future<void> cancelRecap() => _channel.invokeMethod<void>('cancelRecap');
 
   /// Whether the Nara ASR (offline Burmese speech-to-text) model is installed.
+  /// Auto Scene model availability (TransNetV2, MobileNetV3, Silero VAD).
+  Future<Map<String, bool>> sceneModelsStatus() async {
+    final Map<Object?, Object?>? raw = await _channel
+        .invokeMethod<Map<Object?, Object?>>('sceneModelsStatus');
+    return <String, bool>{
+      for (final String key in <String>['transnet', 'mobilenet', 'vad'])
+        key: raw?[key] == true,
+    };
+  }
+
+  Future<Map<String, bool>> downloadSceneModels() async {
+    final Map<Object?, Object?>? raw = await _channel
+        .invokeMethod<Map<Object?, Object?>>('downloadSceneModels');
+    return <String, bool>{
+      for (final String key in <String>['transnet', 'mobilenet', 'vad'])
+        key: raw?[key] == true,
+    };
+  }
+
   Future<AsrStatus> asrStatus() async {
     final Map<Object?, Object?>? raw =
         await _channel.invokeMethod<Map<Object?, Object?>>('asrStatus');
