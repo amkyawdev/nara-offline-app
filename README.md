@@ -69,15 +69,19 @@ provides account activation and the Telegram admin bot.
 
 ## Screens
 
-| TTS Studio | Recap Studio |
-| :---: | :---: |
-| <img src="docs/screenshots/tts.png" width="150" alt="TTS Studio"> | <img src="docs/screenshots/recap.png" width="250" alt="Recap Studio"> |
-| Editor, voice cards, quota and playback dock | Live box player, timeline and tool dock |
+<p align="center">
+  <img src="docs/screenshots/tts.png" width="180" alt="TTS Studio">
+  &nbsp;
+  <img src="docs/screenshots/recap.png" width="180" alt="Recap Studio">
+  &nbsp;
+  <img src="docs/screenshots/settings.png" width="180" alt="Settings">
+  &nbsp;
+  <img src="docs/screenshots/about.png" width="180" alt="About">
+</p>
 
-| Settings | About |
-| :---: | :---: |
-| <img src="docs/screenshots/settings.png" width="250" alt="Settings"> | <img src="docs/screenshots/about.png" width="250" alt="About"> |
-| Preferences, AI and cloud, storage | App info, version and admin contact |
+<p align="center">
+  <sub><b>TTS Studio</b> · <b>Recap Studio</b> · <b>Settings</b> · <b>About</b></sub>
+</p>
 
 > Captured from version 3.0.5 (build 20045) on a 390 × 844 viewport. See
 > [`docs/device-tests`](docs/device-tests) for the manual checklist.

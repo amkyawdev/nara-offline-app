@@ -248,7 +248,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             photoPickerIntent("video/*"),
             documentIntent("video/*", multiple = false),
             legacyIntent("video/*", multiple = false),
-            VIDEO_REQUEST_CODE,
+            requestCode = VIDEO_REQUEST_CODE,
         )
         if (!launched) {
             pendingVideoResult = null
@@ -266,7 +266,7 @@ class PlatformBridge(private val activity: Activity) : MethodChannel.MethodCallH
             photoPickerIntent("image/*"),
             documentIntent("image/*", multiple = true),
             legacyIntent("image/*", multiple = true),
-            IMAGE_REQUEST_CODE,
+            requestCode = IMAGE_REQUEST_CODE,
         )
         if (!launched) {
             pendingImagesResult = null
